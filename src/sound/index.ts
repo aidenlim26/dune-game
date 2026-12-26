@@ -1,4 +1,4 @@
-import type { Actor, CombatEvent, Match } from '../shared.ts'
+import { companion, type Actor, type CombatEvent, type Match } from '../shared.ts'
 import { stroke } from './blade.ts'
 import { Mixer } from './mixer.ts'
 import { Footfalls } from './scene.ts'
@@ -33,8 +33,16 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
   const victim = match.actors.find(a => a.id === e.target)
   const pitch = source ? weight[source.kind] : 1
   const pos = { x: e.x, z: e.z }
-  const from = { at: own ? undefined : source ?? pos }
-  const contact = { at: pos }
+  // Windups have no target. Inside the crossfire radius a blade aimed at
+  // another rider can still catch the player. Keep those warnings intact.
+  const squad = match.actors.some(companion)
+  const ally = source && companion(source)
+  const other = squad && !own && !incoming && (ally || (victim && companion(victim)) ||
+    ((e.type === 'windup' || e.type === 'swing') && Math.hypot(pos.x - player.x, pos.z - player.z) > 2.85))
+  const local = squad && own
+  const secondary = other ? e.source : undefined
+  const from = { at: own ? undefined : source ?? pos, secondary }
+  const contact = { at: pos, secondary }
   const heavy = e.attack === 'heavy' || e.attack === 'overhead' || e.attack === 'rise'
   const kick = e.attack === 'kick'
   const variant = e.attack === 'sweep' || e.attack === 'reverse' || e.attack === 'collar' ? e.attack : undefined
@@ -44,22 +52,28 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
   switch (e.type) {
     case 'windup':
       if (e.attack === 'rise') return // simultaneous with the eruption
-      if (own) {
+      if (ally) {
+        mix.play('fabric', 0.21, style?.cloth ?? 1.1, from)
+      } else if (own) {
         const pan = reverse ? -0.23 : 0.23
         mix.play('fabric', variant === 'sweep' ? 0.196 : 0.147,
-          (style?.cloth ?? 1.1) * (e.riposte ? 1.22 : 1), { pan })
+          (style?.cloth ?? 1.1) * (e.riposte ? 1.22 : 1), { pan, local })
         if (variant === 'reverse') mix.play('clink', 0.152, 1.47, { pan })
         else if (e.riposte) mix.play('clink', 0.16, 1.19, { pan })
       } else {
         // Each starts with the hilt snap. A longer drag, short catch or boot scuff reveals the move.
         const tell = style?.tell ?? (heavy ? 'draw' : thrust ? 'jab' : kick ? 'brace' : 'warning')
         mix.play(tell, 0.383, pitch * (e.riposte ? 1.34 : style?.bind ?? (reverse ? 0.93 : 1)), from)
+        if (other) break
         if (heavy || variant === 'sweep') mix.play('rush', 0.255, 0.91, { ...from, delay: 0.114 })
         mix.accent(0.65)
       }
       break
     case 'swing': {
-      const blade = { ...from, bladeOf: e.source }
+      // An ally's eruption already covers the rising blade. Keep its
+      // contact audible when all three riders surface together.
+      if (other && e.attack === 'rise') break
+      const blade = { ...from, bladeOf: e.source, local }
       const horizontal = variant ?? (e.attack === 'cut' || e.attack === 'backcut' ? e.attack : undefined)
       if (horizontal) {
         const { pan, rate, cross } = stroke(horizontal)
@@ -67,7 +81,7 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
         // A lunge adds pressure without pulling the edge ahead of the arm.
         const closing = source ? -Math.sin(e.yaw) * source.vx - Math.cos(e.yaw) * source.vz : 0
         const drive = 1 + Math.max(-0.06, Math.min(0.13, closing * 0.016))
-        if (variant && style) mix.play(variant, style.air * drive, 1, { ...pass, panTime: 2 * cross })
+        if (variant && style && !other) mix.play(variant, style.air * drive, 1, { ...pass, panTime: 2 * cross })
         mix.play('cut', (style?.cut ?? 0.341) * drive, pitch * rate, { ...pass, panTime: 0.15 })
         break
       }
@@ -75,7 +89,7 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
       const speed = heavy ? 0.82 : thrust ? 1.24 : e.riposte ? 1.16 : 1
       mix.play(kick ? 'fabric' : 'cut', heavy ? 0.435 : 0.341, pitch * speed,
         own ? { ...blade, pan: arc, sweepTo: -arc } : blade)
-      if (heavy || kick) mix.play('rush', 0.243, kick ? 1.63 : 1.17, blade)
+      if (!other && (heavy || kick)) mix.play('rush', 0.243, kick ? 1.63 : 1.17, blade)
       break
     }
     case 'block':
@@ -84,10 +98,11 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
       mix.deflect(e.source)
       if (parry) {
         mix.play('parry', 0.628, incoming ? 1.035 : 0.89, contact)
-        mix.play('pulse', 0.269, 1.24)
+        if (!other) mix.play('pulse', 0.269, 1.24)
       } else {
         mix.play('block', 0.538, style?.bind ?? (heavy ? 0.85 : 1.02), contact)
       }
+      if (other) break
       // The sleeve snaps back towards the attacking shoulder after the bind.
       mix.play('fabric', parry ? 0.193 : 0.133, style?.cloth ?? 1.14,
         { ...from, sweepTo: reverse ? -0.39 : 0.39, delay: parry ? 0.046 : 0.019 })
@@ -99,6 +114,14 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
       const broken = e.type === 'break'
       const power = Math.min(1, (e.damage ?? 30) / 60)
       if (victim?.action === 'stagger' || victim?.action === 'dead') mix.deflect(victim.id)
+      // One spatial contact per supporting blade. Save the bass and
+      // armour layers for impacts the player lands or receives.
+      if (other) {
+        if (broken) mix.play('block', 0.49, 0.76, contact)
+        else if (kick || heavy) mix.play('body', 0.49, 0.86, contact)
+        else mix.play('slash', 0.43, style?.slash ?? (thrust ? 1.18 : 1), contact)
+        break
+      }
       mix.play('body', 0.431 + power * 0.107, style?.body ?? (heavy || kick ? 0.86 : 1.021), contact)
       if (!kick) {
         mix.play('slash', thrust || variant === 'collar' ? 0.302 : 0.386,
@@ -115,18 +138,20 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
     case 'death':
       // The hit has already landed. Follow the victim through the delayed knee and body fall.
       mix.play('fall', incoming ? 0.414 : 0.36, victim ? weight[victim.kind] : 1,
-        { at: incoming ? undefined : victim ?? pos })
+        { at: incoming ? undefined : victim ?? pos, secondary })
       break
     case 'roll':
       mix.play('roll', own ? 0.328 : 0.27, pitch, from)
       break
     case 'burrow':
       mix.play('dive', 0.58, 1, from)
+      if (other) break
       mix.play('rush', 0.34, 0.83, { pan: -0.77, sweepTo: 0.71 })
       mix.accent(0.25)
       break
     case 'emerge':
-      mix.play('erupt', 0.654, 1, from)
+      mix.play('erupt', 0.654, 1, other ? contact : from)
+      if (other) break
       mix.play('pulse', 0.35, 0.846)
       mix.play('rush', 0.385, 0.59, { pan: 0.68, sweepTo: -0.73 })
       mix.accent(0.2)
@@ -152,17 +177,17 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
 function movement(mix: Mixer, a: Actor, state: Footfalls, dt: number) {
   const side = state.advance(a, dt)
   const guarding = a.action === 'guard'
-  const charged = a.kind === 'rider' && a.attack === 'heavy' && a.phase === 'windup'
+  const self = a.id === 0
+  const charged = self && a.attack === 'heavy' && a.phase === 'windup'
   if (side || guarding !== state.guarding || charged !== state.charged) {
-    const self = a.kind === 'rider'
-    const at = self ? undefined : a
-    if (guarding && !state.guarding) mix.play('clink', self ? 0.142 : 0.108, weight[a.kind], { at })
+    const from = { at: self ? undefined : a, secondary: companion(a) ? a.id : undefined }
+    if (guarding && !state.guarding) mix.play('clink', self ? 0.142 : 0.108, weight[a.kind], from)
     if (charged && !state.charged) mix.play('rush', 0.184, 1.21, { pan: 0.34 })
     if (side) {
       const speed = Math.min(1, Math.hypot(a.vx, a.vz) / 6)
       const gain = (0.062 + 0.139 * speed) * (self ? 1 : 0.82)
-      mix.play('foot', gain, (0.92 + 0.18 * speed) * weight[a.kind], { at, pan: side * 0.141 })
-      if (a.sprinting && side === 1) mix.play('fabric', gain * 0.46, 0.93, { at, delay: 0.063 })
+      mix.play('foot', gain, (0.92 + 0.18 * speed) * weight[a.kind], { ...from, pan: side * 0.141 })
+      if (a.sprinting && side === 1) mix.play('fabric', gain * 0.46, 0.93, { ...from, delay: 0.063 })
     }
     state.guarding = guarding
     state.charged = charged
