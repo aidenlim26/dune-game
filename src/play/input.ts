@@ -2,7 +2,7 @@ import type { Input } from '../shared.ts'
 
 const attackCodes = {
   KeyQ: 'thrust', KeyZ: 'burrow', KeyF: 'kick', Space: 'evade',
-  KeyR: 'reverse', KeyE: 'collar', Mouse0: 'cut', Mouse1: 'overhead',
+  KeyE: 'reverse', KeyR: 'collar', KeyT: 'overhead', Mouse0: 'cut',
   Mouse3: 'reverse', Mouse4: 'collar',
 } as const
 
@@ -163,6 +163,7 @@ export function bindControls(canvas: HTMLCanvasElement, actions: Commands) {
   canvas.addEventListener('mousedown', e => {
     if (!actions.active()) return
     e.preventDefault()
+    if (e.button === 1) return
     if (!captured) capture()
     buffer.down('Mouse' + e.button)
   }, opts)
