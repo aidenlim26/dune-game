@@ -1,15 +1,31 @@
 import { MathUtils, Vector3 } from 'three'
-import type { Camera, Scene } from 'three'
+import type { Camera, Object3D, Scene } from 'three'
 import { Locomotion } from '../fighters/kinematics.ts'
-import type { Actor, CombatEvent, Match } from '../shared.ts'
+import { companion, type Actor, type CombatEvent, type Match } from '../shared.ts'
 import { findContacts, impact, type Contacts } from './contacts.ts'
 import { Spray } from './spray.ts'
 
 const FALL_CONTACT = 0.53
 
+// The rig can delay a step to finish a turn or lunge. Wait for the actual
+// tread to touch down, and require clearance before it can stamp again.
+class Boot {
+  private readonly sole = new Vector3()
+  private lifted = false
+
+  contact(joint: Object3D, first = false) {
+    const sole = this.sole.set(0, -0.089, -0.079).applyMatrix4(joint.matrixWorld)
+    if (sole.y > 0.016) this.lifted = true
+    if ((!first && !this.lifted) || Math.abs(sole.y) > 0.0015) return null
+    this.lifted = false
+    return sole
+  }
+}
+
 class Track {
   readonly gait = new Locomotion()
-  readonly sole = new Vector3()
+  readonly left = new Boot()
+  readonly right = new Boot()
   joints: Contacts = null
   x: number
   z: number
@@ -24,13 +40,26 @@ class Track {
   }
 }
 
-/** The fighter's leg solver enters stance at phase zero (right) and pi
- * (left). Reuse its clock so sidesteps, sprinting and lunges stay in phase. */
 function onFoot(spray: Spray, a: Actor, track: Track, previous: number, now: number, dt: number,
   close: boolean) {
-  const gait = track.gait
   const speed = Math.hypot(a.vx, a.vz)
-  if (speed < 0.35 || a.action === 'stagger' || a.phase === 'active' || a.attack === 'rise') return
+  const moving = speed >= 0.35 && a.action !== 'stagger' && a.phase !== 'active' && a.attack !== 'rise'
+  const scale = a.kind === 'heavy' ? 1.1 : 1
+  if (track.joints) {
+    const left = track.left.contact(track.joints.left)
+    const right = track.right.contact(track.joints.right, track.firstStep)
+    const sole = left ?? right
+    if (!moving || !sole) return
+    track.firstStep = false
+    const m = (left ? track.joints.left : track.joints.right).matrixWorld.elements
+    spray.foot(sole.x, sole.z, now, Math.atan2(m[8], m[10]), left ? -1 : 1,
+      a.vx / speed, a.vz / speed, speed, scale, close)
+    return
+  }
+
+  // With no visible model, use the leg solver's right/left half-cycle crossings.
+  if (!moving) return
+  const gait = track.gait
   const wrapped = gait.gait < previous
   const left = previous < Math.PI && gait.gait >= Math.PI
   if (!track.firstStep && !wrapped && !left) return
@@ -39,17 +68,6 @@ function onFoot(spray: Spray, a: Actor, track: Track, previous: number, now: num
   const since = track.firstStep || sweep <= 0 ? 0 : (gait.gait - (left ? Math.PI : 0)) / sweep
   track.firstStep = false
   const at = now - dt * since
-  const scale = a.kind === 'heavy' ? 1.1 : 1
-  if (track.joints) {
-    const boot = left ? track.joints.left : track.joints.right
-    const m = boot.matrixWorld.elements
-    const sole = track.sole.set(0, -0.089, -0.079).applyMatrix4(boot.matrixWorld)
-    if (sole.y < 0.064) {
-      spray.foot(sole.x, sole.z, at, Math.atan2(m[8], m[10]), side,
-        a.vx / speed, a.vz / speed, speed, scale, close)
-    }
-    return
-  }
   const c = Math.cos(a.yaw), s = Math.sin(a.yaw)
   // With no posed model, project the nominal half stride along the moving hips.
   const half = 0.28 + 0.117 * MathUtils.smoothstep(gait.speed, 0, 4) + 0.088 * gait.run
@@ -64,7 +82,7 @@ function onFoot(spray: Spray, a: Actor, track: Track, previous: number, now: num
   spray.foot(x, z, at, a.yaw - toe, side, a.vx / speed, a.vz / speed, speed, scale, close)
 }
 
-function path(spray: Spray, a: Actor, track: Track, now: number, dt: number) {
+function path(spray: Spray, a: Actor, track: Track, now: number, dt: number, match: Match) {
   const dx = a.x - track.x, dz = a.z - track.z
   const length = Math.hypot(dx, dz)
   if (length === 0) return
@@ -74,11 +92,13 @@ function path(spray: Spray, a: Actor, track: Track, now: number, dt: number) {
     return
   }
   // Space the banks in metres. Interpolate birth times for a multi-step frame.
+  // A later dive can overlap both flank duels, even after the riders land.
+  const style = !buried ? 'roll' : companion(a) ? 'wing' : match.actors.some(companion) ? 'lead' : 'solo'
   const spacing = buried ? 0.237 : 0.274
   let d = spacing - track.carry
   for (; d <= length; d += spacing) {
     const f = d / length
-    spray.trail(track.x + f * dx, track.z + f * dz, a.moveYaw, now - dt * (1 - f), buried)
+    spray.trail(track.x + f * dx, track.z + f * dz, a.moveYaw, now - dt * (1 - f), style)
   }
   track.carry = spacing - (d - length)
 }
@@ -87,7 +107,7 @@ export function createSand(scene: Scene) {
   const spray = new Spray(scene)
   const tracks = new Map<number, Track>()
   const eye = new Vector3()
-  let now = 0, frame = 0
+  let now = 0, sampledAt = 0, frame = 0
   let disposed = false
 
   function trackFor(a: Actor) {
@@ -101,11 +121,14 @@ export function createSand(scene: Scene) {
 
   function event(e: CombatEvent, match: Match) {
     if (disposed) return
+    // Combat may emit on any of several ticks before the next pose. Measure
+    // from the previous sample so a replay can start partway into the match.
+    const at = now + Math.max(0, match.time - sampledAt)
     switch (e.type) {
       case 'wave':
         if (match.wave > 1) {
           for (const a of match.actors) {
-            if (a.kind !== 'rider' && a.hp > 0 && a.action !== 'dead') spray.reinforcements(a, now)
+            if (a.kind !== 'rider' && a.hp > 0 && a.action !== 'dead') spray.reinforcements(a, at)
           }
         }
         break
@@ -113,30 +136,34 @@ export function createSand(scene: Scene) {
         // Follow the victim through knockback. The strike point is above the
         // ground and often a full metre from where the body actually lands.
         const victim = match.actors.find(a => a.id === e.target)
-        if (victim) trackFor(victim).fallAt = now + Math.max(0, FALL_CONTACT - victim.elapsed)
+        if (victim) trackFor(victim).fallAt = at + Math.max(0, FALL_CONTACT - victim.elapsed)
         break
       }
       case 'roll':
-      case 'burrow': {
+      case 'burrow':
+      case 'emerge': {
         const actor = match.actors.find(a => a.id === e.source)
+        const wing = actor !== undefined && companion(actor)
+        if (e.type === 'emerge') {
+          spray.breach(e.x, e.z, e.yaw, at, true, wing)
+          break
+        }
         if (actor) {
           const track = trackFor(actor)
           track.x = e.x
           track.z = e.z
           track.carry = 0
         }
-        if (e.type === 'roll') spray.takeoff(e.x, e.z, e.yaw, now)
-        else spray.breach(e.x, e.z, e.yaw, now + 0.085, false)
+        if (e.type === 'roll') spray.takeoff(e.x, e.z, e.yaw, at)
+        else spray.breach(e.x, e.z, e.yaw, at + 0.085, false, wing)
         break
       }
-      case 'emerge':
-        spray.breach(e.x, e.z, e.yaw, now, true)
-        break
     }
   }
 
   function update(dt: number, match: Match, camera: Camera) {
     if (disposed) return
+    sampledAt = match.time
     if (dt > 0 && Number.isFinite(dt)) {
       now += dt
       ++frame
@@ -145,13 +172,13 @@ export function createSand(scene: Scene) {
         const track = trackFor(a)
         if (!track.joints) track.joints = findContacts(scene, a)
         const previous = track.gait.gait
-        track.gait.advance(a, dt)
+        if (!track.joints) track.gait.advance(a, dt)
         if (a.action === 'dead') {
           if (track.fallAt !== Infinity && impact(spray, a, track.joints, now, track.fallAt)) {
             track.fallAt = Infinity
           }
         } else if (a.action === 'roll' || a.action === 'burrow') {
-          path(spray, a, track, now, dt)
+          path(spray, a, track, now, dt, match)
         } else {
           track.carry = 0
           const close = (a.x - eye.x) ** 2 + (a.z - eye.z) ** 2 < 13 ** 2
@@ -168,7 +195,7 @@ export function createSand(scene: Scene) {
 
   function reset() {
     tracks.clear()
-    frame = now = 0
+    frame = now = sampledAt = 0
     spray.reset()
   }
 
