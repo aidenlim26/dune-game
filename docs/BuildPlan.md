@@ -31,7 +31,11 @@ stateDiagram-v2
   Result --> Menu
 ```
 
-Settings and controls return to their opener. No input should survive leaving play. A delayed pointer request must relinquish the mouse if the round closed in the meantime. The graphics recovery check loses a context twice, then checks both resume and restart for GL errors.
+Settings and controls return to their opener. The movement viewer runs in a separate page. It cannot alter the live round or its settings. The release test opens it from a paused fight, steps through all three contact markers and returns to the same pause screen.
+
+At a contact, the renderer uses one pose for both ends of the interpolation interval. Between contacts, it samples the body, wrist, feet, blade path and camera together. At a phase transition the old and new segments meet at their endpoints. The [pose sampling tests](../tests/pose-sampling.test.ts) check this at 240 presentation samples per second.
+
+No input should survive leaving play. A delayed pointer request must relinquish the mouse if the round closed in the meantime. The graphics recovery check loses a context twice, then checks both resume and restart for GL errors.
 
 ## Acceptance evidence
 

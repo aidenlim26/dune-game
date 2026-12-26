@@ -2,7 +2,9 @@
 
 A single-player 3D knife fight in a desert fortress pass. Play as the rider, an ambusher who dives under loose sand and fights with a curved ivory blade. The game runs locally with Three.js, TypeScript and WebGL 2. Art, motion, controls and sound work offline once the game has been built.
 
-## Play V1
+![The rider facing the guard line at the Salt Pass](media/Windscar.jpg)
+
+## Play V2
 
 Use a desktop browser with graphics acceleration, a keyboard and a mouse. On macOS, double-click **Play Windscar.command**. For a fresh checkout, install Node.js 22.12 or newer, then run the following in the repository.
 
@@ -20,6 +22,9 @@ Choose **Enter battle** and press **E** as the sentry approaches. In the second 
 | Move in any direction, sprint | W A S D, Shift |
 | Aim, look around without changing direction | Mouse, hold Alt or Option in third person |
 | Cut, link a return cut, charge a heavy attack | Left click, click again, hold left |
+| Wide sweep across several enemies | Shift + left click |
+| Close reverse-grip cut | R or mouse button 4 |
+| High cut across the collar of heavy armor | Z or mouse button 5 |
 | Guard, timed parry, riposte | Hold right, tap right before impact, attack after a block |
 | Thrust, running lunge | Q or wheel up, sprint forward into Q |
 | Overhead, break a guard | Wheel down or middle click, F |
@@ -31,20 +36,39 @@ Choose **Enter battle** and press **E** as the sentry approaches. In the second 
 | Pause, mute, hide the display | Escape or P, M, H |
 | Retry from the result | R |
 
+Choose **Controls → Move viewer** to study the sweep, reverse grip and high cut at half speed. Drag to orbit, press **C** to stop on the next contact, **V** for first person and **Space** to resume. The viewer opens in its own tab and never takes control of the fight.
+
 **Practice duel** lets you face a sentinel, ironclad or blade captain. **The Salt Pass** has three waves and five opponents. **Gauntlet** has eight waves and eighteen opponents. The arrows beside Difficulty change the next encounter.
 
 Select **Watch last exchange** on the result screen for a cinematic replay. Drag to orbit, scroll to zoom, press Space to pause, or press the right arrow to advance one simulation tick. The diamond marks the lethal contact. Replay controls include quarter, half and normal speed. H hides the overlay. Escape returns to the result.
+
+| Sand ambush | First-person guard |
+| --- | --- |
+| ![A blade emerging through two plumes of sand](media/Ambush.jpg) | ![The rider faces the advancing formation](media/Guard.jpg) |
 
 ## Graphics and controls
 
 High is the default. Ultra renders up to 4.2 million pixels, including supersampling on standard displays. Balanced uses fewer pixels. Performance bypasses the film pass. The image sharpness slider affects the other three modes. Reduce camera motion, turn off blood or reduce flashes in Settings. Preferences stay in this browser and are specific to the local address.
 
+A centered crosshair is on by default in all three views. It widens while sprinting, adds an arc when guarding and turns gold during a counter window. Disable it independently in Settings. Camera motion controls the small bank and forward weight shift during an attack. Neither changes the direction used to test a hit.
+
 The starting camera follows behind the middle of the fighter, above the hood. Mouse turns pivot instantly. The hips, feet and cloth follow with different delays. In close combat the lens rises to hold the opponent’s weapon in view. First person has a separate arm rig. A locked target controls horizontal aim until released.
+
+## What changed in V2
+
+A basic cut takes 170 ms to reach the active phase, down from 235 ms. The whole cut lasts 549 ms before any follow-up. Each new attack has its own reach, release arc, grip, sound and impact mark. Quick follow-ups can start before the arm returns to rest. The simulation runs at 120 Hz. The renderer samples between ticks and shows the actual contact pose on a hit.
+
+Veteran is the default. Guards can work around the player's sides. Ironclads brace, and the captain can feint or counter repeated attacks. Recruit gives more time to react. Master shortens the warning.
+
+Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2).
 
 ## Inside the build
 
 - [Build plan, states and checks](docs/BuildPlan.md)
-- [Footage study](docs/Choreography.md) and [pose lab](tools/poses/README.md)
+- [Footage study](docs/Choreography.md), [attack references](docs/AttackStudy.md) and [pose lab](tools/poses/README.md)
+- [Enemy tactics](docs/EnemyTactics.md), [footwork](docs/Locomotion.md) and [fall simulation](docs/Fall.md)
+- [First-person motion](docs/FirstPerson.md), [hand articulation](docs/Hands.md) and [gear wear](docs/GearWear.md)
+- [Lighting](docs/Lighting.md), [contact shadows](docs/Grounding.md) and [hit effects](docs/StrikeEffects.md)
 - [Blade craft](docs/Blade.md), [armor](docs/Harness.md), [cloth](docs/Mantle.md) and [materials](docs/Materials.md)
 - [Image clarity](docs/Clarity.md), [sound](tools/sound/README.md), [background battle](tools/battlefield/README.md) and [texture credits](public/world/CREDITS.md)
 
@@ -56,9 +80,14 @@ The arena, factions, models, emblems and choreography are original. The game use
 npm run check
 npm run test:browser
 node tools/qa/battle.mjs
+node tools/qa/battle.mjs --veteran
 node tools/qa/battle.mjs --gauntlet --profile
 node tools/qa/recovery.mjs
 node tools/qa/release.mjs
+node --import tsx tools/contact/measure.ts --full --summary
+node --import tsx --test --test-concurrency=1 tools/film/verify.test.ts tools/world/verify.test.ts tools/sound/verify.test.ts
 ```
 
 Browser checks use an isolated Chrome profile and real keys and clicks. They write screenshots and logs under `.playtest/`. The release check requires a completed build. The development query `?inspect` exposes a read-only snapshot to these tests. Production excludes the hook. The browser runs are hardware-dependent. A capped 60 Hz capture cannot establish a 120 Hz display rate.
+
+For a clean gameplay recording, run `node tools/qa/record.mjs duel`. Alternatives include `ambush`, `battle`, `eyes`, `wide` and `footwork`. The capture takes only the local game canvas and its sound mix. It omits the HTML interface and the crosshair layer. If the exchange ends, the tool saves its replay as a second clip.
