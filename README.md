@@ -4,7 +4,7 @@ A single-player 3D knife fight in a desert fortress pass. Play as the rider, an 
 
 ![The rider facing the guard line at the Salt Pass](media/Windscar.jpg)
 
-## Play V2
+## Play V3
 
 Use a desktop browser with graphics acceleration, a keyboard and a mouse. On macOS, double-click **Play Windscar.command**. For a fresh checkout, install Node.js 22.12 or newer, then run the following in the repository.
 
@@ -54,16 +54,27 @@ A centered crosshair is on by default in all three views. It widens while sprint
 
 The starting camera follows behind the middle of the fighter, above the hood. Mouse turns pivot instantly. The hips, feet and cloth follow with different delays. In close combat the lens rises to hold the opponent’s weapon in view. First person has a separate arm rig. A locked target controls horizontal aim until released.
 
+## Breakthrough in V3
+
+![Two allied riders attacking the flanks as the centre rider parries the captain](media/Breakthrough.jpg)
+
+Choose **Breakthrough** for a single 3-v-5 fight. Two riders dive in on the flanks while you face a blade captain. Pale turquoise chevrons mark your allies. One rider favours a low sweep and the other uses close reverse cuts. You can attack any defender. Your companions cannot hurt you or take over your lock. If you fall, the battle ends.
+
+The player's reserve has grown from 100 to 300. You can sprint for 25 seconds and spend three times as much on attacks and rolls before exhaustion. The costs of each move, the other fighters' reserves and the time needed to recover while resting remain the same.
+
+Quick cut transitions keep the wrist aligned at low frame rates. The forward cut carries 11 ms more of the motion and recovery takes 11 ms less. Remote fights leave the local clock running. When two fighters fall at once, the replay follows the contact that decided the result.
+
 ## What changed in V2
 
 A basic cut takes 170 ms to reach the active phase, down from 235 ms. The whole cut lasts 549 ms before any follow-up. Each new attack has its own reach, release arc, grip, sound and impact mark. Quick follow-ups can start before the arm returns to rest. The simulation runs at 120 Hz. The renderer samples between ticks and shows the actual contact pose on a hit.
 
 Veteran is the default. Guards can work around the player's sides. Ironclads brace, and the captain can feint or counter repeated attacks. Recruit gives more time to react. Master shortens the warning.
 
-Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2).
+Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2) or [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3).
 
 ## Inside the build
 
+- [Breakthrough](docs/Breakthrough.md), [allied tactics](docs/Companions.md), [uniforms](docs/WingKit.md) and [replay poses](docs/ReplaySeed.md)
 - [Build plan, states and checks](docs/BuildPlan.md)
 - [Footage study](docs/Choreography.md), [attack references](docs/AttackStudy.md) and [pose lab](tools/poses/README.md)
 - [Enemy tactics](docs/EnemyTactics.md), [footwork](docs/Locomotion.md) and [fall simulation](docs/Fall.md)

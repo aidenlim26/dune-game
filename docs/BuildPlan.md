@@ -1,6 +1,6 @@
 # Build plan and scope
 
-The playable goal is a short, replayable melee battle. Quality is judged at the instant a player turns, commits to an attack, defends or changes target. The scope includes one original 3D arena, a rider, three opposing roles, repeated practice and an endurance mode. Campaign, multiplayer, touch controls and licensed movie assets are outside this build.
+The playable goal is a short, replayable melee battle. Quality is judged at the instant a player turns, commits to an attack, defends or changes target. The scope includes one original 3D arena, a rider, two allied riders, three opposing roles, repeated practice and an endurance mode. Campaign, multiplayer, touch controls and licensed movie assets are outside this build.
 
 ## Work in order
 
@@ -18,7 +18,7 @@ Only active combat may consume attack inputs, advance the score, or capture the 
 ```mermaid
 stateDiagram-v2
   [*] --> Menu
-  Menu --> Playing: Battle, duel or gauntlet
+  Menu --> Playing: Battle, Breakthrough, duel or gauntlet
   Playing --> Paused: P, Escape, lost focus or lost graphics
   Paused --> Playing: Resume with graphics available
   Paused --> Menu
@@ -36,6 +36,12 @@ Settings and controls return to their opener. The movement viewer runs in a sepa
 At a contact, the renderer uses one pose for both ends of the interpolation interval. Between contacts, it samples the body, wrist, feet, blade path and camera together. At a phase transition the old and new segments meet at their endpoints. The [pose sampling tests](../tests/pose-sampling.test.ts) check this at 240 presentation samples per second.
 
 No input should survive leaving play. A delayed pointer request must relinquish the mouse if the round closed in the meantime. The graphics recovery check loses a context twice, then checks both resume and restart for GL errors.
+
+## Squad invariants
+
+In [Breakthrough](Breakthrough.md), the player and two riders fight on one side. Hits, parries, assists and target locks may cross sides only. Every enemy death counts once. A living player wins when no defenders remain. Player death takes precedence if both sides land lethal attacks together. The replay follows the deciding contact, even when a companion falls in the same tick. Only local contacts can stop the combat clock.
+
+Run the [squad browser route](../tools/qa/breakthrough.mjs) for defeat, review, retry and the return to a solo duel. Use `node tools/qa/battle.mjs --rush` for the opposite outcome. The [endurance test](../tests/endurance.test.ts) uses 3,000 fixed steps of sprint, exhaustion and a second sprint after recovery.
 
 ## Acceptance evidence
 
