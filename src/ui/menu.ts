@@ -22,9 +22,9 @@ const tactics = {
 }
 
 const briefings = {
-  guard: 'Rally two riders at the ridge, then cross the line and capture the standard.',
-  heavy: 'Take the west relay. Outnumber the defenders at the crossing for nine seconds.',
-  captain: 'Stay with the bearer. Escort the banner across the shallows and raise it on the strand.',
+  guard: 'Rally two riders and take the standard, or defeat all twelve defenders.',
+  heavy: 'Take the relay and hold the crossing for nine seconds, or defeat every defender.',
+  captain: 'Keep the bearer alive. Raise the banner on the strand or defeat every defender.',
 }
 
 const notes: Record<string, string> = {

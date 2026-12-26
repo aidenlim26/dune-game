@@ -22,6 +22,7 @@ function meter(el: HTMLElement, amount: number) {
 
 function objective(match: Match, mode: Mode) {
   if (match.waveTime < 0) return 'Reinforcements approaching'
+  if (match.objective?.eliminationOnly) return 'Defeat the remaining defenders'
   if (match.objective) return match.objective.zone.name
   if (match.lesson) return ['Parry the overhead', 'Parry and riposte', 'Draw the high guard'][match.lesson.stage - 1]
   if (mode === 'duel') return 'Defeat the ' + titles[match.actors[1].kind as keyof typeof titles].toLowerCase()
@@ -41,7 +42,10 @@ function stageName(match: Match, mode: Mode) {
   if (match.objective) {
     const { army, phase, remaining } = match.objective
     const t = Math.ceil(remaining)
-    return destinations[army].world + '  ·  ' + phase + ' / 2  ·  ' + Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')
+    const left = match.actors.reduce((n, a) => n + Number(hostile(a) && a.hp > 0), 0)
+    const stage = match.objective.eliminationOnly ? '' : phase + ' / 2  ·  '
+    const clock = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')
+    return destinations[army].world + '  ·  ' + stage + clock + '  ·  ' + left + (left === 1 ? ' defender' : ' defenders')
   }
   if (mode === 'war' || mode === 'duel') {
     const enemy = match.actors.find(hostile)
@@ -136,8 +140,12 @@ export class Hud {
       this.parries++
       this.message('Parry  ·  Riposte', 0.58)
     }
-    if (e.type === 'parry' && own) this.message(e.attack === 'overhead' ? 'Parried  ·  Vary your attack' : 'Parried', .63)
-    if (e.type === 'block') this.message(toPlayer ? 'Block  ·  no riposte' : 'Guarded', .52)
+    if (e.type === 'parry' && own) {
+      const tip = e.attack === 'overhead' ? 'Feint to Q' : e.attack === 'reverse' ? 'Vary your timing' : ''
+      this.message(tip && this.prefs.hints ? 'Parried  ·  ' + tip : 'Parried', .69)
+    }
+    if (e.type === 'block') this.message(toPlayer ? 'Block  ·  no riposte' :
+      this.prefs.hints ? 'Guarded  ·  F breaks guard' : 'Guarded', .62)
     if (e.type === 'break') this.message(toPlayer ? 'Guard broken' : 'Guard break')
     if (e.type === 'hit' || e.type === 'break') {
       if (toPlayer) {
@@ -203,6 +211,10 @@ export class Hud {
       else if (coach.phase === 'windup' && coach.phaseT < .65) this.tip('Wait', 'Watch the raised elbow')
       else if (coach.attack) this.tip('Right click', 'Parry now')
       else this.tip()
+    } else if (match.objective?.eliminationOnly) {
+      if (!this.task.hidden) this.task.hidden = true
+      if (this.prefs.hints && !rig.locked) this.tip('Tab', 'Find a defender')
+      else this.tip()
     } else if (match.objective) {
       const { escort, zone, progress, instruction } = match.objective
       const distance = Math.ceil(Math.hypot(zone.x - p.x, zone.z - p.z))
@@ -236,7 +248,7 @@ export class Hud {
 
   private waypoint(match: Match, rig: CameraRig) {
     const goal = match.objective
-    if (!goal) return
+    if (!goal || goal.eliminationOnly) return
     const p = match.player
     const waiting = goal.escort !== undefined && Math.hypot(
       match.actors[goal.escort].x - p.x, match.actors[goal.escort].z - p.z) > 5.5

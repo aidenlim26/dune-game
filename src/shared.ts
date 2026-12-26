@@ -105,6 +105,7 @@ export interface CombatEvent {
 }
 export interface Objective {
   army: Army
+  eliminationOnly: boolean
   zone: { name: string, x: number, z: number, radius: number, hold: number }
   phase: 1 | 2
   progress: number

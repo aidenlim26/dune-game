@@ -109,13 +109,27 @@ test('an isolated bearer waits for the player and a fallen runner receives a rep
   ridge.step(STEP, idle)
   assert.equal(new Set(squad).size, 2)
   assert.ok(!squad.includes(id))
-  for (const rider of ridge.actors.slice(2, 12)) rider.hp = 0
-  ridge.step(STEP, idle)
-  assert.equal(ridge.status, 'defeat')
+})
+
+test('the last riders can still win by elimination if they cannot rally at the ridge', () => {
+  for (const allies of [0, 1]) {
+    const m = start('guard'), goal = m.objective!
+    for (const rider of m.actors.slice(1 + allies, 12)) rider.hp = 0
+    m.step(STEP, idle)
+    assert.equal(m.status, 'playing')
+    assert.ok(goal.eliminationOnly)
+    assert.equal(goal.squad.length, 0)
+    assert.equal(goal.progress, 0)
+    for (const f of m.actors.slice(12)) f.hp = 0
+    m.step(STEP, idle)
+    assert.equal(m.status, 'victory')
+    assert.equal(goal.reason, 'All defenders defeated')
+    assert.equal(start('guard').objective!.eliminationOnly, false)
+  }
 })
 
 test('trained Legion reserves protect the second position during the opening clash', () => {
-  for (const difficulty of ['veteran', 'master'] as const) {
+  for (const difficulty of ['veteran', 'master', 'legend'] as const) {
     const m = createMatch('objective', difficulty, 17419, 'guard')
     for (let i = 0; i < 16; ++i) m.step(.25, idle)
     const reserves = m.actors.filter(a => a.kind === 'guard' && a.hp > 0 &&

@@ -86,8 +86,8 @@ export function createStandard(scene: Scene) {
     hide() { root.visible = false },
     update(match: Match, time: number) {
       const goal = match.objective
-      root.visible = !!goal
-      if (!goal) return
+      root.visible = !!goal && !goal.eliminationOnly
+      if (!goal || goal.eliminationOnly) return
       const { x, z, radius } = goal.zone
       circle.position.set(x, .045, z)
       arc.position.copy(circle.position)
