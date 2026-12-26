@@ -38,6 +38,8 @@ export interface Actor {
   hitAge: number
   /** Hit reaction scale, 0–1. Short deflection even on successful blocks. */
   hitPower: number
+  /** Technique producing the most recent wound, guard reaction or recoil. */
+  hitAttack?: Attack
   /** Ground velocity at the lethal contact, before knockback is integrated. */
   fallMotion?: { vx: number; vz: number; attack: Attack }
   sprinting: boolean
