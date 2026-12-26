@@ -6,6 +6,7 @@ import { Fighter } from './fighter.ts'
 import { heading, offset } from './geometry.ts'
 import { SKILL } from './moves.ts'
 import { Opponent } from './opponent.ts'
+import { createFront, Rush, type Front } from './rush.ts'
 
 type Enemy = Exclude<Kind, 'rider'>
 type Formation = readonly [kind: Enemy, right: number, forward: number][]
@@ -64,26 +65,39 @@ class Encounter implements Match {
   status: Match['status'] = 'playing'
   kills = 0
   private readonly random: () => number
-  private readonly opponents: Opponent[] = []
+  private readonly formations: readonly Formation[] = []
+  private readonly opponents: Opponent[]
+  private readonly fronts: Front[]
+  private readonly rush?: Rush
   private readonly controller: Controller
   private nextId = 1
-  private strikeAt = 0
 
   private readonly emit = (event: CombatEvent) => {
     this.events.push(event)
-    if (event.type === 'death' && event.target !== this.player.id) this.kills++
+    if (event.type === 'death' && this.opponents.some(ai => ai.fighter.id === event.target)) this.kills++
   }
 
   constructor(
-    private readonly formations: readonly Formation[],
+    formations: readonly Formation[] | 'rush',
     private readonly difficulty: Difficulty,
     seed: number,
   ) {
     this.random = stream(seed)
-    this.waves = formations.length
     this.player = new Fighter(0, 'rider', 0, 5, 0, difficulty, this.emit)
     this.controller = new Controller(this.emit)
-    this.spawn()
+    if (formations === 'rush') {
+      this.waves = 1
+      this.rush = new Rush(this.player, this.random, this.emit)
+      this.fronts = this.rush.fronts
+      this.opponents = this.rush.opponents
+      this.actors.push(...this.fronts.map(front => front.rider), ...this.opponents.map(ai => ai.fighter))
+    } else {
+      this.formations = formations
+      this.waves = formations.length
+      this.opponents = []
+      this.fronts = [createFront(this.player, this.opponents)]
+      this.spawn()
+    }
   }
 
   private spawn() {
@@ -104,41 +118,44 @@ class Encounter implements Match {
   }
 
   private announce() {
-    const lead = this.actors[1]
+    const lead = this.opponents[0].fighter
     this.emit({ type: 'wave', source: lead.id, x: lead.x, z: lead.z, yaw: lead.yaw })
   }
 
-  private think(dt: number) {
+  private think(dt: number, front: Front) {
+    const { rider, opponents } = front
+    if (rider.hp <= 0) return
     // Fighters may close, defend and flank together. Don't start another
     // windup while a live edge can still hit, or pile onto a stunned rider.
     // Only the fighter who earned a parry may cash it in during that recoil.
-    let open = this.time >= this.strikeAt
-    for (const enemy of this.opponents) {
-      enemy.observe(this.time, this.player)
+    let open = this.time >= front.strikeAt
+    for (const enemy of opponents) {
+      enemy.observe(this.time, rider)
       const f = enemy.fighter
       if (f.phase === 'windup' || (f.phase === 'active' && !f.deflected &&
-          !f.contacted.has(this.player.id))) open = false
+          !f.contacted.has(rider.id))) open = false
     }
     let primary: Opponent | undefined
     let best = Infinity
-    for (const enemy of this.opponents) {
-      if (this.player.action === 'stagger') {
+    for (const enemy of opponents) {
+      if (rider.action === 'stagger') {
         // A fresh tell can overlap the rider rising back to their feet.
         // Even the shortest ordinary windup outlasts the last quarter of a break.
-        const counter = this.player.bladeClash && enemy.fighter.riposte > 0
-        if (!counter && (this.player.progress < 0.75 || enemy.fighter.riposte > 0)) continue
+        const counter = rider.bladeClash && enemy.fighter.riposte > 0
+        if (!counter && (rider.progress < 0.75 || enemy.fighter.riposte > 0)) continue
       }
+      if (this.rush && rider.evading) continue
       const score = enemy.priority(this.time)
-      if (score < best) {
+      if (score < best && !this.rush?.wouldOverlap(enemy.fighter, rider)) {
         primary = enemy
         best = score
       }
     }
-    for (const enemy of this.opponents) {
+    for (const enemy of opponents) {
       const strike = enemy.tick(dt, this.time, primary === enemy, open, this.actors)
       if (strike) {
         const spacing = this.difficulty === 'recruit' ? 1 : 0.68
-        this.strikeAt = this.time + SKILL[this.difficulty].gap * spacing
+        front.strikeAt = this.time + SKILL[this.difficulty].gap * spacing
       }
     }
   }
@@ -182,7 +199,8 @@ class Encounter implements Match {
     for (const f of this.actors) f.begin(dt, live && f === this.player && input.holdCut, live)
     if (live) {
       this.controller.tick(dt, input, this.player, this.actors)
-      this.think(dt)
+      this.rush?.tick(dt, this.time, this.actors)
+      for (const front of this.fronts) this.think(dt, front)
     }
     for (const f of this.actors) f.integrate(dt)
     separate(this.actors)
@@ -209,6 +227,7 @@ class Encounter implements Match {
 }
 
 export function createMatch(mode: Mode, difficulty: Difficulty, seed = 17419, opponent: Enemy = 'guard'): Match {
+  if (mode === 'rush') return new Encounter('rush', difficulty, seed)
   if (mode === 'duel') return new Encounter([[[opponent, 0, 3.9]]], difficulty, seed)
   return new Encounter(mode === 'gauntlet' ? GAUNTLET : BATTLE, difficulty, seed)
 }
