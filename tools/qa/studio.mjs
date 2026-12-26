@@ -123,11 +123,11 @@ window.capture = (id, size) => {
   floor.visible = !blade
   cast.forEach(({ root }, i) => {
     root.visible = !blade
-    root.position.x = (1.5 - i) * gap
+    root.position.x = (1.5 - i) * gap + (id === 'side' ? .173 : 0)
     root.rotation.y = angle
     const skeleton = root.children[0].skeleton
     const fist = skeleton.getBoneByName('handR')
-    fist.rotation.y = id === 'side' ? .28 : id === 'back' ? .565 : 1.23
+    fist.rotation.y = id === 'side' ? .831 : id === 'back' ? .565 : 1.23
     skeleton.getBoneByName('weapon').quaternion.copy(fist.quaternion)
   })
   renderer.setSize(Math.round(size * ratio), size)
