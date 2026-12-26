@@ -1,7 +1,7 @@
 import type { Actor, Attack, Kind } from '../shared.ts'
 import { opposed, STEP } from '../shared.ts'
 import type { Fighter } from './fighter.ts'
-import { clamp, heading, signedAngle, smooth } from './geometry.ts'
+import { arcTouches, clamp, heading, signedAngle, smooth } from './geometry.ts'
 import { bladeReach, bladeYaw, BODY_RADIUS, MOVES, touches } from './moves.ts'
 import { BLADE, BLADE_ROOT, bladePose } from './path.ts'
 
@@ -107,6 +107,74 @@ function risingEdge(source: Fighter, target: Fighter, y: number) {
   return point
 }
 
+function toWorld(center: { x: number, z: number }, yaw: number, p: GuardPoint) {
+  const c = Math.cos(yaw), s = Math.sin(yaw)
+  return { x: center.x + c * p.x + s * p.z, y: p.y, z: center.z + c * p.z - s * p.x }
+}
+
+// Right glove, right elbow, left elbow and left glove at each ready stance.
+// The captain gathers the knife in front, while the rider opens to the side.
+const readyArms = {
+  rider:   [[0.39, 1.14, -0.27], [0.37, 1.18, 0.05], [-0.335, 1.17, -0.24], [-0.245, 1.20, -0.416]],
+  guard:   [[0.28, 1.06, -0.27], [0.34, 1.16, 0.04], [-0.33, 1.2, -0.16], [-0.26, 1.30, -0.43]],
+  heavy:   [[0.36, 1.22, -0.23], [0.39, 1.18, 0.11], [-0.28, 1.15, -0.17], [-0.26, 1.07, -0.45]],
+  captain: [[0.16, 1.15, -0.49], [0.25, 1.17, -0.16], [-0.30, 1.15, 0.02], [-0.21, 1.08, -0.26]],
+}
+
+/** The coloured hit effect and the damage check use the same point on
+ * the curved edge. All distances here are in defender-local metres. */
+function limbContact(source: Fighter, target: Fighter, attack: 'heavy' | 'thrust',
+  x: number, y: number, z: number, radius: number) {
+  const p = projection(source.kind, attack, source.phaseT, source.yaw,
+    target.x - source.x, target.z - source.z, target.yaw, undefined, { x, y, z })
+  if ((p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 <= radius ** 2) {
+    return toWorld(target, target.yaw, p)
+  }
+}
+
+/** A returning blade arm can still be caught outside the shoulder profile.
+ * Test the actual curved blade in 3D, only after a near miss on the torso. */
+function collarArm(source: Fighter, target: Fighter) {
+  const ready = readyArms[target.kind]
+  const hand = smooth((target.phaseT - 0.15) / 0.72)
+  const elbow = smooth((target.phaseT - 0.19) / 0.5)
+  const check = smooth((target.phaseT - 0.19) / 0.59)
+  function limb(index: number, t: number, x: number, y: number, z: number, radius: number) {
+    const rest = ready[index]
+    x += (rest[0] - x) * t
+    y += (rest[1] - y) * t
+    z += (rest[2] - z) * t
+    if (index === 3) {
+      // The checking hand reaches low and forward before gathering.
+      const reach = Math.sin(Math.PI * check)
+      x += 0.02 * reach
+      y -= 0.06 * reach
+      z -= 0.08 * reach
+    }
+    return limbContact(source, target, 'heavy', x, y, z, radius)
+  }
+  return limb(0, hand, -0.46, 1.31, -0.206, 0.119) ??
+    limb(1, elbow, -0.46, 1.12, -0.16, 0.111) ??
+    limb(2, check, -0.335, 1.17, 0.18, 0.112) ??
+    limb(3, check, -0.245, 1.04, 0, 0.096 + 0.027 * check ** 2)
+}
+
+export function exposedArm(source: Fighter, target: Fighter, start: number, end: number, reach: number) {
+  if (target.bladeClash) return
+  const collar = source.attack === 'heavy' && target.attack === 'collar' && target.phase === 'recover'
+  const sweep = source.attack === 'thrust' && target.attack === 'sweep' &&
+    target.phase === 'active' && target.phaseT > 0.4
+  if (!collar && !sweep) return
+  // Elbows and gloves stay within 58 cm of the root on these two paths.
+  if (!arcTouches(target.x - source.x, target.z - source.z, start, end, reach, 0.58)) return
+  if (collar) return collarArm(source, target)
+  // During a low sweep the left shoulder travels behind the ribs, leaving
+  // it exposed even when a straight point clears the front of the chest.
+  const turn = (target.phaseT - 0.4) / 0.6
+  return limbContact(source, target, 'thrust', -0.48 + 0.19 * turn,
+    1.13 + 0.09 * turn, 0.06 + 0.28 * turn, 0.145)
+}
+
 /** Blade-local spark and wound positions must follow the same edge as the
  * blocking pose. Emit world coordinates before either actor recoils. */
 export function worldContact(
@@ -118,8 +186,7 @@ export function worldContact(
       center.x - source.x, center.z - source.z, target.yaw, defended ? 0 : undefined)
   if (!p) return
   if (defended) target.guardIntercept = p
-  const c = Math.cos(target.yaw), s = Math.sin(target.yaw)
-  return { x: center.x + c * p.x + s * p.z, y: p.y, z: center.z + c * p.z - s * p.x }
+  return toWorld(center, target.yaw, p)
 }
 
 function incoming(source: Fighter, target: Fighter, limit: number) {

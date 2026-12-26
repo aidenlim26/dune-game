@@ -2,7 +2,7 @@ import type { CombatEvent } from '../shared.ts'
 import { opposed } from '../shared.ts'
 import type { Fighter, Notify } from './fighter.ts'
 import { arcTouches, heading, offset, smooth } from './geometry.ts'
-import { inGuardCone, previewGuards, riseLegHeight, worldContact } from './intercept.ts'
+import { exposedArm, inGuardCone, previewGuards, riseLegHeight, worldContact } from './intercept.ts'
 import { bladeReach, bladeYaw, BODY_RADIUS, MOVES, ROLE, SKILL, TARGET_DEPTH, targetProfile, touches } from './moves.ts'
 
 /** Project penetrations out of both bodies. Recheck the arena after every
@@ -49,38 +49,50 @@ export function separate(actors: Fighter[]) {
 /** The high draw cut takes the ribs left of the feet, leaving the other
  * shoulder clear. A heavy punish sweeps across that turned chest. The
  * pauldron and elbow return to the usual profile before the wrist settles. */
-function collarTorso(target: Fighter) {
+function collarTorso(target: Fighter, thrust: boolean) {
   const t = target.phaseT
   // Match the braking step in attackPose. At full follow-through the
-  // shoulder midpoint is about 21 cm left, with the chest turned 79°.
+  // ribs are about 18 cm left, the arm farther out, and the chest turned 79°.
   const brake = t / 0.431
   const recovering = target.phase === 'recover'
   const weight = recovering ? 1 - smooth(brake - 0.5) : smooth(t)
   const stop = recovering ? Math.sin(Math.PI * smooth(brake)) : 0
   const forward = 0.06 * (Math.sin(Math.PI * weight) - weight ** 3)
-  const shift = offset(-0.21 * weight - 0.035 * stop, forward, target.yaw)
+  const shift = thrust ? offset(-0.184 * weight - 0.028 * stop, forward * 0.8, target.yaw)
+    : offset(-0.26 * weight - 0.02 * stop, forward, target.yaw)
   return {
     x: target.x + shift.x, z: target.z + shift.z,
     yaw: target.yaw + 1.38 * weight + 0.105 * stop,
   }
 }
 
-function torso(target: Fighter, heavy: boolean) {
-  if (heavy && target.attack === 'collar' && !target.bladeClash &&
-      (target.phase === 'active' || target.phase === 'recover')) return collarTorso(target)
+function torso(source: Fighter, target: Fighter) {
+  const thrust = source.attack === 'thrust'
+  if (!target.bladeClash && (target.phase === 'active' || target.phase === 'recover')) {
+    if ((thrust || source.attack === 'heavy') && target.attack === 'collar') return collarTorso(target, thrust)
+    if (thrust && target.attack === 'sweep') {
+      // The rider passes under the point and shifts left of the planted foot.
+      const t = target.phaseT, active = target.phase === 'active'
+      const weight = active ? smooth((t - 0.1) / 0.35) : 1 - smooth((t - 0.16) / 0.65)
+      const forward = active ? 0.14 - 0.23 * smooth(t / 0.95) : -0.09
+      const shift = offset(-0.235 * weight, forward * weight, target.yaw)
+      return { x: target.x + shift.x, z: target.z + shift.z, yaw: target.yaw }
+    }
+  }
   // A recoiling torso moves before the feet do.
   if (target.action !== 'stagger') return target
   const recoil = smooth(target.elapsed / (target.bladeClash ? 0.14 : 0.068))
   const recover = 1 - smooth((target.progress - 0.32) / 0.68)
-  const offset = (0.12 + 0.09 * target.hitPower) * recoil * recover
+  const distance = (0.12 + 0.09 * target.hitPower) * recoil * recover
   return {
-    x: target.x - Math.sin(target.hitYaw) * offset,
-    z: target.z - Math.cos(target.hitYaw) * offset,
+    x: target.x - Math.sin(target.hitYaw) * distance,
+    z: target.z - Math.cos(target.hitYaw) * distance,
     yaw: target.yaw,
   }
 }
 
-function impact(source: Fighter, target: Fighter, center: { x: number, z: number }, emit: Notify, legHeight?: number) {
+function impact(source: Fighter, target: Fighter, center: { x: number, z: number }, emit: Notify,
+  legHeight?: number, arm?: { x: number, y: number, z: number }) {
   const attack = source.attack!
   const move = MOVES[attack]
   const yaw = heading(center.x - source.x, center.z - source.z)
@@ -97,7 +109,7 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
   const point = attack === 'kick' ? {
     x: target.x + Math.sin(yaw) * TARGET_DEPTH,
     z: target.z + Math.cos(yaw) * TARGET_DEPTH,
-  } : worldContact(source, target, attack, defended, center, legHeight)
+  } : arm ?? worldContact(source, target, attack, defended, center, legHeight)
   // A low upswing can pass between the feet before catching the next leg.
   if (!point) return false
   source.contacted.add(target.id)
@@ -164,7 +176,7 @@ export function resolve(actors: Fighter[], emit: Notify) {
     for (const target of actors) {
       if (!opposed(source, target) || target.hp <= 0 || source.contacted.has(target.id)) continue
       const legHeight = source.attack === 'rise' && !target.evading ? riseLegHeight(source, target) : undefined
-      const center = source.attack === 'kick' || legHeight !== undefined ? target : torso(target, source.attack === 'heavy')
+      const center = source.attack === 'kick' || legHeight !== undefined ? target : torso(source, target)
       const dx = center.x - source.x
       const dz = center.z - source.z
       // A planted shin can extend past the chest. Keep the same outer
@@ -172,14 +184,15 @@ export function resolve(actors: Fighter[], emit: Notify) {
       const close = legHeight !== undefined
         ? arcTouches(dx, dz, start, end, reach, targetProfile(source.attack).width)
         : touches(source.attack, dx, dz, center.yaw, start, end, reach)
-      if (!close) continue
+      const arm = close ? undefined : exposedArm(source, target, start, end, reach)
+      if (!close && !arm) continue
       // The edge has passed, even if the defender rolled under it. Don't
       // award a second contact as the same swing retracts.
       if (target.evading) {
         source.contacted.add(target.id)
         continue
       }
-      if (!impact(source, target, center, emit, legHeight)) continue
+      if (!impact(source, target, center, emit, legHeight, arm)) continue
       if (source.phase !== 'active' || source.deflected || move.sweep === 0 || source.attack === 'reverse') {
         source.deflected = true
         break
