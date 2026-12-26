@@ -1,5 +1,5 @@
 import { BufferGeometry, Group, Object3D } from 'three'
-import type { Actor, Kind, Rank } from '../shared'
+import type { Actor, Army, Kind, Rank } from '../shared'
 import type { FallSeeds } from '../play/seed-pose'
 import { arms } from './arms'
 import { bladeEnd, bladeStart } from './weapon'
@@ -88,14 +88,15 @@ export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: 
   const motion = new Choreography(kind, options.portrait)
   const viewMotion = hands ? new ViewMotion() : undefined
   const gait = new Locomotion()
-  const fabric = kind === 'rider' || kind === 'captain' ? new DrapeMotion() : null
+  const fabric = kind === 'rider' || kind === 'heavy' ? new DrapeMotion(kind) : null
   // Offset the gusts and blinks only. Combat timing stays on the actor clock.
   const offset = (ally ?? 0) * 0.31
   let disposed = false
   let animated = false
   let fall: Fall | undefined
 
-  function update(actor: Actor, dt: number, time: number, seeds?: FallSeeds) {
+  function update(actor: Actor, dt: number, time: number, seeds?: FallSeeds, climate?: Army) {
+    fabric?.setWeather(climate, actor.yaw)
     if (actor.action === 'dead' && !animated) animated = seeds?.restore(actor, body) ?? false
     if (actor.action === 'dead' && animated) {
       const first = !fall
@@ -158,7 +159,7 @@ export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: 
   }
 
   return {
-    root, viewModel, bladeBase: blade.base, bladeTip: blade.tip, viewBase: view?.base, viewTip: view?.tip,
+    root, head: body.joint.head, viewModel, bladeBase: blade.base, bladeTip: blade.tip, viewBase: view?.base, viewTip: view?.tip,
     update, setDistant, releasePatterns, dispose,
   }
 }

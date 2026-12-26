@@ -3,6 +3,7 @@ import {
   Matrix4, MeshBasicMaterial, PlaneGeometry, RGBAFormat, Vector3,
 } from 'three'
 import type { Object3D, Scene } from 'three'
+import type { Army } from '../shared.ts'
 import type { FighterView } from '../fighters/index.ts'
 import type { Part } from '../fighters/tailor.ts'
 
@@ -113,6 +114,10 @@ export function createGrounding(scene: Scene) {
   }
 
   return {
+    setArmy(army: Army | undefined) {
+      material.color.setHex(army === 'captain' ? 0x070f14 : army === 'heavy' ? 0x101010 : 0x351b12)
+      material.opacity = army === 'captain' ? .71 : .58
+    },
     begin() { mesh.count = 0 },
     add,
     flush() {

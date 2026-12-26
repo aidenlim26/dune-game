@@ -1,4 +1,5 @@
 import { Timer } from 'three'
+import { opposition } from './campaign.ts'
 import { createMatch } from './combat/index.ts'
 import { createStage } from './play/stage.ts'
 import { CameraRig } from './play/camera.ts'
@@ -70,7 +71,7 @@ async function boot() {
     },
     lock() {
       if (rig.locked) rig.toggleLock(match)
-      else if (!rig.toggleLock(match)) menu.notice('No target in the pass', .75)
+      else if (!rig.toggleLock(match)) menu.notice('No target in range', .75)
     },
     cycle: () => { rig.cycle(match) },
     pointer(locked) {
@@ -102,7 +103,10 @@ async function boot() {
     rig.reset()
     stage.reset()
     audio.reset()
-    hud.reset(mode)
+    const army = opposition(mode, opponent)
+    stage.setArmy(army)
+    audio.setArmy(army)
+    hud.reset(mode, army)
     node('fps').hidden = !prefs.fps
     begin()
   }
@@ -178,7 +182,8 @@ async function boot() {
       const selecting = flow.screen === 'duel' || flow.screen === 'armies'
       const kind = selecting
         ? document.querySelector<HTMLButtonElement>('#' + flow.screen + ' .chosen')?.dataset.do as Kind ?? 'guard' : 'rider'
-      stage.drawPortrait(dt, portrait, kind, flow.screen === 'armies')
+      menu.inspection.advance(dt)
+      stage.drawPortrait(dt, portrait, kind, flow.screen === 'armies', menu.inspection)
     } else if (flow.reviewing) {
       review.render(dt, redraw)
     } else if (flow.active) {
@@ -261,6 +266,7 @@ async function boot() {
         player: sample(match.player), enemies: match.actors.filter(hostile).map(sample),
         allies: match.actors.filter(companion).map(sample),
         camera: { position: rig.camera.position.toArray(), fov: rig.camera.fov, pitch: rig.camera.rotation.x },
+        inspection: { turn: menu.inspection.turn, zoom: menu.inspection.zoom, lift: menu.inspection.lift },
         yaw: rig.yaw, pitch: rig.pitch, target: rig.target(match)?.id, events: tickLog.map(e => ({...e})),
         lockedPointer: controls.captured, frames, fps, stats: stage.stats(), parries: hud.parries,
       }),
