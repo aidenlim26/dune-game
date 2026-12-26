@@ -24,36 +24,19 @@ const strokes = {
   thrust: [.069, .002], overhead: [.055, .004], kick: [.048, -.006], rise: [.043, .008],
 } as const satisfies Record<Attack, readonly [number, number]>
 
-export function pickOpponent(match: Match, yaw: number, skip = -1) {
+export function supportTarget(match: Match, yaw: number) {
   let best: Actor | null = null
   let cost = Infinity
   for (const a of match.actors) {
-    if (!liveOpponent(a) || a.id === skip) continue
+    if (!liveOpponent(a)) continue
     const d = distance(match.player, a)
     const rel = Math.abs(signedAngle(bearing(match.player, a) - yaw))
-    const score = d + rel * 3 + (rel > Math.PI / 2 ? 5 : 0)
+    if (rel > .48 || d > 12) continue
+    const score = d * .02 + rel
     if (score < cost) {
       best = a
       cost = score
     }
-  }
-  return best
-}
-
-/** Rank one press independently from the previous traversal. Close threats
- * stay ahead of distant ones. Subsequent taps walk the remaining candidates. */
-export function cycleCandidate(match: Match, yaw: number, seen: ReadonlySet<number>, mouse = 0) {
-  let best: Actor | null = null, low = Infinity
-  for (const foe of match.actors) {
-    if (!liveOpponent(foe) || seen.has(foe.id)) continue
-    const d = distance(match.player, foe)
-    const delta = signedAngle(bearing(match.player, foe) - yaw)
-    const angle = Math.abs(delta)
-    const local = d <= 3
-    const side = Math.abs(mouse) > .022 && angle > .10 && delta * mouse > 0 ? 1.65 : 0
-    const threat = foe.phase === 'windup' && d < 2.7 ? .38 : 0
-    const score = (local ? 0 : 16) + (angle > Math.PI / 2 ? 6 : 0) + d + angle * 1.45 + side - threat
-    if (score < low) { low = score; best = foe }
   }
   return best
 }
@@ -64,10 +47,6 @@ export class CameraRig {
   readonly focus = new Vector3()
   private lookYaw = 0
   private lookPitch = stand
-  private lockId = -1
-  private readonly seen = new Set<number>()
-  private switchedAt = -Infinity
-  private mouseBias = 0
   private orbiting = false
   private orbitYaw = 0
   private orbitPitch = 0
@@ -95,15 +74,10 @@ export class CameraRig {
 
   get yaw() { return this.lookYaw + this.orbitYaw }
   get pitch() { return this.lookPitch + this.orbitPitch }
-  get locked() { return this.lockId !== -1 }
   get isFirst() { return this.prefs.view === 'eyes' }
 
   reset() {
     this.sightlines.reset()
-    this.seen.clear()
-    this.switchedAt = -Infinity
-    this.mouseBias = 0
-    this.lockId = -1
     this.lookYaw = 0
     this.lookPitch = this.isFirst ? first : stand
     this.pace = this.stride = this.crouch = this.tilt = 0
@@ -130,62 +104,15 @@ export class CameraRig {
       this.orbitPitch = clamp(this.orbitPitch - vertical, -1.03 - this.lookPitch, 0.84 - this.lookPitch)
       return
     }
-    if (this.locked) this.mouseBias = clamp(this.mouseBias + dx * scale, -.32, .32)
-    if (!this.locked) this.lookYaw = (this.lookYaw - dx * scale) % TAU
+    this.lookYaw = (this.lookYaw - dx * scale) % TAU
     const maxDown = this.isFirst ? 1.35 : 1.03
     const maxUp = this.isFirst ? 1.33 : 0.84
     this.lookPitch = clamp(this.lookPitch - dy * scale * (this.prefs.invertY ? -1 : 1), -maxDown, maxUp)
   }
 
-  target(match: Match): Actor | null {
-    if (!this.locked) return null
-    return match.actors.find(a => a.id === this.lockId && liveOpponent(a)) ?? null
-  }
-
-  toggleLock(match: Match) {
-    this.seen.clear()
-    this.mouseBias = 0
-    this.lockId = this.locked ? -1 : pickOpponent(match, this.lookYaw)?.id ?? -1
-    return this.locked
-  }
-
-  cycle(match: Match) {
-    if (!this.locked) return this.toggleLock(match)
-    if (match.time - this.switchedAt > .72) this.seen.clear()
-    this.seen.add(this.lockId)
-    let next = cycleCandidate(match, this.lookYaw, this.seen, this.mouseBias)
-    if (!next) {
-      this.seen.clear()
-      this.seen.add(this.lockId)
-      next = cycleCandidate(match, this.lookYaw, this.seen, this.mouseBias)
-    }
-    this.lockId = (next ?? this.target(match))?.id ?? -1
-    this.switchedAt = match.time
-    this.mouseBias = 0
-    return this.locked
-  }
-
-  // Keep movement relative to the visible horizon on a fast switch. The
-  // blade can already aim at its new target. Alt never changes footwork.
-  travelYaw(aim: number) {
-    return this.locked ? this.lookYaw : aim
-  }
-
-  aim(match: Match) {
-    if (!this.locked) return this.lookYaw
-    let foe = this.target(match)
-    if (!foe) {
-      this.seen.clear()
-      foe = pickOpponent(match, this.lookYaw)
-      // Between waves keep the lock intention, so a new formation can acquire focus.
-      if (foe) this.lockId = foe.id
-      else if (match.waveTime >= 0) this.lockId = -1
-    }
-    return foe ? bearing(match.player, foe) : this.lookYaw
-  }
+  aim() { return this.lookYaw }
 
   onEvent(e: CombatEvent, playerId: number) {
-    if (e.type === 'wave' && this.locked) this.lockId = e.source
     const incoming = e.target === playerId
     if (!incoming && e.source !== playerId) return
     const amount = e.type === 'death' ? 0.68 :
@@ -250,23 +177,14 @@ export class CameraRig {
     const cam = this.camera
     const { x: px, z: pz } = player
     const pov = this.isFirst && player.hp > 0
-    const foe = this.target(match)
     const motion = this.prefs.shake / 100
     const scale = motion * (pov ? 0.7 : 1)
-    this.mouseBias *= Math.exp(-10 * dt)
     this.followStrike(player, dt)
     if (this.wasFirst !== pov) {
       this.lookPitch = clamp(this.lookPitch + (pov ? first - stand : stand - first), -0.78, 0.55)
       this.wasFirst = pov
     }
 
-    if (foe) {
-      const aim = bearing(player, foe)
-      const turn = signedAngle(aim - this.lookYaw)
-      this.lookYaw += clamp(turn * blend(24, dt), -13 * dt, 13 * dt)
-      const pitch = pov ? -Math.atan2(0.30, Math.max(0.87, distance(player, foe))) : stand
-      this.lookPitch = lerp(this.lookPitch, pitch, blend(6, dt))
-    }
     if (pov) {
       this.orbiting = false
       this.orbitYaw = this.orbitPitch = 0
@@ -322,7 +240,7 @@ export class CameraRig {
     const reach = pov ? -0.045 - drive : 1.88 - drive + wide * 1.16 + scale * (this.tilt * .16 + this.forward * .031)
       + .38 * roll + .46 * sand + dead * .82
     const depth = reach * Math.cos(pitch)
-    const lift = foe ? .095 * (1 - MathUtils.smoothstep(nearest, .9, 1.57)) : 0
+    const lift = .095 * (1 - MathUtils.smoothstep(nearest, .9, 1.57))
     this.lift = lerp(this.lift, lift, blend(10, dt))
     const clearance = pov ? 0 : this.lift
     const height = (pov ? 1.61 : 1.91 - wide * .72) - this.crouch + bob + clearance
@@ -340,7 +258,7 @@ export class CameraRig {
       rollZ - scale * this.lateral * 0.0023, 'YXZ',
     )
     this.lens((pov ? 70 : 56 + wide * 2) + motion * (this.tilt * 5 + sand * 5 + roll * 1.4 + 2 * this.kick))
-    this.sightlines.apply(dt, cam, player, match.actors, foe, this.prefs)
+    this.sightlines.apply(dt, cam, player, match.actors, this.prefs)
     cam.updateMatrixWorld()
   }
 }

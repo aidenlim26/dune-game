@@ -637,6 +637,36 @@ export class Choreography {
       p.blend(dive, ease(0, 0.29, a.progress))
       p.sink = -1.34 * ease(0.045, 0.49, a.progress)
     }
+    if (a.action === 'slip') {
+      const weight = Math.sin(Math.PI * a.progress)
+      const side = Math.sin(a.yaw - a.moveYaw)
+      p.hips.y -= .102 * weight
+      p.torso.z -= 14 * side * weight
+      p.torso.x += 11 * weight
+      p.knife.z += .095 * weight
+      p.check.y += .11 * weight
+    }
+    if (a.inside) {
+      // Keep the elbow folded and brace the free hand high over the draw.
+      const press = a.phase === 'windup' ? ease(.08, 1, a.phaseT) :
+        a.phase === 'recover' ? 1 - ease(.12, .96, a.phaseT) : 1
+      p.step *= 1 - .72 * press
+      p.check.x += (-.19 - p.check.x) * press
+      p.check.y += (1.46 - p.check.y) * press
+      p.check.z += (-.69 - p.check.z) * press
+      p.torso.y *= 1 - .43 * press
+      p.torso.z += 12 * press
+      p.hips.z += .058 * press
+      p.knife.z += .075 * press
+    }
+    if (a.binding) {
+      const catchWeight = ease(0, .083, a.elapsed)
+      p.check.set(-.16, 1.37, -.45 - .29 * catchWeight)
+      p.knife.x -= .13 * catchWeight
+      p.edge.y += 20 * catchWeight
+      p.torso.y -= 32 * catchWeight
+      p.hips.y -= .04 * catchWeight
+    }
     if (a.rank !== undefined && a.drill && (a.action === 'idle' || a.action === 'guard')) {
       const target = this.helper.blend(stances[a.kind], 1)
       advance(target, a, gait, move, run, time)

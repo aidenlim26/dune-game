@@ -5,9 +5,8 @@ import { STEP } from '../src/shared.ts'
 import { resolve, separate } from '../src/combat/contact.ts'
 import { Controller } from '../src/combat/controller.ts'
 import { Fighter } from '../src/combat/fighter.ts'
-import { heading } from '../src/combat/geometry.ts'
 import { BODY_RADIUS } from '../src/combat/moves.ts'
-import { CameraRig, pickOpponent } from '../src/play/camera.ts'
+import { CameraRig, supportTarget } from '../src/play/camera.ts'
 import { defaultSettings } from '../src/play/preferences.ts'
 
 // Script both sides so target selection and contact can be checked without AI.
@@ -38,48 +37,20 @@ function field() {
   return { match, rig, player, add, events, step }
 }
 
-test('Tab tracks a defender across a nearer rider and X cycles only living defenders', () => {
-  const { match, rig, add } = field()
-  add('rider', 0, -1)
-  const center = add('guard', 0, -4)
-  add('rider', -1, -2)
-  add('guard', 0, -2).die()
-  const flank = add('heavy', 5, -3)
-  assert.equal(pickOpponent(match, 0)?.id, center.id)
-  assert.equal(pickOpponent(match, 0, center.id)?.id, flank.id)
-  assert.ok(rig.toggleLock(match))
-  for (const x of [-1, 0, 1]) {
-    center.x = x
-    assert.equal(rig.aim(match), heading(x, center.z))
-    assert.equal(rig.target(match)?.id, center.id)
-    for (let i = 0; i < 40; i++) rig.update(1 / 60, match)
-    assert.ok(Math.abs(rig.yaw - heading(x, center.z)) < 1e-6)
-  }
-  rig.cycle(match)
-  assert.equal(rig.target(match)?.id, flank.id)
-  rig.cycle(match)
-  assert.equal(rig.target(match)?.id, center.id)
-  center.die()
-  assert.equal(rig.aim(match), heading(flank.x, flank.z))
-  assert.equal(rig.target(match)?.id, flank.id)
-  flank.die()
-  rig.aim(match)
-  assert.equal(rig.locked, false)
-  assert.equal(rig.cycle(match), false)
-  assert.equal(pickOpponent(match, 0), null)
-})
-
-test('a wave event with a rider ID cannot steer the locked camera onto a teammate', () => {
-  const { match, rig, add } = field()
-  const enemy = add('guard', 0, -3)
-  const ally = add('rider', 2, -3)
-  rig.toggleLock(match)
-  rig.onEvent({ type: 'wave', source: ally.id, x: ally.x, z: ally.z, yaw: ally.yaw }, match.player.id)
-  assert.equal(rig.target(match), null)
-  rig.update(1 / 60, match)
-  assert.equal(rig.yaw, 0)
-  rig.aim(match)
-  assert.equal(rig.target(match)?.id, enemy.id)
+test('support selection is a single aimed command, never a camera or movement command', () => {
+  const {match,rig,add} = field()
+  add('rider',0,-1)
+  const front = add('captain',0,-7)
+  const side = add('guard',1,0)
+  assert.equal(supportTarget(match,0),front)
+  assert.equal(supportTarget(match,-Math.PI / 2),side)
+  front.z = -13
+  assert.equal(supportTarget(match,0),null)
+  front.z = -2
+  front.die()
+  assert.equal(supportTarget(match,0),null)
+  rig.update(.1,match)
+  assert.equal(rig.aim(),0)
 })
 
 test('only a nearby opponent raises the chase camera', () => {
@@ -173,43 +144,4 @@ test('allied riders still collide and cannot damage each other at point blank', 
   assert.deepEqual(events.filter(e => e.target !== undefined), [])
   assert.equal(player.hp, player.maxHp)
   assert.equal(ally.hp, ally.maxHp)
-})
-
-test('first switch stays near the rider, favors the mouse side and can reach distant targets on repeat', () => {
-  for (const side of [-1, 1]) {
-    const { match, rig, add } = field()
-    const current = add('guard', 0, -1.5)
-    const distant = add('heavy', 6.37, 2.19)
-    const left = add('guard', -1.2, -2)
-    const right = add('captain', 1.2, -2)
-    add('rider', 1, -1)
-    rig.toggleLock(match)
-    assert.equal(rig.target(match), current)
-    rig.move(60 * side, 0)
-    rig.cycle(match)
-    assert.equal(rig.target(match), side < 0 ? left : right)
-    rig.cycle(match)
-    assert.equal(rig.target(match), side < 0 ? right : left)
-    rig.cycle(match)
-    assert.equal(rig.target(match), distant)
-    match.time += 2
-    rig.cycle(match)
-    assert.equal(rig.target(match), current)
-  }
-})
-
-test('a wide X handoff changes the blade bearing before the feet and limits camera speed', () => {
-  const { match, rig, add } = field()
-  add('guard', 0, -1.4)
-  add('heavy', 1, 2)
-  rig.toggleLock(match)
-  rig.cycle(match)
-  assert.ok(Math.abs(rig.aim(match)) > 2)
-  assert.equal(rig.travelYaw(rig.aim(match)), 0)
-  for (let i = 0; i < 50; ++i) {
-    const before = rig.yaw
-    rig.update(1 / 60, match)
-    assert.ok(Math.abs(rig.yaw - before) <= 13 / 60 + 1e-6)
-  }
-  assert.ok(Math.abs(rig.aim(match) - rig.travelYaw(rig.aim(match))) < .001)
 })

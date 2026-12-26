@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { enterFight, faceNearest } from './aim.mjs'
 import { browse } from './browse.mjs'
 
 // The browser reads diagnostics, but all tactics are ordinary inputs.
@@ -14,7 +15,7 @@ await browse(frame, async ({ page, click, press, screen, shot, state, journal, u
   const capture = async name => { if (!profile) await shot(name) }
   if (difficulty !== 'veteran') await click(difficulty === 'master' ? 'harder' : 'easier')
   await click('armies')
-  await click(kind)
+  await enterFight(page, kind)
   await until(() => window.windscar().lockedPointer && window.windscar().time > .08)
   const initial = await state()
   assert.equal(initial.difficulty, difficulty)
@@ -67,9 +68,9 @@ await browse(frame, async ({ page, click, press, screen, shot, state, journal, u
     if (s.parries && !parry) { parry = true; await capture('parry') }
     if (s.kills >= 5 && !attrition) { attrition = true; await capture('break') }
     if (idle) continue
-    if (!s.target) { await press('Tab'); continue }
-    const foe = foes.find(e => e.id === s.target)
-    assert.ok(foe, 'a lock must belong to a living defender')
+    assert.ok(Math.abs(s.pitch - initial.pitch) < .02, 'a horizontal turn changed the camera pitch')
+    const foe = await faceNearest(page, s)
+    if (!foe) continue
     const gap = distance(p, foe)
     const danger = foe.phase === 'windup' && gap < 2.7
     const parryTime = danger && foe.phaseT > .80 && !p.riposte

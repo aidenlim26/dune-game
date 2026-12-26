@@ -71,7 +71,6 @@ function shot(options: Shot) {
   const director = view === 'replay' ? new Director(attacker.id, defender.id, 0) : null
   settings.view = first ? 'eyes' : 'chase'
   rig.reset()
-  rig.toggleLock(match)
   fx.reset()
   fx.configure(blood, reduced)
   if (previous) {

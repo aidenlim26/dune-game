@@ -26,7 +26,7 @@ The centre fighters start 10.5 m apart. The enemy faces down the diagram. You fa
 | Ash Guard | The centre pushes forward. A bash can break a held guard. | Leave room to dodge a bash and strike during overhead recovery. |
 | Vermilion Court | The wings move wide. A deflection can lead to a quick counter. | Keep a rider nearby and watch the second blade before you commit. |
 
-An available defender can move to intercept a runner who breaks through. Sprinting and swinging are audible. A slow approach from behind or a dive can still open a flank. Aim or lock with **Tab** and press **G** within 12 m to send a rider to that opponent. The order lasts up to four seconds. Wait seven seconds between calls. Objective runners and the bearer keep their duties.
+An available defender can move to intercept a runner who breaks through. Sprinting and swinging are audible. A slow approach from behind or a dive can still open a flank. Aim at a defender and press **G** within 12 m to send a rider to that opponent. The order lasts up to four seconds. Wait seven seconds between calls. Objective runners and the bearer keep their duties.
 
 A few riders dive into the sand on separate beats. The others close on foot. A fallen fighter stays on the field. Neither side receives replacements.
 

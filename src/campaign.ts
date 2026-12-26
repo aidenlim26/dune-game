@@ -9,5 +9,7 @@ export const destinations = {
 } as const satisfies Record<Army, { world: string; site: string }>
 
 export function opposition(mode: Mode, opponent: Army): Army | undefined {
+  // Use the empty Salt Pass practice ground for the isolated final duel.
+  if (mode === 'trial') return 'guard'
   return mode === 'war' || mode === 'objective' || mode === 'duel' || mode === 'training' ? opponent : undefined
 }

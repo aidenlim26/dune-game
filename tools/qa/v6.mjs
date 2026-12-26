@@ -71,8 +71,7 @@ await browse('v6-flow', async ({ page, press, click, state, screen, shot, until,
     await shot(kind + '-advance')
     journal.goals.push(initial.objective.zone.name)
     if (kind !== 'guard') {
-      await press('Tab')
-      await press('x')
+      await press('g')
       await quit()
       continue
     }

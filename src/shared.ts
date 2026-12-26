@@ -5,11 +5,11 @@
  */
 export type Kind = 'rider' | 'guard' | 'heavy' | 'captain'
 export type Attack = 'cut' | 'backcut' | 'sweep' | 'reverse' | 'collar' | 'thrust' | 'overhead' | 'heavy' | 'kick' | 'rise'
-export type Action = 'idle' | 'guard' | 'attack' | 'roll' | 'burrow' | 'stagger' | 'dead'
+export type Action = 'idle' | 'guard' | 'attack' | 'slip' | 'roll' | 'burrow' | 'stagger' | 'dead'
 export type Phase = 'none' | 'windup' | 'active' | 'recover'
 export const difficulties = ['recruit', 'veteran', 'master', 'legend'] as const
 export type Difficulty = typeof difficulties[number]
-export type Mode = 'battle' | 'duel' | 'gauntlet' | 'rush' | 'war' | 'objective' | 'training'
+export type Mode = 'battle' | 'duel' | 'gauntlet' | 'rush' | 'war' | 'objective' | 'training' | 'trial'
 export type Army = Exclude<Kind, 'rider'>
 export type Rank = 0 | 1 | 2
 export interface Actor {
@@ -40,6 +40,8 @@ export interface Actor {
   phaseT: number
   /** Metres the wrist can gather to cut inside a close opponent. */
   drawIn?: number
+  inside?: boolean
+  binding?: boolean
   /** World direction of movement during roll / burrow. */
   moveYaw: number
   /** World direction of the incoming impulse (away from attacker). */
@@ -56,7 +58,7 @@ export interface Actor {
   /** Remaining seconds until ready. */
   sandCooldown: number
   /** Interrupted release pose, retained through the deflection and rebound. */
-  bladeClash?: { attack: Attack; phaseT: number }
+  bladeClash?: { attack: Attack; phaseT: number; bound?: boolean }
   highGuard?: boolean
   /** Anticipated blade crossing in defender-local metres for the blocking pose. */
   guardIntercept?: { x: number; y: number; z: number; attack: Attack; timeToImpact: number }
@@ -67,9 +69,7 @@ export interface Input {
   /** +/-1 right and forward respectively. Sim normalizes diagonals. */
   right: number
   forward: number
-  /** Optional movement direction while the camera catches a new target. */
-  travelYaw?: number
-  /** Free camera yaw, or exact heading toward locked target. */
+  /** Camera bearing before free look and visual recoil. */
   yaw: number
   sprint: boolean
   guard: boolean
@@ -77,6 +77,9 @@ export interface Input {
   cut: boolean
   holdCut: boolean
   /** Deliberate, single-press alternate knife techniques. */
+  inside?: boolean
+  slip?: boolean
+  bind?: boolean
   sweep?: boolean
   reverse?: boolean
   collar?: boolean
@@ -102,6 +105,10 @@ export interface CombatEvent {
   damage?: number
   riposte?: boolean
   opening?: boolean
+  glancing?: boolean
+  bind?: boolean
+  inside?: boolean
+  clash?: boolean
 }
 export interface Objective {
   army: Army
@@ -152,6 +159,10 @@ export const SAND_COOLDOWN = 8
 
 /** Every playable formation has one local rider, id 0. The other riders
  * fight alongside the player. Armor, position and array order don't decide sides. */
+export function trialPhase({ hp, maxHp }: Pick<Actor, 'hp' | 'maxHp'>) {
+  return hp * 3 > maxHp * 2 ? 1 : hp * 3 > maxHp ? 2 : 3
+}
+
 export const companion = (a: Pick<Actor, 'id' | 'kind'>) => a.kind === 'rider' && a.id !== 0
 export const hostile = (a: Pick<Actor, 'kind'>) => a.kind !== 'rider'
 export const opposed = (a: Pick<Actor, 'kind'>, b: Pick<Actor, 'kind'>) => hostile(a) !== hostile(b)

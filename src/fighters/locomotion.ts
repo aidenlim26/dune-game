@@ -75,7 +75,7 @@ export class Locomotion {
     this.initialized = true
     this.yaw = a.yaw
     this.origin.set(a.x, 0, a.z)
-    this.free = a.action === 'idle' || a.action === 'guard'
+    this.free = a.action === 'idle' || a.action === 'guard' || a.action === 'slip'
     this.pivot.update(a, dt, this.move)
     if (a.action === 'stagger') {
       // Select a foot on impact and keep that choice even if the player

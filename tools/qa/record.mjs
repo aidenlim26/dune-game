@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
+import { enterFight, faceNearest } from './aim.mjs'
 import { browse } from './browse.mjs'
 
 // Capture the game canvas and the game's own Web Audio mix. This does not
@@ -92,13 +93,12 @@ await browse(label, async ({ page, state, click, press, screen, until, output, j
   await click('back')
   if (army) {
     await click('armies')
-    await click(take)
+    await enterFight(page, take)
   } else if (duelist || take === 'ambush') {
     await click('duel')
-    await click(take === 'ambush' ? 'guard' : 'captain')
-  } else await click(take === 'rush' ? 'rush' : 'battle')
+    await enterFight(page, take === 'ambush' ? 'guard' : 'captain')
+  } else await enterFight(page, take === 'rush' ? 'rush' : 'battle')
   await until(() => window.windscar().time > .15 && window.windscar().lockedPointer && !!window.filmMix)
-  await press('Tab')
   const info = await start(page)
   console.log(info)
   const log = journal.moves = []
@@ -144,11 +144,10 @@ await browse(label, async ({ page, state, click, press, screen, until, output, j
       continue
     }
     if (side) { await page.keyboard.up('d'); side = false }
-    const enemy = s.enemies.find(a => a.hp > 0 && a.id === s.target)
+    const enemy = await faceNearest(page, s)
     if (!enemy || s.waveTime < 0) {
       await block(false)
       await advance(false)
-      if (s.waveTime >= 0 && s.enemies.some(a => a.hp > 0)) await press('Tab')
       continue
     }
     const gap = distance(s.player, enemy)

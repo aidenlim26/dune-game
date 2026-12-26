@@ -9,6 +9,6 @@ export function substeps(dt: number, input: Input, tick: (step: number, controls
   tick(step, input)
   if (count === 1) return
   const held = { ...input, cut: false, thrust: false, overhead: false, kick: false,
-    sweep: false, reverse: false, collar: false, evade: false, burrow: false }
+    slip: false, inside: false, bind: false, sweep: false, reverse: false, collar: false, evade: false, burrow: false }
   for (let i = 1; i < count; ++i) tick(step, held)
 }

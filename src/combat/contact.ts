@@ -1,8 +1,8 @@
 import type { CombatEvent } from '../shared.ts'
 import { opposed } from '../shared.ts'
 import type { Fighter, Notify } from './fighter.ts'
-import { arcTouches, heading, smooth } from './geometry.ts'
-import { turnedContact, inGuardCone, previewGuards, riseLegHeight, worldContact } from './intercept.ts'
+import { arcTouches, heading, signedAngle, smooth } from './geometry.ts'
+import { crossedBlades, turnedContact, inGuardCone, previewGuards, riseLegHeight, worldContact } from './intercept.ts'
 import { bladeReach, bladeYaw, BODY_RADIUS, MOVES, ROLE, SKILL, TARGET_DEPTH, targetProfile, touches } from './moves.ts'
 
 /** Project penetrations out of both bodies. Recheck the arena after every
@@ -69,11 +69,12 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
   const punish = rider && attack === 'heavy' && target.leavesOpening
   const plated = target.kind === 'heavy' || target.kind === 'captain'
   const seam = attack === 'collar' && plated
-  const base = move.damage + (source.driving ? 9 : 0) + (seam ? 8 : 0)
+  const base = (source.inside ? 40 : move.damage) + (source.driving ? 9 : 0) + (seam ? 8 : 0)
   const damage = Math.round(base * power * (source.counter ? 1.33 : punish ? 1.2 : 1))
   const facingGuard = target.action === 'guard' && inGuardCone(yaw, target.yaw)
   const opening = facingGuard && target.drawnBy(source)
-  const guarded = facingGuard && !opening
+  const bind = target.binding && target.parrying && Math.hypot(center.x-source.x, center.z-source.z) <= 1.5
+  const guarded = facingGuard && !opening && (!target.binding || bind)
   const parry = guarded && target.parrying && attack !== 'kick' && attack !== 'rise'
   const defended = parry || (guarded && attack !== 'kick' && target.stamina > move.pressure)
   const point = attack === 'kick' ? {
@@ -88,14 +89,24 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
     ...point, riposte: source.counter,
   }
   if (opening) event.opening = true
+  if (source.inside) event.inside = true
   if (parry) {
     target.impulse(yaw, 0.45, 0.12, attack)
-    target.riposte = 0.58
-    target.stamina = Math.min(target.maxStamina, target.stamina + 13)
+    // A catch near the side of the guard slips off without trapping the attacker.
+    const angle = Math.abs(signedAngle(yaw + Math.PI - target.yaw))
+    const glancing = angle > (bind ? .84 : .61)
+    if (glancing) event.glancing = true
+    if (bind) {
+      event.bind = true
+      target.binding = false
+      target.guard(false)
+    }
+    target.riposte = glancing ? 0 : bind ? .72 : .58
+    if (!glancing) target.stamina = Math.min(target.maxStamina, target.stamina + 13)
     const phaseT = source.phaseT
-    source.stagger(0.49)
-    source.impulse(yaw + Math.PI, 2.8, 0.62, attack)
-    source.bladeClash = { attack, phaseT }
+    source.stagger(glancing ? .16 : bind ? .64 : .49)
+    source.impulse(yaw + Math.PI, bind ? .2 : glancing ? 1.25 : 2.8, glancing ? .28 : .62, attack)
+    source.bladeClash = { attack, phaseT, bound: bind && !glancing }
     emit({ ...event, type: 'parry' })
     return true
   }
@@ -126,17 +137,46 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
     target.die(attack)
     emit({ ...event, type: 'death', damage })
   } else if (guarded) {
-    target.stagger(0.67)
+    // Catching a boot with both hands committed to the blade exposes the
+    // wrist. Only the fighter who broke that bind earns a quick response.
+    if (kick && target.binding) {
+      source.riposte = .74
+      target.stagger(.84)
+    } else target.stagger(.67)
   } else if (!kick || target.ready) {
     target.stagger(kick ? .12 : attack === 'reverse' ? .145 : forceful ? .37 : .24)
   }
   return true
 }
 
+// Steel crossing first consumes both releases. Neither fighter earns
+// a timed parry. Test before body hits so roster order gives no advantage.
+function clash(actors: Fighter[], emit: Notify) {
+  for (const a of actors) {
+    if (a.phase !== 'active' || a.deflected || !a.attack) continue
+    for (const b of actors) {
+      if (b.id <= a.id || b.phase !== 'active' || b.deflected || !b.attack || !opposed(a, b)) continue
+      const point = crossedBlades(a, b)
+      if (!point) continue
+      const yaw = heading(b.x - a.x, b.z - a.z)
+      const attack = a.attack
+      for (const f of [a,b]) {
+        const edge = {attack: f.attack!, phaseT: f.phaseT}
+        f.stagger(.21)
+        f.impulse(f === a ? yaw + Math.PI : yaw, 1.45, .38, edge.attack)
+        f.bladeClash = edge
+      }
+      emit({type:'block', clash:true, source:a.id, target:b.id, attack, yaw, ...point})
+      break
+    }
+  }
+}
+
 /** Each target can be contacted once per committed swing. A successful
  * defense stops the blade. A cutting attack can cleave through exposed foes. */
 export function resolve(actors: Fighter[], emit: Notify) {
   previewGuards(actors)
+  clash(actors, emit)
   for (const source of actors) {
     if (source.phase !== 'active' || !source.attack || source.deflected) continue
     const move = MOVES[source.attack]
@@ -150,6 +190,7 @@ export function resolve(actors: Fighter[], emit: Notify) {
       const center = source.attack === 'kick' || legHeight !== undefined ? target : torso(target)
       const dx = center.x - source.x
       const dz = center.z - source.z
+      if (source.inside && dx * dx + dz * dz > 1.22 ** 2) continue
       // A planted shin is offset on both axes. Include the diagonal of
       // that stance in the broad pass, then test the greave in 3D.
       const contact = turnedContact(source, target)

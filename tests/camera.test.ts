@@ -39,9 +39,9 @@ test('default view centers the player, keeping an approaching blade visible abov
 })
 
 test('mouse aim is immediate, with finite orbit and ground clearance at pitch limits', () => {
-  const { rig, match, frames } = scene()
+  const { rig, frames } = scene()
   rig.move(180, 0)
-  assert.ok(rig.aim(match) < -.3)
+  assert.ok(rig.aim() < -.3)
   const initial = rig.yaw
   rig.move(NaN, 1)
   rig.move(Infinity, -1)
@@ -54,34 +54,27 @@ test('mouse aim is immediate, with finite orbit and ground clearance at pitch li
   }
 })
 
-test('Tab remembers its target preference through a wave gap and can still be cancelled', () => {
-  const { rig, match } = scene()
-  assert.ok(rig.toggleLock(match))
-  const enemy = match.actors[1]
-  enemy.hp = 0
-  match.waveTime = -1
-  rig.aim(match)
-  assert.equal(rig.target(match), null)
-  assert.ok(rig.locked)
-  match.waveTime = .01
-  match.actors.push({ ...enemy, hp: 10, id: 45 })
-  rig.aim(match)
-  assert.equal(rig.target(match)?.id, 45)
-  assert.equal(rig.toggleLock(match), false)
-  rig.reset()
-  assert.equal(rig.locked, false)
+test('a wave and a crossing enemy cannot change the mouse bearing', () => {
+  const { rig, match, frames } = scene()
+  rig.move(95, 15)
+  const yaw = rig.aim()
+  match.actors[1].x = 3
+  rig.onEvent({type:'wave', source:1, x:3, z:0, yaw:0},0)
+  frames(12)
+  assert.equal(rig.aim(),yaw)
+  assert.equal(rig.yaw,yaw)
 })
 
 test('free look orbits without steering movement, then eases out without a snap', () => {
-  const { rig, match, frames } = scene()
+  const { rig, frames } = scene()
   rig.move(15, 0)
-  const aim = rig.aim(match)
+  const aim = rig.aim()
   rig.orbit(true)
   rig.move(-420, 50)
   frames(5)
   const view = rig.yaw
   assert.ok(view - aim > .75)
-  assert.equal(rig.aim(match), aim)
+  assert.equal(rig.aim(), aim)
   rig.orbit(false)
   frames()
   assert.ok(rig.yaw < view && rig.yaw - aim > .4)
@@ -111,29 +104,29 @@ test('alternate view pulls back from the same axis and eye view has no chase lag
 })
 
 test('feedback can be disabled entirely, and never changes melee aim', () => {
-  const { rig, player, prefs, match, frames } = scene()
+  const { rig, player, prefs, frames } = scene()
   prefs.shake = 0
   frames(70)
-  const yaw = rig.aim(match)
+  const yaw = rig.aim()
   const cam = rig.camera.position.clone()
   rig.onEvent({ type: 'hit', source: 1, target: 0, attack: 'heavy', x: 0, z: 0, yaw: 0 }, player.id)
   player.vx = 4.5
   frames()
-  assert.equal(rig.aim(match), yaw)
+  assert.equal(rig.aim(), yaw)
   assert.ok(rig.camera.position.distanceTo(cam) < .00001)
   assert.equal(rig.camera.rotation.z, 0)
 })
 
 test('blade follow-through moves the lens along the aiming line without steering it', () => {
   for (const view of ['chase','wide','eyes'] as const) {
-    const { rig, player, match, prefs, frames } = scene()
+    const { rig, player, prefs, frames } = scene()
     prefs.view = view
     prefs.shake = 100
     rig.reset()
     frames(70)
     const home = rig.camera.position.clone()
     const axis = rig.camera.getWorldDirection(new Vector3())
-    const yaw = rig.aim(match)
+    const yaw = rig.aim()
     Object.assign(player, { action: 'attack', phase: 'windup', phaseT: 1, attack: 'cut' })
     frames(4)
     const first = rig.camera.position.clone().sub(home)
@@ -144,7 +137,7 @@ test('blade follow-through moves the lens along the aiming line without steering
     assert.ok(release.dot(axis) > .004 && release.length() < .09)
     assert.ok(release.cross(axis).length() < 1e-6)
     assert.ok(rig.camera.getWorldDirection(new Vector3()).distanceTo(axis) < 1e-6)
-    assert.equal(rig.aim(match), yaw)
+    assert.equal(rig.aim(), yaw)
     const cut = rig.camera.rotation.z
     assert.ok(Math.abs(cut) > .001 && Math.abs(cut) < .018)
     Object.assign(player, { attack: 'reverse' })

@@ -9,6 +9,7 @@ interface StrikeOptions {
   holdCut?: boolean
   additionalWarning?: number
   sprint?: boolean
+  inside?: boolean
 }
 
 /** Extend the part of a held attack still to come. Changing its duration
@@ -37,6 +38,10 @@ export class Fighter implements Actor {
   phase: Phase = 'none'
   phaseT = 0
   drawIn = 0
+  inside = false
+  binding = false
+  private plantedYaw?: number
+  private carry = 0
   moveYaw = 0
   hitYaw = 0
   hitAge = 10
@@ -89,24 +94,26 @@ export class Fighter implements Actor {
   constructor(
     readonly id: number, readonly kind: Kind, public x: number, public z: number,
     public yaw: number, readonly difficulty: Difficulty, private readonly emit: Notify,
-    soldier?: { rank: Rank; hp: number; force: number },
+    soldier?: { rank: Rank; hp: number; force: number }, health?: number,
   ) {
     this.rank = soldier?.rank
     this.force = soldier?.force ?? 1
-    this.maxHp = soldier?.hp ?? Math.round(ROLE[kind].hp * (kind === 'rider' ? 1 : SKILL[difficulty].hp))
+    this.maxHp = health ?? soldier?.hp ?? Math.round(ROLE[kind].hp * (kind === 'rider' ? 1 : SKILL[difficulty].hp))
     this.hp = this.maxHp
     this.maxStamina = id === 0 && kind === 'rider' ? 300 : 100
     this.stamina = this.maxStamina
     this.moveYaw = yaw
   }
 
+  get planted() { return this.plantedYaw !== undefined }
+
   get ready() {
-    return this.action === 'idle' || (this.action === 'guard' && !this.blockRecovery)
+    return this.action === 'idle' || (this.action === 'guard' && !this.blockRecovery && !this.binding)
   }
 
   get parrying() {
     return this.action === 'guard' && this.timedGuard && this.elapsed >= this.catchAt &&
-      this.elapsed <= this.catchAt + PARRY_WINDOW
+      this.elapsed <= this.catchAt + (this.binding ? .245 : PARRY_WINDOW)
   }
 
   get submerged() {
@@ -145,6 +152,8 @@ export class Fighter implements Actor {
   }
 
   private enter(action: Action, duration = 0) {
+    this.plantedYaw = undefined
+    this.inside = this.binding = false
     this.blockRecovery = 0
     this.highGuard = false
     this.catchAt = this.bait = 0
@@ -160,7 +169,7 @@ export class Fighter implements Actor {
     this.counter = false
     this.driving = false
     this.guardIntercept = this.bladeClash = undefined
-    if (action === 'roll' || action === 'burrow' || action === 'dead' || action === 'stagger') {
+    if (action === 'slip' || action === 'roll' || action === 'burrow' || action === 'dead' || action === 'stagger') {
       this.walkX = this.walkZ = this.wishX = this.wishZ = 0
       this.riposte = this.combo = 0
     }
@@ -210,6 +219,7 @@ export class Fighter implements Actor {
     const backswing = request === 'cut' && this.combo > 0 && this.nextBackcut
     const attack = backswing ? 'backcut' : request
     const data = MOVES[attack]
+    const inside = !!options.inside && attack === 'reverse'
     const quick = this.riposte > 0 && attack !== 'kick' && attack !== 'rise'
     const chain = this.phase === 'recover'
     const forwardSpeed = -Math.sin(this.yaw) * this.vx - Math.cos(this.yaw) * this.vz
@@ -218,7 +228,7 @@ export class Fighter implements Actor {
     const tell = this.kind === 'rider' ? data.windup :
       (Math.max(0.22, data.windup) + ROLE[this.kind].tell) * SKILL[this.difficulty].tell +
       (options.additionalWarning ?? 0)
-    this.preparation = tell * (quick ? 0.62 : chain ? 0.87 : 1)
+    this.preparation = (inside ? .178 : tell) * (quick ? 0.62 : chain ? 0.87 : 1)
     this.charging = options.holdCut === true && !quick && request === 'cut'
     // Chaining shortens the windup. A held follow-up must still be able to
     // enter its charged pose before the blade can inflict any damage.
@@ -229,6 +239,7 @@ export class Fighter implements Actor {
     const shown = bait ? this.elapsed : 0
     this.enter('attack', this.preparation + data.active + data.recover)
     this.bait = shown
+    this.inside = inside
     this.attack = attack
     this.phase = 'windup'
     this.previousBlade = null
@@ -241,12 +252,28 @@ export class Fighter implements Actor {
     this.drawIn = 0
     this.deflected = false
     this.sequence++
-    this.spend(quick ? 0 : data.cost + (drive ? 6 : 0))
+    this.spend(quick ? 0 : inside ? 15 : data.cost + (drive ? 6 : 0))
     this.riposte = 0
     this.emit({
       type: 'windup', source: this.id, x: this.x, z: this.z, yaw: this.yaw,
       attack, riposte: quick,
     })
+  }
+
+  // A failed wrist check leaves both hands out of position.
+  bind() {
+    this.enter('guard')
+    this.binding = this.timedGuard = true
+    this.catchAt = .032
+    this.parryDelay = .55
+    this.riposte = 0
+    this.spend(22, .61)
+  }
+
+  slip(yaw: number) {
+    this.enter('slip', .26)
+    this.moveYaw = yaw
+    this.spend(12, .48)
   }
 
   roll(yaw: number) {
@@ -288,6 +315,7 @@ export class Fighter implements Actor {
   // The stride lands at full extension. Keep a possible charge planted until
   // the hold decision so switching to heavy can never move the root backward.
   private strideAt(seconds: number) {
+    if (this.inside) return .075 * smooth(seconds / this.preparation)
     const data = MOVES[this.attack!]
     // Step through the small gap opened by the clash. A thrust already has
     // a full-length lunge and must not stack it with this counterstep.
@@ -305,8 +333,8 @@ export class Fighter implements Actor {
     const stride = this.attack ? Math.max(0, this.strideAt(this.elapsed + dt) - this.rootTravel) : 0
     const push = (1 - Math.exp(-11 * dt)) / 11
     return {
-      x: this.x + this.walkX * dt + this.pushX * push - stride * Math.sin(this.yaw),
-      z: this.z + this.walkZ * dt + this.pushZ * push - stride * Math.cos(this.yaw),
+      x: this.x + this.walkX * dt + this.pushX * push - stride * Math.sin(this.plantedYaw ?? this.yaw),
+      z: this.z + this.walkZ * dt + this.pushZ * push - stride * Math.cos(this.plantedYaw ?? this.yaw),
     }
   }
 
@@ -348,8 +376,18 @@ export class Fighter implements Actor {
       this.phaseT = (t - data.active) / data.recover
     }
     this.progress = attackProgress(this.elapsed, this.duration, this.progressAtCharge)
+    // Plant the lead boot before extension. The point can turn slightly
+    // but a mouse flick cannot redirect the committed step.
+    if (this.phase === 'recover' && this.phaseT >= .32) this.plantedYaw = undefined
+    else if (this.elapsed >= this.preparation * (this.driving ? .38 : .70) &&
+        (this.attack === 'thrust' || this.attack === 'heavy' || this.attack === 'overhead')) {
+      if (!this.planted) {
+        this.plantedYaw = this.yaw
+        this.carry = clamp(-this.walkX * Math.sin(this.yaw) - this.walkZ * Math.cos(this.yaw), 0, 2.8)
+      }
+    }
     const stride = this.strideAt(this.elapsed)
-    if (!this.deflected && stride > this.rootTravel) this.travel(this.yaw, stride)
+    if (!this.deflected && stride > this.rootTravel) this.travel(this.plantedYaw ?? this.yaw, stride)
   }
 
   /** Start a step by advancing the old action, then accept new intents. */
@@ -377,9 +415,11 @@ export class Fighter implements Actor {
       this.release(holdCut, live)
       return
     }
+    if (this.binding && this.elapsed >= .28) this.stagger(.235)
     if (this.duration === 0) return
     this.progress = clamp(this.elapsed / this.duration)
     if (this.action === 'dead') return
+    if (this.action === 'slip') this.travel(this.moveYaw, 1.06 * smooth(this.progress))
     if (this.action === 'roll') {
       this.travel(this.moveYaw, this.travelDistance * smooth(this.progress))
     } else if (this.action === 'burrow') {
@@ -396,8 +436,15 @@ export class Fighter implements Actor {
   }
 
   velocity(x: number, z: number) {
-    this.wishX = x
-    this.wishZ = z
+    if (this.plantedYaw !== undefined) {
+      // Carry only the momentum already behind the blade. Brake on landing.
+      const speed = this.carry * (1 - smooth(-this.releaseIn / MOVES[this.attack!].active))
+      this.wishX = -Math.sin(this.plantedYaw) * speed
+      this.wishZ = -Math.cos(this.plantedYaw) * speed
+    } else {
+      this.wishX = x
+      this.wishZ = z
+    }
   }
 
   impulse(yaw: number, speed: number, power: number, attack?: Attack) {

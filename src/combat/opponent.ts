@@ -1,4 +1,4 @@
-import { companion, type Attack } from '../shared.ts'
+import { companion, trialPhase, type Attack } from '../shared.ts'
 import { BladeReads } from './reads.ts'
 import type { Fighter } from './fighter.ts'
 import { clamp, heading, signedAngle, steer } from './geometry.ts'
@@ -20,6 +20,9 @@ export class Opponent {
   private lastThreatAt = -Infinity
   private guarding = false
   private canKick = false
+  private caughtSwing = -1
+  private lastBind = -Infinity
+  private breakBindUntil = -Infinity
   private flanking = false
   private crossing = false
   private recovering = false
@@ -40,7 +43,7 @@ export class Opponent {
 
   constructor(
     readonly fighter: Fighter, private target: Fighter, now: number, delay: number,
-    private readonly random: () => number,
+    private readonly random: () => number, private readonly trial = false,
   ) {
     this.reads = new BladeReads(fighter, random)
     this.x = target.x
@@ -170,14 +173,16 @@ export class Opponent {
     if (d > 4) this.plan = null
     if (d > 3.3 || Math.abs(signedAngle(heading(dx, dz) - f.yaw)) > 0.4) return Infinity
     if (f.riposte > 0) {
+      const exposed = this.target.action === 'stagger' && this.target.hitAttack === 'kick'
       this.plan = d > 1.48 ? 'thrust' : f.kind !== 'captain' ? 'cut' :
-        f.parrying || d > 1.27 ? 'collar' : 'reverse'
+        exposed || f.parrying || d > 1.27 ? 'collar' : 'reverse'
     } else {
       if (this.recovering || now < this.advanceAfter || now < this.defensiveUntil) return Infinity
       if (this.chaseMiss && this.target.attack === 'overhead' && this.target.phase === 'recover') {
         this.plan = d > 1.52 ? 'thrust' : 'reverse'
       }
       this.chaseMiss = false
+      if (now < this.breakBindUntil && d < 1.52 && !this.flanking) this.plan = 'kick'
       this.plan ??= this.choose(d)
       if (f.stamina < MOVES[this.plan].cost) this.plan = 'cut'
       if (f.stamina < MOVES[this.plan].cost) return Infinity
@@ -204,6 +209,13 @@ export class Opponent {
       return roll < 0.64 ? 'heavy' : 'overhead'
     }
     if (f.kind === 'captain') {
+      // The final captain opens at point range, then crowds a retreat.
+      if (this.trial && trialPhase(f) === 1 && distance > 1.62 && roll < .65) return 'thrust'
+      if (this.trial && trialPhase(f) === 3) {
+        if (this.crossing && roll < .72) return 'sweep'
+        if (distance < 1.42 && roll < .65) return this.strikes % 2 ? 'reverse' : 'collar'
+        if (distance > 1.7 && roll < .55) return 'thrust'
+      }
       if (distance < 1.44 && roll < 0.4) return 'reverse'
       if (roll < 0.31) return 'thrust'
       if (roll < 0.56) return 'collar'
@@ -218,18 +230,21 @@ export class Opponent {
 
   private strike(now: number, attack: Attack) {
     const f = this.fighter
+    if (attack === 'kick') this.breakBindUntil = -Infinity
     f.strike(attack, { additionalWarning: this.flanking ? 0.28 : this.reads.tempo() })
     this.plan = this.redirect = null
     this.strikes++
+    const feintChance = this.trial && trialPhase(f) === 2 ? .72 :
+      f.difficulty === 'legend' ? .47 : f.difficulty === 'master' ? .4 : .23
     // A captain can sell one early false line. Both commitments cost stamina
     // and the final line gets its own windup. Never disguise a counter.
     if ((f.kind === 'captain' || f.difficulty === 'legend') && f.difficulty !== 'recruit' && !this.flanking &&
         f.canRedirect(attack === 'thrust' ? 'collar' : 'thrust') && f.stamina > 35 &&
-        this.random() < (f.difficulty === 'legend' ? .47 : f.difficulty === 'master' ? 0.4 : 0.23)) {
+        this.random() < feintChance) {
       this.redirect = attack === 'thrust' ? 'collar' : 'thrust'
     }
     const rest = f.kind === 'heavy' ? 0.32 : f.kind === 'captain' ? 0.05 : 0.18
-    const pause = rest + this.random() * 0.32 + (f.difficulty === 'recruit' ? 0.39 : 0)
+    const pause = rest + this.random() * (this.trial && trialPhase(f) === 3 ? .12 : .32) + (f.difficulty === 'recruit' ? 0.39 : 0)
     const move = MOVES[attack]
     this.advanceAfter = now + f.releaseIn + move.active + move.recover + pause * this.skill.gap
   }
@@ -242,6 +257,13 @@ export class Opponent {
     const dz = this.z - f.z
     const d = Math.hypot(dx, dz)
     const desired = d > 0.01 ? heading(dx, dz) : f.yaw
+    // Learn only from completed catches. A new attack must still win the
+    // normal turn and play its full tell. The player can step off line.
+    if (f.difficulty === 'legend' && f.bladeClash?.bound && f.sequence !== this.caughtSwing) {
+      this.caughtSwing = f.sequence
+      if (now - this.lastBind < 4) this.breakBindUntil = now + 2.5
+      this.lastBind = now
+    }
     const cover = this.canSee ? this.reads.respond(this.target, now, d) : 0
     if (cover) {
       this.plan = this.redirect = null

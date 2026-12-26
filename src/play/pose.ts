@@ -25,6 +25,10 @@ export function copyActor(to: Actor, from: Actor) {
   to.action = from.action
   to.elapsed = from.elapsed
   to.progress = from.progress
+  if (from.inside) to.inside = true
+  else if (to.inside) delete to.inside
+  if (from.binding) to.binding = true
+  else if (to.binding) delete to.binding
   to.attack = from.attack
   to.phase = from.phase
   to.phaseT = from.phaseT
