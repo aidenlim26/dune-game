@@ -109,10 +109,25 @@ class Encounter implements Match {
   }
 
   private think(dt: number) {
+    // Fighters may close, defend and flank together. Don't start another
+    // windup while a live edge can still hit, or pile onto a stunned rider.
+    // Only the fighter who earned a parry may cash it in during that recoil.
+    let open = this.time >= this.strikeAt
+    for (const enemy of this.opponents) {
+      enemy.observe(this.time, this.player)
+      const f = enemy.fighter
+      if (f.phase === 'windup' || (f.phase === 'active' && !f.deflected &&
+          !f.contacted.has(this.player.id))) open = false
+    }
     let primary: Opponent | undefined
     let best = Infinity
     for (const enemy of this.opponents) {
-      enemy.observe(this.time, this.player)
+      if (this.player.action === 'stagger') {
+        // A fresh tell can overlap the rider rising back to their feet.
+        // Even the shortest ordinary windup outlasts the last quarter of a break.
+        const counter = this.player.bladeClash && enemy.fighter.riposte > 0
+        if (!counter && (this.player.progress < 0.75 || enemy.fighter.riposte > 0)) continue
+      }
       const score = enemy.priority(this.time)
       if (score < best) {
         primary = enemy
@@ -120,8 +135,11 @@ class Encounter implements Match {
       }
     }
     for (const enemy of this.opponents) {
-      const strike = enemy.tick(dt, this.time, primary === enemy, this.time >= this.strikeAt, this.actors)
-      if (strike) this.strikeAt = this.time + SKILL[this.difficulty].gap
+      const strike = enemy.tick(dt, this.time, primary === enemy, open, this.actors)
+      if (strike) {
+        const spacing = this.difficulty === 'recruit' ? 1 : 0.68
+        this.strikeAt = this.time + SKILL[this.difficulty].gap * spacing
+      }
     }
   }
 
@@ -185,7 +203,7 @@ class Encounter implements Match {
     const substep = Math.min(dt, 0.25) / steps
     this.tick(substep, input)
     const held = { ...input, cut: false, thrust: false, overhead: false, kick: false,
-      evade: false, burrow: false }
+      sweep: false, reverse: false, collar: false, evade: false, burrow: false }
     for (let i = 1; i < steps; ++i) this.tick(substep, held)
   }
 }
