@@ -26,7 +26,7 @@ body, dl, dt, dd, h1, h2, h3, p { margin: 0 }
 body { overflow: hidden; height: 100dvh }
 button, select, input { color: inherit; font: inherit; cursor: pointer; accent-color: var(--gold) }
 button { background: none; padding: 0; border: 0 }
-button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px solid var(--gold); outline-offset: 4px }
+button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 1px solid var(--gold); outline-offset: 4px }
 button:enabled:hover { color: white }
 button:disabled { opacity: 0.5; cursor: default }
 button svg { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linejoin: round }
@@ -137,6 +137,10 @@ h2 {
 #controls h2 { margin-bottom: 3.2vh }
 #controls .tip { margin-top: 3.4vh }
 #controls .back { margin-top: 2.9vh }
+.manual-links { display: flex; align-items: baseline; gap: min(6vw, 6em) }
+.manual-links a { text-decoration: none; white-space: nowrap }
+.manual-links a:hover { color: var(--paper) }
+.manual-links a:hover span { transform: translate(.16em, -.16em) }
 .panel h3 { font-size: .9em; font-weight: 600; letter-spacing: .23em; text-transform: uppercase; color: var(--gold); margin-bottom: 1.25vh }
 .manual { display: grid; grid-template-columns: 1fr 1fr; gap: 6vw; width: min(73vw, 121vh) }
 .manual dl + h3 { margin-top: 3.8vh }
