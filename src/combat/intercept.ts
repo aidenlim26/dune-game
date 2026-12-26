@@ -41,7 +41,8 @@ function projection(
   // strike meets the front of the chest or helmet, farther from the root.
   const surface = MOVES[attack].sweep ? 0.075 : 0.17
   const depth = surface / Math.max(0.001, Math.hypot(dx, dz))
-  const targetHeight = attack === 'overhead' ? 1.56 : attack === 'rise' ? 1.11 : 1.26
+  const targetHeight = attack === 'overhead' || attack === 'collar' ? 1.53 :
+    attack === 'sweep' ? 0.95 : attack === 'rise' || attack === 'reverse' ? 1.08 : 1.26
   const ax = (raised ? 0.04 : sx * depth) - gx
   const ay = (raised ? 1.35 : targetHeight) - pose.y
   const az = (raised ? -0.65 : sz * depth) - gz
@@ -68,12 +69,14 @@ function projection(
 
 /** Blade-local spark and wound positions must follow the same edge as the
  * blocking pose. Emit world coordinates before either actor recoils. */
-export function worldContact(source: Fighter, target: Fighter, attack: Steel, defended: boolean) {
-  const catchPoint = defended && target.guardIntercept
-  const p = catchPoint || projection(source.kind, attack, source.phaseT, source.yaw,
-    target.x - source.x, target.z - source.z, target.yaw)
+export function worldContact(
+  source: Fighter, target: Fighter, attack: Steel, defended: boolean, center: { x: number, z: number },
+) {
+  const p = projection(source.kind, attack, source.phaseT, source.yaw,
+    center.x - source.x, center.z - source.z, target.yaw, defended ? 0 : undefined)
+  if (defended) target.guardIntercept = p
   const c = Math.cos(target.yaw), s = Math.sin(target.yaw)
-  return { x: target.x + c * p.x + s * p.z, y: p.y, z: target.z + c * p.z - s * p.x }
+  return { x: center.x + c * p.x + s * p.z, y: p.y, z: center.z + c * p.z - s * p.x }
 }
 
 function incoming(source: Fighter, target: Fighter, limit: number) {
@@ -95,7 +98,7 @@ function incoming(source: Fighter, target: Fighter, limit: number) {
       dz *= BODY_RADIUS * 2 / gap
     }
     const end = source.yaw + bladeYaw(move, phase)
-    if (touches(dx, dz, target.yaw, previous, end, bladeReach(attack, phase))) {
+    if (touches(attack, dx, dz, target.yaw, previous, end, bladeReach(attack, phase))) {
       if (!inGuardCone(heading(dx, dz), target.yaw)) return
       return projection(source.kind, attack, phase, source.yaw, dx, dz, target.yaw, dt)
     }

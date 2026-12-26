@@ -1,8 +1,13 @@
 /**
- * Run with node --import tsx tools/contact/measure.ts [--full] [--json].
+ * Run with node --import tsx tools/contact/measure.ts [--full] [--json]
+ * [--summary] [--positions] [--moves=cut,reverse].
  * Compare the collision event to the actual third-person meshes at 120 Hz.
  * A twin without reactions lets us time the first visible touch even when
  * an earlier simulation event has already deflected the attacking arm.
+ * Distances in the report are centimetres. Positive lateMs means the
+ * unopposed mesh reached the defender after the game emitted its event.
+ * --positions adds the event, nearest target sample, blade root and tip in
+ * defender space. --summary groups actual contacts by attack and defence.
  */
 import { Vector3 } from 'three'
 import type { Attack, CombatEvent, Kind } from '../../src/shared.ts'
@@ -11,7 +16,7 @@ import { Fighter } from '../../src/combat/fighter.ts'
 import { resolve, separate } from '../../src/combat/contact.ts'
 import { previewGuards } from '../../src/combat/intercept.ts'
 import { heading, signedAngle } from '../../src/combat/geometry.ts'
-import { MOVES, TARGET_DEPTH, bladeReach, bladeYaw } from '../../src/combat/moves.ts'
+import { MOVES, bladeReach, bladeYaw, targetProfile } from '../../src/combat/moves.ts'
 import { createFighter, type FighterView } from '../../src/fighters/index.ts'
 import { measureEvent, measureGap } from './mesh.ts'
 
@@ -135,10 +140,12 @@ function probe(c: Case) {
 }
 
 const kinds: Kind[] = ['rider', 'guard', 'heavy', 'captain']
-const moves: Attack[] = ['cut', 'backcut', 'heavy', 'thrust', 'overhead', 'rise']
+const moves: Attack[] = ['cut', 'backcut', 'sweep', 'reverse', 'collar', 'heavy', 'thrust', 'overhead', 'rise']
 const full = process.argv.includes('--full')
 const positions = process.argv.includes('--positions')
-const results = []
+const selected = process.argv.find(x => x.startsWith('--moves='))?.slice(8).split(',')
+if (selected?.some(x => !moves.includes(x as Attack))) throw Error('Unknown move. Use ' + moves.join(', '))
+const results: ReturnType<typeof probe>[] = []
 // Keep the wardrobe geometry alive between trials. Each trial gets fresh
 // bone transforms, animation history, stamina and hit records.
 const wardrobe = kinds.map(kind => createFighter(kind))
@@ -146,10 +153,12 @@ try {
   for (const attacker of full ? kinds : kinds.slice(0, 2)) {
     const defender = attacker === 'rider' ? 'guard' : 'rider'
     for (const move of moves) {
+      if (selected && !selected.includes(move)) continue
       if (move === 'rise' && attacker !== 'rider') continue
       const data = MOVES[move]
-      const limit = data.reach + data.lunge + TARGET_DEPTH
-      const ranges = full ? [1.1, 1.45, 1.70, limit - 0.035, limit + 0.051] : [1.7]
+      const limit = data.reach + data.lunge + targetProfile(move).depth
+      const normal = move === 'reverse' ? 1.30 : 1.70
+      const ranges = full ? [1.1, 1.45, normal, limit - 0.035, limit + 0.051] : [normal]
       for (const range of ranges) {
         const angles = full && data.sweep && range === 1.45 ? [-0.45, 0, 0.45] : [0]
         for (const angle of angles) {
@@ -164,5 +173,30 @@ try {
 } finally {
   for (const rig of wardrobe) rig.dispose()
 }
-if (process.argv.includes('--json')) console.log(JSON.stringify(results))
-else console.table(results)
+function summary() {
+  const groups = []
+  for (const attack of ['all', ...moves]) {
+    for (const defended of [false, true]) {
+      const trials = results.filter(r => (r.mode !== 'open') === defended && (attack === 'all' || r.move === attack))
+      if (!trials.length) continue
+      const hits = trials.filter(r => r.event !== 'miss')
+      const gaps = hits.map(r => r.renderedCm!).sort((a, b) => a - b)
+      const timing = hits.filter(r => r.lateMs !== null).map(r => Math.abs(r.lateMs!)).sort((a, b) => a - b)
+      groups.push({
+        attack, defended, cases: trials.length, contacts: hits.length,
+        wrongDirection: trials.filter(r => r.sign === false).length,
+        medianGapCm: gaps[Math.floor(gaps.length / 2)] ?? null,
+        p95GapCm: gaps[Math.floor(gaps.length * 0.95)] ?? null,
+        maxGapCm: gaps.at(-1) ?? null,
+        maxOriginCm: hits.length ? Math.max(...hits.map(r => r.originCm!)) : null,
+        p95TimingMs: timing[Math.floor(timing.length * 0.95)] ?? null,
+        noOverlap: hits.length - timing.length,
+      })
+    }
+  }
+  return groups
+}
+
+const report = process.argv.includes('--summary') ? summary() : results
+if (process.argv.includes('--json')) console.log(JSON.stringify(report))
+else console.table(report)
