@@ -1,0 +1,105 @@
+import type { Attack, Difficulty, Kind } from '../shared.ts'
+import { arcTouches, clamp, smooth } from './geometry.ts'
+
+export const ROLL_TIME = 0.54
+export const BURROW_TIME = 0.64
+export const ROLL_COST = 18
+export const BURROW_COST = 18
+export const CHARGE_TIME = 0.185
+export const PARRY_WINDOW = 0.165
+export const BODY_RADIUS = 0.43
+export const TARGET_RADIUS = 0.32
+export const TARGET_DEPTH = 0.224
+
+// Seconds for the three animation segments. Reach is measured from the root
+// at contact, before adding the radius of the target. Lunge moves the root.
+export interface Move {
+  windup: number
+  active: number
+  recover: number
+  reach: number
+  lunge: number
+  damage: number
+  cost: number
+  pressure: number
+  sweep: number
+}
+
+const cut: Move = {
+  windup: 0.235, active: 0.165, recover: 0.32, reach: 1.21, lunge: 0.40,
+  damage: 35, cost: 10, pressure: 22, sweep: 74,
+}
+
+export const MOVES: Record<Attack, Move> = {
+  cut,
+  backcut: { ...cut, windup: 0.215, damage: 36, sweep: -74 },
+  thrust: {
+    windup: 0.215, active: 0.165, recover: 0.34, reach: 1.52, lunge: 0.87,
+    damage: 32, cost: 12, pressure: 18, sweep: 0,
+  },
+  overhead: {
+    windup: 0.34, active: 0.18, recover: 0.375, reach: 1.30, lunge: 0.50,
+    damage: 50, cost: 16, pressure: 38, sweep: 0,
+  },
+  heavy: {
+    windup: 0.475, active: 0.215, recover: 0.43, reach: 1.32, lunge: 0.62,
+    damage: 62, cost: 22, pressure: 58, sweep: 82,
+  },
+  kick: {
+    windup: 0.205, active: 0.15, recover: 0.34, reach: 1.05, lunge: 0.36,
+    damage: 7, cost: 12, pressure: 120, sweep: 0,
+  },
+  rise: {
+    windup: 0.145, active: 0.20, recover: 0.38, reach: 1.37, lunge: 0.23,
+    damage: 79, cost: 0, pressure: 120, sweep: 85,
+  },
+}
+
+export const SKILL = {
+  // Reaction is a minimum delay after a cue, plus the next perception sample.
+  recruit: { hp: 0.85, damage: 0.72, tell: 1.17, reaction: 0.23, defense: 0.60, gap: 1.12 },
+  veteran: { hp: 1.0, damage: 1, tell: 1.0, reaction: 0.15, defense: 1.0, gap: 0.87 },
+  master: { hp: 1.1, damage: 1.19, tell: 0.91, reaction: 0.12, defense: 1.25, gap: 0.70 },
+} satisfies Record<Difficulty, object>
+
+export const ROLE = {
+  rider:   { hp: 100, damage: 1,    tell: 0,    defense: 0,    speed: 4.25 },
+  guard:   { hp: 67,  damage: 0.45, tell: 0.25, defense: 0.26, speed: 3.55 },
+  heavy:   { hp: 105, damage: 0.56, tell: 0.32, defense: 0.38, speed: 3.10 },
+  captain: { hp: 166, damage: 0.60, tell: 0.18, defense: 0.57, speed: 4.15 },
+} satisfies Record<Kind, object>
+
+// The arm crosses the center at 42% of release. Use a single continuous
+// function so opposite cuts mirror and the contact frame follows the rig.
+export function bladeYaw(move: Move, t: number) {
+  const u = clamp(t)
+  return move.sweep * Math.PI / 180 * (2 * smooth(u / (0.72414 + u * 0.27586)) - 1)
+}
+
+export function sweepReach(move: Move, yaw: number) {
+  return move.reach - 0.087 * (yaw / (move.sweep * Math.PI / 180)) ** 2
+}
+
+export function bladeReach(attack: Attack, t: number) {
+  const move = MOVES[attack]
+  if (move.sweep) return sweepReach(move, bladeYaw(move, t))
+  // At the start of an overhead the weapon points into the air. The edge
+  // must descend to shoulder height before its forward reach can count.
+  if (attack === 'overhead' && t < 0.45) return move.reach * smooth((t - 0.16) / 0.29)
+  const extension = t <= 0.45 ? smooth(t / 0.45) : smooth((1 - t) / 0.55)
+  if (attack === 'thrust') return 0.59 + (move.reach - 0.59) * extension
+  return move.reach * (0.18 + 0.82 * extension)
+}
+
+/** The shoulders are wider than the chest is deep. Use two overlapping
+ * round volumes aligned with the defender so a near miss in front doesn't
+ * register as a hit, but a transverse cut can still catch either arm. */
+export function touches(
+  dx: number, dz: number, facing: number, start: number, end: number, reach: number,
+) {
+  if (dx * dx + dz * dz > (reach + TARGET_RADIUS) ** 2) return false
+  const x = (TARGET_RADIUS - TARGET_DEPTH) * Math.cos(facing)
+  const z = -(TARGET_RADIUS - TARGET_DEPTH) * Math.sin(facing)
+  return arcTouches(dx + x, dz + z, start, end, reach, TARGET_DEPTH) ||
+    arcTouches(dx - x, dz - z, start, end, reach, TARGET_DEPTH)
+}

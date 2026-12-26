@@ -1,0 +1,139 @@
+import type { CombatEvent } from '../shared.ts'
+import type { Fighter, Notify } from './fighter.ts'
+import { heading, smooth } from './geometry.ts'
+import { inGuardCone, previewGuards, worldContact } from './intercept.ts'
+import { bladeReach, bladeYaw, BODY_RADIUS, MOVES, ROLE, SKILL, TARGET_DEPTH, touches } from './moves.ts'
+
+/** Project penetrations out of both bodies. Recheck the arena after every
+ * correction so a roll into a group at the rim cannot push anyone outside. */
+export function separate(actors: Fighter[]) {
+  for (let pass = 0; pass < 8; ++pass) {
+    let overlap = false
+    for (let i = 0; i < actors.length; ++i) {
+      const a = actors[i]
+      if (a.hp <= 0) continue
+      for (let j = i + 1; j < actors.length; ++j) {
+        const b = actors[j]
+        if (b.hp <= 0) continue
+        // Find free space while the rider is still hidden. A guard may have
+        // lunged over the landing point since the dive began.
+        const rising = a.submerged ? a : b.submerged ? b : null
+        const clearance = rising ? smooth((rising.progress - 0.66) / 0.29) : 1
+        if (!clearance) continue
+        const dx = b.x - a.x
+        const dz = b.z - a.z
+        const gap = Math.hypot(dx, dz)
+        const penetration = BODY_RADIUS * 2 * clearance - gap
+        if (penetration < 0.0001) continue
+        overlap = true
+        const nx = gap > 0 ? dx / gap : 1
+        const nz = gap > 0 ? dz / gap : 0
+        // Undo just the motion into contact. Walking into a planted guard
+        // must not push them back before the blade or kick actually lands.
+        const da = a.approach(nx, nz)
+        const db = b.approach(-nx, -nz)
+        const share = rising ? Number(rising === a) : da + db > 1e-6 ? da / (da + db) : 0.5
+        a.x -= nx * penetration * share
+        a.z -= nz * penetration * share
+        b.x += nx * penetration * (1 - share)
+        b.z += nz * penetration * (1 - share)
+        a.constrain()
+        b.constrain()
+      }
+    }
+    if (!overlap) break
+  }
+}
+
+function impact(source: Fighter, target: Fighter, yaw: number, emit: Notify) {
+  const attack = source.attack!
+  const move = MOVES[attack]
+  const player = source.kind === 'rider'
+  const power = ROLE[source.kind].damage * (player ? 1 : SKILL[source.difficulty].damage)
+  const punish = player && attack === 'heavy' && target.leavesOpening
+  const base = move.damage + (source.driving ? 9 : 0)
+  const damage = Math.round(base * power * (source.counter ? 1.33 : punish ? 1.2 : 1))
+  const guarded = target.action === 'guard' && inGuardCone(yaw, target.yaw)
+  const parry = guarded && target.parrying && attack !== 'kick' && attack !== 'rise'
+  const defended = parry || (guarded && target.stamina > move.pressure)
+  const point = attack === 'kick' ? {
+    x: target.x + Math.sin(yaw) * TARGET_DEPTH,
+    z: target.z + Math.cos(yaw) * TARGET_DEPTH,
+  } : worldContact(source, target, attack, defended)
+  const event: CombatEvent = {
+    type: 'hit', source: source.id, target: target.id, attack, yaw,
+    ...point, riposte: source.counter,
+  }
+  if (parry) {
+    target.impulse(yaw, 0.45, 0.12)
+    target.riposte = 0.58
+    target.stamina = Math.min(target.maxStamina, target.stamina + 13)
+    const phaseT = source.phaseT
+    source.stagger(0.49)
+    source.impulse(yaw + Math.PI, 2.8, 0.62)
+    source.bladeClash = { attack, phaseT }
+    emit({ ...event, type: 'parry' })
+    return
+  }
+
+  if (guarded) {
+    target.spend(move.pressure, 0.32)
+    if (target.stamina > 0) {
+      target.riposte = 0.35
+      target.impulse(yaw, 1.3 + move.pressure * 0.032, 0.31)
+      source.impulse(yaw + Math.PI, 0.9, 0.23)
+      source.deflected = true
+      source.bladeClash = { attack, phaseT: source.phaseT }
+      emit({ ...event, type: 'block' })
+      return
+    }
+    event.type = 'break'
+  }
+
+  const forceful = attack === 'heavy' || attack === 'rise' || attack === 'overhead'
+  const kick = attack === 'kick'
+  // A kick punishes an established guard but loses to a committed blade.
+  const push = guarded ? 4.1 : kick ? 2.5 : forceful ? 5.35 : 2.85
+  target.hp = Math.max(0, target.hp - damage)
+  target.impulse(yaw, target.hp === 0 ? push * 1.45 : push, forceful || guarded ? 1 : 0.72)
+  target.consecutiveHits++
+  emit({ ...event, damage })
+  if (target.hp === 0) {
+    target.die()
+    emit({ ...event, type: 'death', damage })
+  } else if (guarded) {
+    target.stagger(0.67)
+  } else if (!kick || target.ready) {
+    target.stagger(kick ? 0.12 : forceful ? 0.37 : 0.24)
+  }
+}
+
+/** Each target can be contacted once per committed swing. A successful
+ * defense stops the blade. A cutting attack can cleave through exposed foes. */
+export function resolve(actors: Fighter[], emit: Notify) {
+  previewGuards(actors)
+  for (const source of actors) {
+    if (source.phase !== 'active' || !source.attack || source.deflected) continue
+    const move = MOVES[source.attack]
+    const start = source.previousBlade ?? source.yaw + bladeYaw(move, 0)
+    const end = source.yaw + bladeYaw(move, source.phaseT)
+    const reach = bladeReach(source.attack, source.phaseT)
+    source.previousBlade = end
+    for (const target of actors) {
+      if ((source.kind === 'rider') === (target.kind === 'rider') || target.hp <= 0 ||
+          source.contacted.has(target.id)) continue
+      const dx = target.x - source.x
+      const dz = target.z - source.z
+      if (!touches(dx, dz, target.yaw, start, end, reach)) continue
+      source.contacted.add(target.id)
+      // The edge has passed, even if the defender rolled under it. Don't
+      // award a second contact as the same swing retracts.
+      if (target.evading) continue
+      impact(source, target, heading(dx, dz), emit)
+      if (source.phase !== 'active' || source.deflected || move.sweep === 0) {
+        source.deflected = true
+        break
+      }
+    }
+  }
+}
