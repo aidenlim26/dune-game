@@ -1,4 +1,4 @@
-import type { Pose } from './choreography'
+import { clamp, ease, type Pose } from './choreography'
 import type { Point, Rig } from './tailor'
 
 const roots = ['indexL', 'middleL', 'ringL', 'littleL'] as const
@@ -37,9 +37,7 @@ export function attachDigits(joint: Rig['joint']) {
   joint.thumbL.position.set(...digitOffset.get('thumbL')!)
 }
 
-/** The free hand closes on the draw, spreads on the check and braces flat
- * on landing. Curl travels from the little finger to the index finger. */
-export function articulate(rig: Rig, pose: Pose, t: number, run: number) {
+function opponentHand(rig: Rig, pose: Pose, t: number, run: number) {
   const brace = Math.max(pose.protect, pose.landing, Math.min(1, -pose.sink))
   const flex = Math.min(1, 0.19 + 0.36 * pose.reach + 0.57 * run + 0.42 * pose.tuck)
   const open = Math.min(1, Math.max(brace, 0.31 * pose.neutral))
@@ -51,4 +49,65 @@ export function articulate(rig: Rig, pose: Pose, t: number, run: number) {
     joint[end].rotation.x = -0.91 * curl + 0.313 * open
   }
   joint.thumbL.rotation.set(-flex * 0.53 + open * 0.063, flex * 0.42 - open * 0.173, 0)
+}
+
+const mix = (a: number, b: number, weight: number) => a + (b - a) * weight
+
+// Shift the middle of a gesture while keeping both endpoints. No time
+// history, so a frozen frame or replay seek gives both rigs the same hand.
+const stagger = (weight: number, lead: number) => weight + lead * weight * (1 - weight)
+
+// Blend the fold and plant together so a landing releases the tuck once.
+function angle(rest: number, closed: number, flat: number, close: number, plant: number, lead: number) {
+  return rest + (closed - rest) * stagger(close, lead) + (flat - rest) * stagger(plant, -lead)
+}
+
+/** Palm-local angles. The glove already has a bent fingertip and a fan
+ * across the knuckles. Gather that fan on closing and keep each tip a hinge. */
+export function articulate(rig: Rig, pose: Pose, t: number, run: number) {
+  // createFighter names the body group by kind. Only the rider also has a view rig.
+  const owner = rig.mesh.parent?.name
+  if (owner === 'guard' || owner === 'heavy' || owner === 'captain') return opponentHand(rig, pose, t, run)
+
+  const { joint } = rig
+  const { neutral, protect, tuck, landing, reverse, intercept, check } = pose
+  const plant = Math.max(landing, clamp(-pose.sink / 1.34))
+  // The step is still short on the draw. In reverse the hand cups under
+  // the crossing arm, then opens as the wrist feeds forward again.
+  const draw = clamp(1 - neutral - protect - tuck - landing) * (1 - ease(0.42, 1, pose.step))
+  const clear = ease(-0.27, -0.56, check.z)
+  const brace = Math.max(protect, draw, reverse * clear)
+  const stride = run * neutral * (0.64 - 0.21 * clear)
+  const cup = reverse * (1 - clear)
+  const close = clamp(tuck + stride + 0.42 * intercept + 0.64 * cup
+    + (0.12 * draw + 0.44 * pose.reach) * (1 - reverse), 0, 1 - plant)
+
+  for (const { i, name, end, length } of fingers) {
+    // Little finger first on closing. The index leads the opening, and
+    // the middle joint starts folding before the base knuckle follows.
+    const lead = (i - 1.5) * 0.46
+    const reach = stagger(brace, -lead)
+    const breath = neutral * 0.028 * Math.sin(2.26 * t + i * 0.62)
+    const base = mix(-0.065 - 0.069 * i + breath, 0.079 - 0.063 * i, reach)
+    const tip = mix(-0.064 - 0.093 * i + breath, 0.084 - 0.095 * i, reach)
+    // Lift the pre-curved leather by about 10 mm at each pad. The shorter
+    // little finger needs more extension to reach the same contact plane.
+    const lift = 0.01 / length
+    const fan = angle(0.086 - 0.084 * reach, 0.208, -0.077, close, plant, lead)
+    joint[name].rotation.set(
+      angle(base, -0.78 - 0.084 * i, 0.28 * lift, close, plant, lead - 0.14),
+      (1 - i / 1.5) * fan, 0,
+    )
+    joint[end].rotation.x = angle(tip, -0.9 - 0.06 * i, 1.34 * lift, close, plant, lead + 0.2)
+  }
+
+  // Oppose the index while cupping. Roll the thumb along its outside
+  // edge as the fingers finish closing, then spread it to take weight.
+  const rest = -0.12 + 0.14 * brace + neutral * 0.022 * Math.sin(2.26 * t - 0.48)
+  const oppose = 0.82 * close * (1 - close) + 0.16 * (cup + intercept)
+  joint.thumbL.rotation.set(
+    angle(rest, -0.46, 0.19, close, plant, -0.31),
+    mix(0.064 - 0.18 * brace + oppose, -0.22, plant),
+    -0.16 * close + 0.08 * plant,
+  )
 }
