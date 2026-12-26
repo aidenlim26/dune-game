@@ -73,6 +73,7 @@ export class CameraRig {
   private orbitPitch = 0
   private lengthen = 0
   private near = 0
+  private lift = 0
   private lateral = 0
   private forward = 0
   private pace = 0
@@ -110,7 +111,7 @@ export class CameraRig {
     this.orbiting = false
     this.orbitPitch = this.orbitYaw = 0
     this.lengthen = this.prefs.view === 'wide' ? 1 : 0
-    this.lateral = this.forward = this.near = 0
+    this.lateral = this.forward = this.near = this.lift = 0
     this.impact = this.kick = this.kickSide = this.phase = 0
     this.wasFirst = this.isFirst
   }
@@ -321,7 +322,9 @@ export class CameraRig {
     const reach = pov ? -0.045 - drive : 1.88 - drive + wide * 1.16 + scale * (this.tilt * .16 + this.forward * .031)
       + .38 * roll + .46 * sand + dead * .82
     const depth = reach * Math.cos(pitch)
-    const clearance = pov || !foe ? 0 : .095 * (1 - MathUtils.smoothstep(nearest, .9, 1.57))
+    const lift = foe ? .095 * (1 - MathUtils.smoothstep(nearest, .9, 1.57)) : 0
+    this.lift = lerp(this.lift, lift, blend(10, dt))
+    const clearance = pov ? 0 : this.lift
     const height = (pov ? 1.61 : 1.91 - wide * .72) - this.crouch + bob + clearance
     const y = Math.max(0.18, height - Math.sin(pitch) * reach)
     const lensPitch = !pov && y === 0.18 ? Math.atan2(height - y, depth) : pitch

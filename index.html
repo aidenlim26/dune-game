@@ -46,6 +46,10 @@
   <section class="screen side" id="armies" hidden>
     <div class="kicker">Army clash &nbsp; / &nbsp; 12 v 12</div>
     <h2>Enemy army</h2>
+    <div class="variants" role="group" aria-label="Battle type">
+      <button data-do="war" aria-pressed="true">Quick clash</button>
+      <button data-do="objective" aria-pressed="false">Objectives</button>
+    </div>
     <nav class="menu" aria-label="Choose a defending army">
       <button data-do="guard">Ivory Legion</button>
       <button data-do="heavy">Ash Guard</button>
@@ -58,6 +62,10 @@
   <section class="screen side" id="duel" hidden>
     <div class="kicker">Practice duel</div>
     <h2>Opponent</h2>
+    <div class="variants" role="group" aria-label="Practice type">
+      <button data-do="spar" aria-pressed="true">Free duel</button>
+      <button data-do="training" aria-pressed="false">Blade drills</button>
+    </div>
     <nav class="menu" aria-label="Choose an opponent">
       <button data-do="guard">Sentinel</button>
       <button data-do="heavy">Ironclad</button>
@@ -89,6 +97,7 @@
   <section class="screen side" id="result" hidden>
     <div class="kicker" id="result-detail"></div>
     <h2 id="result-heading" aria-live="polite"></h2>
+    <p id="result-cause" hidden></p>
     <dl class="score">
       <div><dt id="stat-kills-label">Defeated</dt><dd id="stat-kills"></dd></div>
       <div id="own-score" hidden><dt>Your kills</dt><dd id="stat-own"></dd></div>
@@ -152,7 +161,7 @@
           <div><dt>Thrust</dt><dd>Q / wheel up</dd></div>
           <div><dt>Overhead</dt><dd>Wheel down / middle</dd></div>
           <div><dt>Break guard</dt><dd>F</dd></div>
-          <div><dt>Feint to thrust</dt><dd>Slash, then Q</dd></div>
+          <div><dt>Feint to thrust</dt><dd>Slash or overhead, then Q</dd></div>
         </dl>
         <h3>Game</h3>
         <dl>
@@ -204,6 +213,10 @@
     <div id="objective">
       <div class="hud-title"><i></i><span id="stage"></span></div>
       <div id="mission"></div>
+      <div id="task" hidden>
+        <div class="task-track"><i id="task-progress"></i></div>
+        <span id="task-cue"></span>
+      </div>
     </div>
     <canvas id="indicators" aria-hidden="true"></canvas>
     <div id="hint"></div>

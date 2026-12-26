@@ -165,7 +165,23 @@ h2 {
 #utilities svg { width: 65%; filter: drop-shadow(0 1px 3px #1c110d) }
 #sound-off, .muted #sound-waves { display: none }
 .muted #sound-off { display: block }
-#duel .back { margin-top: 6vh }
+#duel .back { margin-top: 4vh }
+:is(#duel,#armies) h2 { margin-bottom: 3vh }
+.variants {
+  display: flex; gap: 1.65em; align-self: flex-start; margin-bottom: 2.4vh;
+  font-size: clamp(13px, 1.85vh, 22px); border-bottom: 1px solid #e9bc7d4a;
+}
+.variants button {
+  color: #e0d5c6; letter-spacing: .14em; text-transform: uppercase; padding: .6em .15em;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.variants button[aria-pressed=true] { border-color: var(--gold); color: #ffda9d; font-weight: 600 }
+#opponent-note { max-width: min(45vw, 64vh); min-height: 3em; line-height: 1.42 }
+#result-cause { margin: -2.9vh 0 4vh; color: #f4d8a8; font-size: 1.2em }
+@media (max-width: 810px) {
+  #opponent-note { max-width: 80vw }
+  #result h2 { font-size: min(8vw, 7vh) }
+}
 .panel {
   padding: 7vh var(--inset) 5vh; overflow-y: auto; scrollbar-width: thin;
   font-size: clamp(15px, 2.12vh, 28px);
@@ -218,6 +234,10 @@ h2 {
 .hud-title { display: flex; align-items: center; gap: .9em; font-size: .88em; text-transform: uppercase; letter-spacing: .23em; color:#ffe1a9; font-weight: 600 }
 .hud-title i { width: .47em; height: .47em; background: currentColor; transform: rotate(45deg); box-shadow: 0 0 0 2px #4d382c,0 0 0 3px #f4cb99 }
 #mission { margin-top: .35em; font: 400 1.28em var(--display); color: #fff7e6 }
+#task { margin-top: .65em; color: #fff6dc; font-size: 1.02em; letter-spacing: .035em }
+.task-track { width: min(16em, 70vw); height: 4px; margin-bottom: .45em; background: #271d13aa; box-shadow: 0 1px 3px #100c07aa }
+#task-progress { display: block; height: 100%; transform-origin: left; background: #ffda8d }
+#task-cue { display: inline-block; max-width: min(84vw, 29em); text-shadow: 0 1px 3px #180e06, 0 1px 6px #180e06 }
 #vitals { bottom: 5.4vh; left: 3.45vw; width: clamp(230px,24.7vw,480px); display: flex; align-items: center; gap: .86em }
 #vitals img { width: 2.5em; filter: drop-shadow(0 1px 3px #22100b9c) }
 #hp { font-variant-numeric: tabular-nums; font-size: 1.14em; min-width: 1.5em; line-height: 1 }

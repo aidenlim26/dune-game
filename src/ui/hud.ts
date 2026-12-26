@@ -6,6 +6,7 @@ import type { Actor, CombatEvent, Match, Mode } from '../shared.ts'
 import { companion, hostile, SAND_COOLDOWN } from '../shared.ts'
 import { MOVES } from '../combat/moves.ts'
 import { clamp, signedAngle, heading } from '../combat/geometry.ts'
+import { Assists } from './assists.ts'
 import { armies, node, titles, type Duelist } from './menu.ts'
 
 type Point = { x: number; y: number }
@@ -21,6 +22,8 @@ function meter(el: HTMLElement, amount: number) {
 
 function objective(match: Match, mode: Mode) {
   if (match.waveTime < 0) return 'Reinforcements approaching'
+  if (match.objective) return match.objective.zone.name
+  if (match.lesson) return ['Parry the overhead', 'Defend and riposte', 'Draw the high guard'][match.lesson.stage - 1]
   if (mode === 'duel') return 'Defeat the ' + titles[match.actors[1].kind as keyof typeof titles].toLowerCase()
   const left = match.actors.reduce((n, a) => n + Number(hostile(a) && a.hp > 0), 0)
   if (mode === 'war') {
@@ -34,6 +37,12 @@ function objective(match: Match, mode: Mode) {
 }
 
 function stageName(match: Match, mode: Mode) {
+  if (match.lesson) return 'Blade drills  ·  ' + match.lesson.stage + ' / 3'
+  if (match.objective) {
+    const { army, phase, remaining } = match.objective
+    const t = Math.ceil(remaining)
+    return destinations[army].world + '  ·  ' + phase + ' / 2  ·  ' + Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')
+  }
   if (mode === 'war' || mode === 'duel') {
     const enemy = match.actors.find(hostile)
     const army = enemy?.kind as Duelist | undefined
@@ -58,6 +67,10 @@ export class Hud {
   private ability = node('ability')
   private charge = document.querySelector<SVGCircleElement>('#cool')!
   private mission = node('mission')
+  private task = node('task')
+  private progress = node('task-progress')
+  private cue = node('task-cue')
+  private assists = new Assists()
   private stage = node('stage')
   private feedback = node('feedback')
   private hint = node('hint')
@@ -83,6 +96,8 @@ export class Hud {
 
   reset(mode: Mode, army?: Duelist) {
     this.mode = mode
+    this.assists.clear()
+    this.task.hidden = mode !== 'training' && mode !== 'objective'
     text(node('ability-name'), army === 'heavy' ? 'Ash ambush' : 'Sand ambush')
     this.hidden = this.engaged = this.usedSand = this.didLock = false
     this.messageTime = this.parries = this.personal = this.incoming = this.hit = 0
@@ -109,6 +124,10 @@ export class Hud {
   onEvent(e: CombatEvent, match: Match) {
     const own = e.source === match.player.id
     const toPlayer = e.target === match.player.id
+    if (this.mode === 'war' || this.mode === 'objective' || this.mode === 'rush') {
+      const assist = this.assists.record(e, match)
+      if (assist) this.message(assist, 1.1)
+    }
     if (!own && !toPlayer) return
     if (e.type === 'burrow' && own) this.usedSand = true
     if (e.type === 'swing' && own) this.engaged = true
@@ -117,7 +136,7 @@ export class Hud {
       this.parries++
       this.message('Parry  ·  Riposte', 0.58)
     }
-    if (e.type === 'parry' && own) this.message('Parried', 0.48)
+    if (e.type === 'parry' && own) this.message(e.attack === 'overhead' ? 'Parried  ·  Vary your attack' : 'Parried', .63)
     if (e.type === 'block') this.message(toPlayer ? 'Block' : 'Guarded', .34)
     if (e.type === 'break') this.message(toPlayer ? 'Guard broken' : 'Guard break')
     if (e.type === 'hit' || e.type === 'break') {
@@ -130,6 +149,7 @@ export class Hud {
         this.lastKill = false
         this.hitPos.set(e.x, e.y ?? 1.21, e.z)
         if (e.riposte) this.message('Riposte')
+        if (e.opening) this.message('Opening created', .85)
       }
     }
     if (e.type === 'death' && own) {
@@ -168,7 +188,33 @@ export class Hud {
     this.charge.style.strokeDashoffset = String(offset)
     text(this.ready, cooldown > 0 ? cooldown.toFixed(1) + ' s' : p.stamina < 18 ? 'Low stamina' : 'Ready')
     if (rig.locked) this.didLock = true
-    if (!this.prefs.hints || waiting) this.tip()
+    if (match.lesson) {
+      const { stage, feedback, passed } = match.lesson
+      const coach = match.actors[1]
+      const cue = stage === 1 ? 'Right click as the blade falls' :
+        stage === 2 ? 'Guard, then left click immediately' : 'Middle click, then Q during the lift'
+      meter(this.progress, passed / 3)
+      text(this.cue, feedback || cue)
+      if (feedback) this.tip()
+      else if (stage === 3) {
+        if (coach.highGuard) this.tip('Q', 'Thrust below the guard')
+        else this.tip('Wheel down', 'Start an overhead')
+      } else if (p.riposte && stage === 2) this.tip('Left click', 'Riposte now')
+      else if (stage === 2) this.tip('Right click', 'Block the incoming cut')
+      else if (coach.phase === 'windup' && coach.phaseT < .65) this.tip('Wait', 'Watch the raised elbow')
+      else if (coach.attack) this.tip('Right click', 'Parry now')
+      else this.tip()
+    } else if (match.objective) {
+      const { escort, zone, progress, instruction } = match.objective
+      const distance = Math.ceil(Math.hypot(zone.x - p.x, zone.z - p.z))
+      const bearer = escort === undefined ? null : match.actors[escort]
+      const detail = bearer ? 'Bearer ' + Math.ceil(bearer.hp / bearer.maxHp * 100) + '%' :
+        distance + ' m'
+      const action = instruction || 'Securing  ·  ' + Math.ceil((1 - progress) * zone.hold) + ' s'
+      text(this.cue, action + '  ·  ' + detail)
+      meter(this.progress, progress)
+      this.tip()
+    } else if (!this.prefs.hints || waiting) this.tip()
     else if (this.mode === 'war' && !this.didLock && !this.engaged && match.time < 2.5) this.tip('Tab', 'Focus a defender')
     else if (this.mode !== 'duel' && !this.engaged && !this.usedSand && match.wave === 1 && match.time < 5.2) {
       const foe = this.mode === 'war' ? match.actors.find(hostile)?.kind : 'guard'
@@ -187,7 +233,38 @@ export class Hud {
     return { x: (.5 + point.x * .5) * this.width, y: (.5 - point.y * .5) * this.height }
   }
 
-  private ally(a: Actor, rig: CameraRig) {
+  private waypoint(match: Match, rig: CameraRig) {
+    const goal = match.objective
+    if (!goal) return
+    const p = match.player
+    const waiting = goal.escort !== undefined && Math.hypot(
+      match.actors[goal.escort].x - p.x, match.actors[goal.escort].z - p.z) > 5.5
+    const target = waiting ? match.actors[goal.escort!] : goal.zone
+    const dx = target.x - p.x, dz = target.z - p.z
+    if (!waiting && Math.hypot(dx, dz) <= goal.zone.radius) return
+    const rel = signedAngle(heading(dx, dz) - rig.yaw)
+    const mark = this.project(aimPoint.set(target.x, waiting ? 3 : 3.68, target.z), rig)
+    const c = this.ctx
+    c.save()
+    c.translate(this.width / 2, this.height / 2)
+    if (mark) c.translate(mark.x - this.width / 2, Math.min(mark.y - this.height / 2, -50 * this.unit))
+    else {
+      c.rotate(-rel)
+      c.translate(0, -.29 * Math.min(this.width, this.height))
+    }
+    c.scale(this.unit, this.unit)
+    c.strokeStyle = '#241809'
+    c.lineWidth = 3
+    c.fillStyle = waiting ? '#87f3df' : '#ffd588'
+    c.beginPath()
+    c.moveTo(0, -11); c.lineTo(8, 1); c.lineTo(0, mark ? 12 : -2); c.lineTo(-8, 1)
+    c.closePath()
+    c.stroke()
+    c.fill()
+    c.restore()
+  }
+
+  private ally(a: Actor, rig: CameraRig, runner = false) {
     if (a.hp <= 0 || a.action === 'burrow') return
     const anchor = this.project(aimPoint.set(a.x, a.action === 'roll' ? 1.37 : 2, a.z), rig)
     if (!anchor || (this.prefs.crosshair &&
@@ -199,7 +276,9 @@ export class Hud {
     c.translate(anchor.x, anchor.y)
     c.scale(this.unit, this.unit)
     c.beginPath()
-    c.moveTo(-7, -4); c.lineTo(0, 0); c.lineTo(7, -4)
+    if (runner) {
+      c.moveTo(0, -14); c.lineTo(6, -8); c.lineTo(0, -2); c.lineTo(-6, -8); c.closePath()
+    } else { c.moveTo(-7, -4); c.lineTo(0, 0); c.lineTo(7, -4) }
     c.lineWidth = 4.8
     c.strokeStyle = '#0c2928d9'
     c.stroke()
@@ -216,7 +295,7 @@ export class Hud {
     const range = Math.hypot(dx, dz)
     const locked = a === focus
     const c = this.ctx
-    const war = this.mode === 'war'
+    const war = this.mode === 'war' || this.mode === 'objective'
     if (war && !locked && range > 4) return
     const danger = a.phase === 'windup' && range < 3.5 && ((!war && this.mode !== 'rush') ||
       (a.attack && Math.abs(signedAngle(heading(-dx, -dz) - a.yaw)) <
@@ -396,10 +475,13 @@ export class Hud {
     const foe = rig.target(match)
     for (const actor of match.actors) {
       if (companion(actor)) {
-        if (this.mode !== 'war' || Math.hypot(actor.x - match.player.x, actor.z - match.player.z) < 6) this.ally(actor, rig)
+        const runner = match.objective?.squad.includes(actor.id)
+        if (runner || (this.mode !== 'war' && !match.objective) ||
+            Math.hypot(actor.x - match.player.x, actor.z - match.player.z) < 6) this.ally(actor, rig, runner)
       }
       else this.enemy(actor, match, rig, foe)
     }
+    this.waypoint(match, rig)
     this.drawImpact(rig)
     this.sight(match.player)
   }

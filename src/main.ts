@@ -155,7 +155,12 @@ async function boot() {
     stage.frameBegin(match)
     const input = controls.buffer.consume(rig.aim(match))
     input.travelYaw = rig.travelYaw(input.yaw)
+    const attempt = match.lesson?.attempt
     match.step(step, input)
+    if (attempt !== match.lesson?.attempt) {
+      rig.reset()
+      stage.frameBegin(match)
+    }
     tape.record(match)
     for (const e of match.events) {
       clock.impact(e, match.player.id)
@@ -256,7 +261,7 @@ async function boot() {
     const sample = (a: Actor) => ({
       id: a.id, kind: a.kind, x: a.x, z: a.z, yaw: a.yaw, vx: a.vx, vz: a.vz,
       hp: a.hp, stamina: a.stamina, action: a.action, attack: a.attack, progress: a.progress,
-      phase: a.phase, phaseT: a.phaseT, cooldown: a.sandCooldown, riposte: a.riposte,
+      highGuard: a.highGuard, phase: a.phase, phaseT: a.phaseT, cooldown: a.sandCooldown, riposte: a.riposte,
       rank: a.rank, drill: a.drill, level: a.level, maxHp: a.maxHp, maxStamina: a.maxStamina,
     })
     Object.defineProperty(window, 'windscar', {
@@ -264,6 +269,8 @@ async function boot() {
         screen: flow.screen, mode: flow.mode, view: prefs.view, replay: review.info,
         quality: prefs.quality, difficulty: prefs.difficulty, muted: !prefs.volume,
         time: match.time, wave: match.wave, waveTime: match.waveTime, kills: match.kills, personal: hud.personal,
+        objective: match.objective && { ...match.objective, zone: { ...match.objective.zone } },
+        lesson: match.lesson && { ...match.lesson },
         player: sample(match.player), enemies: match.actors.filter(hostile).map(sample),
         allies: match.actors.filter(companion).map(sample),
         camera: { position: rig.camera.position.toArray(), fov: rig.camera.fov, pitch: rig.camera.rotation.x },
