@@ -1,4 +1,4 @@
-import type { Action, Actor, Attack, CombatEvent, Difficulty, Kind, Phase } from '../shared.ts'
+import type { Action, Actor, Attack, CombatEvent, Difficulty, Kind, Phase, Rank } from '../shared.ts'
 import { RADIUS, SAND_COOLDOWN } from '../shared.ts'
 import { clamp, smooth } from './geometry.ts'
 import { BODY_RADIUS, BURROW_COST, BURROW_TIME, CHARGE_TIME, MOVES, PARRY_WINDOW, ROLE,
@@ -20,6 +20,10 @@ function attackProgress(elapsed: number, duration: number, atCharge: number) {
 
 /** Animation, collision and AI all use this one action clock. */
 export class Fighter implements Actor {
+  readonly rank?: Rank
+  readonly force: number
+  drill?: number
+  level?: number
   hp: number
   readonly maxHp: number
   readonly maxStamina: number
@@ -77,8 +81,11 @@ export class Fighter implements Actor {
   constructor(
     readonly id: number, readonly kind: Kind, public x: number, public z: number,
     public yaw: number, readonly difficulty: Difficulty, private readonly emit: Notify,
+    soldier?: { rank: Rank; hp: number; force: number },
   ) {
-    this.maxHp = Math.round(ROLE[kind].hp * (kind === 'rider' ? 1 : SKILL[difficulty].hp))
+    this.rank = soldier?.rank
+    this.force = soldier?.force ?? 1
+    this.maxHp = soldier?.hp ?? Math.round(ROLE[kind].hp * (kind === 'rider' ? 1 : SKILL[difficulty].hp))
     this.hp = this.maxHp
     this.maxStamina = id === 0 && kind === 'rider' ? 300 : 100
     this.stamina = this.maxStamina
