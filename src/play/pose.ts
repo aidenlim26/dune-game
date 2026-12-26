@@ -28,6 +28,8 @@ export function copyActor(to: Actor, from: Actor) {
   to.attack = from.attack
   to.phase = from.phase
   to.phaseT = from.phaseT
+  if (from.drawIn) to.drawIn = from.drawIn
+  else if (to.drawIn !== undefined) delete to.drawIn
   to.moveYaw = from.moveYaw
   to.hitYaw = from.hitYaw
   to.hitAge = from.hitAge
@@ -77,6 +79,7 @@ export class PoseTrack {
     if (next.drill !== undefined) p.drill = lerp(a.drill ?? next.drill, next.drill, alpha)
     if (next.level !== undefined) p.level = lerp(a.level ?? next.level, next.level, alpha)
     if (next.action !== a.action || next.attack !== a.attack || next.elapsed < a.elapsed) return p
+    if (a.drawIn || next.drawIn) p.drawIn = lerp(a.drawIn ?? 0, next.drawIn ?? 0, alpha)
     p.elapsed = lerp(a.elapsed, next.elapsed, alpha)
     p.progress = lerp(a.progress, next.progress, alpha)
     p.vx = lerp(a.vx, next.vx, alpha)

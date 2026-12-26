@@ -40,44 +40,44 @@ const knee = new Hold(0.326, -0.151, -0.448, -4, 28, 7, -0.304, -0.172, -0.474)
 // Draw, contact and follow-through. Shape the whole arm around the contact
 // line. The forward point stays visible beside the knuckles at extension.
 const strokes: Record<Attack, [Hold, Hold, Hold]> = {
-  cut: [forehand, new Hold(0.118, -0.131, -0.59, 10, 10, -44, -0.367, -0.227, -0.437), across],
+  cut: [forehand, new Hold(0.076, -0.131, -0.648, 10, 10, -44, -0.367, -0.227, -0.437), across],
   backcut: [
     new Hold(-0.14, -0.176, -0.411, 53, 9, 19, -0.381, -0.266, -0.35),
-    new Hold(0.123, -0.135, -0.59, 13, 12, 43, -0.353, -0.214, -0.441), high,
+    new Hold(0.089, -0.135, -0.648, 13, 12, 43, -0.353, -0.214, -0.441), high,
   ],
   sweep: [
     new Hold(0.411, -0.16, -0.403, -26, 6, -36, -0.292, -0.121, -0.568),
-    new Hold(0.112, -0.192, -0.59, 9, 4, -58, -0.362, -0.247, -0.418),
+    new Hold(0.074, -0.201, -0.648, 9, 4, -58, -0.362, -0.247, -0.418),
     new Hold(-0.184, -0.166, -0.414, 65, 10, -56, -0.369, -0.297, -0.324),
   ],
   collar: [
     new Hold(0.345, -0.025, -0.423, -10, 13, -37, -0.29, -0.154, -0.54),
-    new Hold(0.106, -0.043, -0.58, 8, 11, -53, -0.347, -0.21, -0.448),
+    new Hold(0.069, -0.028, -0.648, 8, 11, -53, -0.347, -0.21, -0.448),
     new Hold(-0.114, -0.045, -0.446, 46, 14, -48, -0.349, -0.255, -0.396),
   ],
   reverse: [
     new Hold(0.104, -0.048, -0.49, 51, -14, 12, -0.361, -0.234, -0.4, 1),
-    new Hold(0.182, 0.022, -0.558, 18, -12, 33, -0.364, -0.246, -0.441, 1),
+    new Hold(0.111, -0.036, -0.683, 17, -8, 33, -0.364, -0.246, -0.441, 1),
     new Hold(0.341, 0.057, -0.445, -19, -13, 26, -0.295, -0.14, -0.543, 1),
   ],
   heavy: [
     new Hold(0.38, 0.036, -0.396, -17, 42, -23, -0.273, -0.111, -0.551),
-    new Hold(0.13, -0.138, -0.607, 11, 10, -52, -0.366, -0.22, -0.435),
+    new Hold(0.08, -0.138, -0.66, 11, 10, -52, -0.366, -0.22, -0.435),
     new Hold(-0.161, -0.227, -0.437, 61, -6, -47, -0.381, -0.266, -0.34),
   ],
   rise: [
     new Hold(0.339, -0.312, -0.411, -13, -10, -27, -0.316, -0.367, -0.497),
-    new Hold(0.128, -0.186, -0.597, 11, 12, -47, -0.369, -0.251, -0.419),
+    new Hold(0.082, -0.186, -0.651, 11, 12, -47, -0.369, -0.251, -0.419),
     new Hold(-0.116, 0.047, -0.411, 54, 35, -33, -0.359, -0.213, -0.389),
   ],
   overhead: [
     new Hold(0.273, 0.165, -0.373, 5, 61, -5, -0.31, -0.107, -0.526),
-    new Hold(0.092, -0.067, -0.592, 8, 5, -24, -0.36, -0.228, -0.42),
+    new Hold(0.064, -0.067, -0.651, 8, 5, -24, -0.36, -0.228, -0.42),
     new Hold(-0.063, -0.216, -0.458, 24, -19, -36, -0.373, -0.274, -0.385),
   ],
   thrust: [
     new Hold(0.311, -0.18, -0.373, 23, 9, -8, -0.272, -0.129, -0.539),
-    new Hold(0.094, -0.121, -0.632, 8, 9, -24, -0.378, -0.235, -0.381),
+    new Hold(0.071, -0.121, -0.678, 8, 9, -24, -0.378, -0.235, -0.381),
     new Hold(0.213, -0.179, -0.48, 16, 14, -18, -0.32, -0.184, -0.457),
   ],
   kick: [knee, new Hold(0.385, -0.115, -0.41, -9, 19, -7, -0.356, -0.158, -0.406), knee],
@@ -116,7 +116,7 @@ export class ViewMotion {
   private readonly point = new Vector3()
   private readonly grip = new Vector3()
   private readonly mount = {
-    shoulder: new Vector3(0.274, -0.329, 0.018),
+    shoulder: new Vector3(0.251, -0.309, -0.106),
     wrist: new Vector3(0.026, -0.023, 0.005),
     extension: 0.076,
   }
@@ -194,11 +194,12 @@ export class ViewMotion {
     const length = Math.hypot(dx, dy, dz)
     const yaw = Math.atan2(dx, dz), pitch = Math.asin(dy / length)
     const blade = BLADE.rider
-    const u = clamp((length - BLADE_ROOT) / (blade.length - BLADE_ROOT))
+    const factor = Math.min(1, (blade.length - .028) / length)
+    const u = clamp((factor * length - BLADE_ROOT) / (blade.length - BLADE_ROOT))
     const bend = blade.point * u ** 3 - blade.bend * Math.sin(u * Math.PI)
     catchPose.edge.set(yaw / rad, pitch / rad, 0)
-    catchPose.grip.set(x + dx - bend * Math.sin(yaw) * Math.sin(pitch),
-      y - dy - bend * Math.cos(pitch), z + dz - bend * Math.cos(yaw) * Math.sin(pitch))
+    catchPose.grip.set(x + factor*dx - bend * Math.sin(yaw) * Math.sin(pitch),
+      y - factor*dy - bend * Math.cos(pitch), z + factor*dz - bend * Math.cos(yaw) * Math.sin(pitch))
     catchPose.free.set(-0.321, -0.182, -0.438)
     p.between(p, catchPose, pose.intercept)
   }

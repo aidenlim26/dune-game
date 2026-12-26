@@ -35,8 +35,8 @@ function followEdge(source: Actor, attack: BladeAttack, point: THREE.Vector3,
   const length = BLADE[source.kind].length
   const active = MOVES[attack].active
   const dt = Math.min(STEP, phase * active)
-  const current = bladePose(attack, phase, length)
-  const before = bladePose(attack, Math.max(0, phase - dt / active), length)
+  const current = bladePose(attack, phase, length, source.drawIn)
+  const before = bladePose(attack, Math.max(0, phase - dt / active), length, source.drawIn)
   previous.set(point.x - source.x, point.y, point.z - source.z)
     .applyAxisAngle(upAxis, -source.yaw)
     .sub(current)
