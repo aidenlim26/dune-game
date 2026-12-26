@@ -1,110 +1,86 @@
-import { hide, type Finish, type Section, type Tailor } from './tailor'
-import { graphite, kit, steel } from './wardrobe'
-import { stud } from './harness'
+import { kit } from './wardrobe'
+import { grain, hide, metal, type Finish, type Tailor } from './tailor'
+import { panel, stud, tape, type Cut } from './harness'
 
-const { cos, sin, PI } = Math
-const smoke: Finish = [0x172126, 0.14, 0.41]
-const rubber = hide(0x17171a)
+const { cos, sin, PI, abs } = Math
+const p = kit.guard
+const gasket = hide(0x252325)
+const filter = metal(0x686764)
+const rim = metal(0xaea899)
+const smoke: Finish = [0x805c48, .166, .24, grain.shield]
 
-/** The opaque front of the respirator faces down so blown sand cannot
- * collect in the intake. The cartridge seats inside a soft black gasket. */
 function respirator(g: Tailor) {
-  const p = kit.guard
-  g.shell(p.shell, [
-    [0.001, 0.014, 0.011, 0, -0.134], [-0.016, 0.036, 0.021, 0, -0.134, 1.23],
-    [-0.063, 0.067, 0.038, 0, -0.128], [-0.082, 0.061, 0.036, 0, -0.129],
-    [-0.122, 0.036, 0.028, 0, -0.106, 0.73], [-0.126, 0.016, 0.012, 0, -0.087],
-  ], { sides: 16, exponent: 0.64 })
-  g.shell(rubber, [
-    [-0.026, 0.019, 0.008, 0, -0.151], [-0.033, 0.031, 0.011, 0, -0.156],
-    [-0.077, 0.045, 0.012, 0, -0.159], [-0.111, 0.033, 0.015, 0, -0.134],
-    [-0.121, 0.022, 0.01, 0, -0.117],
-  ], { sides: 12, exponent: 0.49 })
-  // Offset the flanges slightly. Their milled returns catch the light.
-  for (let j = 0; j < 5; j++) {
-    const y = -0.037 - 0.011 * j
-    const z = -0.166 - 0.006 * sin(0.6 * j)
-    const r = 0.026 + 0.003 * j
-    g.shell(j === 0 ? p.edge : steel, [
-      [y, r - 0.003, 0.005, 0, z + 0.004], [y - 0.004, r, 0.008, 0, z + 0.002, 1.22],
-      [y - 0.006, r, 0.008, 0, z + 0.002], [y - 0.007, r - 0.003, 0.005, 0, z + 0.008, 0.42],
-    ], { sides: 8, exponent: 0.43, arc: PI })
+  g.case(gasket, [0,-.089,-.126],[.055,.042,.028])
+  const frame: Cut = (u,v,d) => {
+    const a = 2 * u - 1
+    const dip = abs(a) ** 4
+    return [a * (.046 - .006 * v), -.047 - .084 * v + .012 * dip * (2 * v - 1),
+      -.162 + .014 * a * a + .007 * v - .009 * sin(v * PI) - d]
+  }
+  panel(g, rim, frame, .094, .084, 14, 5, .009)
+  for (let i = 0; i < 3; i++) {
+    const c = .5 + (i - 1) * .231
+    const slot: Cut = (u, v, d) => frame(c + (u - .5) * .128,
+      .167 + v * .649 + .014 * (2 * u - 1) ** 4 * (1 - 2 * v), d + .0014)
+    panel(g, gasket, slot, .012, .052, 2, 3, .001)
+    for (let k = 0; k < 3; k++) tape(g, filter, slot, [.03,.62 + k * .123],[.97,.62 + k * .123],.043,.0007,1)
+  }
+  for (const s of [-1, 1]) {
+    const u = .5 + .418 * s
+    g.cord(filter, [frame(u,.035,0),frame(u,.2,.002),frame(u,.64,.002),frame(u,.91,0)], .004, 6)
+    g.case(filter, [s * .052,-.087,-.127], [.012,.028,.014], -.51 * s)
+    stud(g, rim, [s * .059,-.074,-.141], .006, -.63 * s)
   }
 }
 
-/** Ivory Legion. A bone ceramic crown over a pressure hood, with a broad
- * single smoke lens that ends at the two bayonet locks on the temples. */
 export function ivory(g: Tailor) {
-  const p = kit.guard
-  g.oval(graphite, [0, 0, 0.002], [0.118, 0.139, 0.12], 18, 11)
-  // Flexible baffles below the jaw remain under the collar on a head turn.
-  g.shell(rubber, [
-    [-0.083, 0.091, 0.113], [-0.11, 0.114, 0.119], [-0.12, 0.104, 0.103],
-    [-0.126, 0.11, 0.102, 0, 0, 1.17], [-0.134, 0.097, 0.094],
-    [-0.141, 0.11, 0.098], [-0.155, 0.09, 0.092], [-0.17, 0.087, 0.086],
+  g.shell(gasket, [
+    [.103,.045,.062], [.06,.089,.093], [.025,.093,.099], [-.042,.092,.101],
+    [-.086,.076,.097], [-.117,.059,.074],
   ], { sides: 18 })
-  g.shell(p.textile, [
-    [0.091, 0.099, 0.118], [0.023, 0.129, 0.141], [-0.022, 0.133, 0.149],
-    [-0.041, 0.126, 0.139, 0, 0, 0.6], [-0.056, 0.133, 0.144],
-    [-0.087, 0.119, 0.137], [-0.097, 0.126, 0.136, 0, 0, 1.12],
-    [-0.132, 0.107, 0.116], [-0.144, 0.084, 0.089],
-  ], {
-    sides: 21, angle: PI, arc: 4.01, wrinkle: 0.004,
-    deform(v, a, t) { v.y += sin(3 * a + 6 * t) * 0.009 + 0.013 * cos(a) },
-  })
-  g.shell(p.shell, [
-    [0.159, 0.0002, 0.0004, 0, 0.013], [0.157, 0.039, 0.053, 0, 0.012],
-    [0.151, 0.059, 0.079, 0, 0.011], [0.143, 0.074, 0.094, 0, 0.011],
-    [0.131, 0.09, 0.114, 0, 0.007], [0.116, 0.101, 0.128, 0, 0.004],
-    [0.099, 0.112, 0.137, 0, 0.003],
-    [0.082, 0.12, 0.144, 0, 0.003], [0.065, 0.126, 0.156, 0, 0.001, 1.18],
-    [0.055, 0.128, 0.158, 0, 0.002], [0.048, 0.117, 0.139, 0, 0.002, 0.37],
-  ], {
-    sides: 36, exponent: 0.86,
-    deform(v, a, t) { v.y -= t ** 4 * (0.043 * (1 - cos(a)) + 0.009 * cos(3 * a)) },
-  })
-  const glass: Section[] = [
-    [0.069, 0.111, 0.132], [0.045, 0.122, 0.147], [0.007, 0.126, 0.153],
-    [-0.032, 0.12, 0.146], [-0.055, 0.11, 0.129],
-  ]
-  for (const seal of [true, false]) {
-    g.shell(seal ? rubber : smoke, glass, {
-      sides: 28, arc: seal ? 3.31 : 3.16, exponent: 0.88,
-      deform(v, a, t) {
-        v.y += 0.017 * sin(a) ** 2 * (2 * t - 1) + (seal ? 0.012 * (1 - 2 * t) : 0)
-        v.y += 0.013 * t * cos(3 * a)
-        v.light *= 1.19 - 0.68 * t
-        if (seal) { v.z *= 0.989; v.x *= 0.99 }
-      },
-    })
+  // The deep bronze face shield runs from the forehead to below the eyes.
+  // Ease it in over the bridge and carry the gasket to the filter corners.
+  const glass: Cut = (u, v, d) => {
+    const t = 2 * u - 1, corner = abs(t) ** 4
+    const a = t * (1.24 - .338 * v ** 4 - .073 * (1-v) ** 4)
+    const bridge = Math.max(0, 1 - abs(t) * 2.1)
+    const top = .12 - .028 * corner
+    const bottom = -.072 - .002 * corner + .044 * bridge
+    const r = .104 - .031 * (1-v) ** 5 - .009 * v ** 5
+    return [sin(a) * (r + d), top + v * (bottom - top),
+      -cos(a) * (r * 1.253 + d) - .018 - .009 * v ** 4]
   }
+  panel(g, smoke, glass, .259, .199, 28, 12, .005)
+  // Leave space over the lens. The front of this ring follows the curve
+  // of the visor, the back remains a continuous armoured skull.
   g.shell(p.shell, [
-    [-0.037, 0.111, 0.13], [-0.05, 0.128, 0.144, 0, 0, 1.22],
-    [-0.075, 0.122, 0.142], [-0.11, 0.094, 0.116],
-    [-0.12, 0.075, 0.105, 0, 0, 0.64],
-  ], {
-    sides: 26, arc: 3.91, exponent: 0.78,
-    deform(v, a, t) { v.y += (0.026 * sin(a) ** 2 + 0.015 * cos(3 * a)) * (1 - t) },
-  })
+    [.134, .0001, .0001, 0, .004],[.131,.032,.042],[.122,.055,.071],
+    [.103,.075,.094],[.083,.089,.112],[.055,.096,.118],[.027,.099,.121],
+    [-.02,.099,.117],[-.054,.096,.109],[-.074,.082,.102],[-.085,.073,.09],
+  ], { sides: 32, deform(v,a,t) {
+    v.z += .045 * t * Math.max(0, cos(a))
+    v.y += Math.max(0,cos(a)) ** 2 * .076 * t
+  } })
   for (const s of [-1, 1]) {
-    g.shell(p.shell, [
-      [0.051, 0.115, 0.132], [0.027, 0.137, 0.151, 0, 0, 1.13],
-      [-0.034, 0.139, 0.149], [-0.069, 0.128, 0.137], [-0.087, 0.106, 0.114],
-    ], {
-      sides: 10, arc: 0.87, angle: s * 1.62,
-      deform(v, a, t) { v.y -= 0.033 * cos(a); v.z -= 0.042 * t ** 2 },
-    })
-    for (const [mat, x, r] of [[rubber, 0.132, 0.031], [p.edge, 0.136, 0.026], [p.shell, 0.139, 0.019]] as const) {
-      stud(g, mat, [s * x, -0.016, -0.014], r, s * PI / 2)
+    const wing: Cut = (u, v, d) => {
+      const c = s > 0 ? u : 1 - u
+      const a = 1.083 + 1.319 * c + .172 * sin(v*PI) - .24 * v ** 3
+      const r = .106 - .033 * (1-v) ** 4 - .022 * v ** 5 + d
+      return [s * sin(a) * r, .088 - v * (.211 - .066 * c) + .012 * c, -cos(a) * r * 1.28 - .026 * v ** 4]
     }
-    const a = 0.77 * s
-    stud(g, graphite, [s * 0.088, -0.072, -0.112], 0.008, a)
-    stud(g, steel, [s * 0.09, -0.072, -0.115], 0.004, a)
-    g.cord(p.edge, [
-      [s * 0.132, -0.042, 0.022], [s * 0.131, -0.072, 0.011],
-      [s * 0.119, -0.092, 0.004], [s * 0.104, -0.111, -0.038],
-      [s * 0.083, -0.12, -0.062], [s * 0.064, -0.118, -0.049],
-    ], [0.014, 0.012, 0.01, 0.011, 0.008, 0.007], 7)
+    panel(g, p.shell, wing, .158, .213, 9, 7, .008)
+    const rail = Array.from({ length: 13 }, (_,i) => glass(s > 0 ? .993 : .007, i/12, 0))
+    g.cord(gasket,rail,.008,6)
+    g.cord(rim,rail.map(([x,y,z]) => [x + s * .006,y,z + .002]), .006,6)
+    const jaw = [wing(.5,.48,.001), wing(.5,.685,.004), wing(.5,.872,.009),
+      [s * .077,-.099,-.081] as [number,number,number], [s * .058,-.105,-.124] as [number,number,number]]
+    g.cord(p.edge, jaw, [.015,.021,.02,.016,.012], 7)
+    g.cord(filter, jaw.map(([x,y,z]) => [x + s * .013,y,z - .005]), .004, 5)
+    g.case(p.edge,[s * .102,.004,.005],[.007,.045,.029])
+    g.case(filter,[s * .108,.004,.011],[.004,.03,.018])
+    stud(g, rim, [s * .112,.008,.011],.009, s * PI/2)
+    g.cord(gasket, [glass(.5 + s * .41,.96,.001),glass(.5 + s*.26, .96, .001),
+      glass(.5 + s * .11,.993,.001),glass(.5,.98,.001)], .005, 5)
   }
   respirator(g)
 }

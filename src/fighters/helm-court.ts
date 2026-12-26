@@ -1,170 +1,114 @@
-import { brass, graphite, kit } from './wardrobe'
-import { hide, metal, type Finish, type Point, type Tailor } from './tailor'
-import { inset, panel, stud, tape, type Cut } from './harness'
+import { kit } from './wardrobe'
+import { grain, hide, incise, metal, type Finish, type Point, type Tailor } from './tailor'
+import { panel, tape, type Cut } from './harness'
 
-const { PI, cos, sin } = Math
+const { PI, cos, sin, abs } = Math
 const p = kit.captain
-const lacquer: Finish = [0x481910, 0.264, 0.29]
-const ink: Finish = [0x231f22, 0.287, 0.45]
-const red = hide(0x952d20)
-const darkGold = metal(0x9f5b30)
-const obsidian: Finish = [0x16161a, 0.15, 0.28]
+const copper = metal(0x76634a)
+const shade = hide(0x171515)
+const skin: Finish = [0x88533a, .556, .01]
+const glint: Finish = [0xdccfba, .121, .08]
 
-/** A folded crest with a narrow, polished bevel. Its edges turn back into
- * the crown. The crescent shape leaves the rank paint on the bowl exposed. */
-function crest(g: Tailor, s: number) {
-  const vane: Cut = (u, v, d) => {
-    const t = s > 0 ? u : 1 - u
-    const width = 0.039 * (1 - t ** 3) + 0.004
-    const x = 0.011 + 0.164 * t - width * (1 - v) * (0.35 + 0.47 * t)
-    const y = 0.071 + 0.037 * t + 0.128 * t ** 2 + (1 - v) * width
-    return [s * x, y, -0.157 + 0.084 * t * t + 0.016 * v - d]
+/** A shallow, rib-bound rain hat. Wire and rolled edge are geometry. The
+ * fine horizontal rushes are relief and disappear under minification. */
+function brim(g: Tailor) {
+  const point = (a: number, t: number, d: number): Point => {
+    const r = .229 * t
+    return [r * sin(a), .176 - .122 * (t - .09 * t * (1 - t))
+      - .007 * Math.max(0, 1 - t * 9) ** 2 + .0014 * cos(12 * a) * t + d,
+      -cos(a) * r * .983 + .006]
   }
-  panel(g, p.edge, vane, 0.215, 0.036, 10, 2, 0.006)
-  panel(g, darkGold, inset(vane, 0, 1, 0.28, 0.84, 0.0018), 0.21, 0.034, 10, 1, 0.002)
-  tape(g, brass, vane, [0, 0.2], [1, 0.2], 0.116, 0.0018, 12)
+  g.panel(incise([p.shell[0], .64, .15], grain.rings), 60, 9, 1.438, .258, (u, t) => {
+    const a = (u - .5) * PI * 2
+    const [x, y, z] = point(a, .0002 + t * .9998, 0)
+    return { x, y, z, light: .48 + .12 * cos(a * 12) + .09 * sin(a * 7) }
+  }, true)
+  g.shell(shade, [
+    [.049, .228, .224, 0, .006], [.052, .21, .207, 0, .006],
+    [.096, .118, .116, 0, .006], [.109, .065, .065],
+  ], { sides: 36 })
+  g.shell(copper, [
+    [.056, .226, .222, 0, .006, .85], [.054, .231, .227, 0, .006, 1.33],
+    [.05, .231, .227, 0, .006, .84], [.048, .225, .221, 0, .006, .47],
+  ], { sides: 60 })
+  for (let j = 0; j < 12; j++) {
+    const a = j * PI / 6
+    const line = Array.from({ length: 7 }, (_, i) => point(a + .011 * sin(2.7 * i + j), .075 + .925 * i / 6, .0008))
+    g.cord(incise(p.edge, grain.rings), line, [.0015, .0022, .0026, .0023, .0027, .0024, .0033], 5)
+  }
+  g.shell(p.shell, [[.172, .001, .001], [.17, .014, .014], [.162, .024, .024], [.16, .022, .022]], { sides: 12 })
 }
 
-function neckGuard(g: Tailor) {
-  // Nested iron lames over a recessed red binding. Increase the overlap at
-  // the shoulder and turn the last course down to avoid exposing the lining.
-  for (let j = 0; j < 5; j++) {
-    const width = 0.141 + j * 0.012
-    const y = 0.047 - 0.04 * j
-    const side = (v: { y: number, z: number }, a: number) => {
-      v.y += 0.024 * cos(a) + 0.012 * sin(a) ** 2
-      v.z += 0.006 * j * sin(a) ** 2
+function gaze(g: Tailor) {
+  g.shell(p.under, [
+    [.104, .035, .055], [.082, .078, .089], [.055, .094, .105], [.014, .095, .104],
+    [-.033, .087, .101], [-.082, .075, .091], [-.118, .063, .081],
+  ], { sides: 22, wrinkle: .0017 })
+  const skinFold: Cut = (u, v, d) => {
+    const x = (u * 2 - 1) * .073, y = .055 - .072 * v
+    const ridge = .0084 * Math.exp(-((x * 87) ** 2)) * v
+    const socket = .0044 * Math.exp(-(((abs(x) - .031) * 48) ** 2)) * sin(v * PI)
+    return [x, y, -.114 + .041 * (x / .073) ** 2 + .019 * (x / .073) ** 6 - ridge + socket - d]
+  }
+  panel(g, skin, skinFold, .156, .078, 22, 5, .007)
+  for (const s of [-1, 1]) {
+    const mid = .5 + s * .221
+    const lid: Cut = (u, v, d) => {
+      const a = u * 2 - 1, arch = 1 - .967 * a * a
+      return skinFold(mid + .105 * a, .528 - .026 * a * s + (v - .59) * .134 * arch, d + .0019 * arch)
     }
-    const cut = { arc: 4.35 - 0.088 * j, angle: PI, sides: 22, deform: side }
-    g.shell(j === 4 ? lacquer : ink, [
-      [y + 0.032, width - 0.022, width - 0.006], [y, width, width + 0.02],
-      [y - 0.023, width + 0.012, width + 0.027, 0, 0, 1.13],
-      [y - 0.029, width + 0.01, width + 0.026],
-      [y - 0.031, width - 0.001, width + 0.014, 0, 0, 0.5],
-    ], cut)
-    g.shell(j === 0 || j === 4 ? p.edge : darkGold, [
-      [y - 0.021, width + 0.012, width + 0.028],
-      [y - 0.025, width + 0.013, width + 0.029, 0, 0, 1.16],
-    ], cut)
-    // Three pairs of tied boards stay visible along the nape on a turn.
-    if (j === 4) continue
-    for (const a of [-1.55, -0.8, -0.165, 0.165, 0.8, 1.55]) {
-      const lace = (t: number, lift: number): Point => {
-        const x = -(width + lift) * sin(a), z = (width + lift + 0.018) * cos(a)
-        const v = { y: y - t * 0.04, z: z + 0.006 * t * sin(a) ** 2 }
-        side(v, PI + a)
-        return [x, v.y, v.z]
-      }
-      g.cord(red, [lace(0, -0.002), lace(0.4, 0.014), lace(0.64, 0.015), lace(1, 0.012)], 0.004, 4)
+    const brow: Cut = (u, v, d) => {
+      const a = u * 2 - 1
+      return skinFold(mid + a * .153, .311 - a * s * .076 + a * a * .025 + .094 * v, d + .0025)
     }
+    panel(g, shade, brow, .044, .008, 6, 1, .0009)
+    panel(g, [0xbd9881, .32, .035], lid, .032, .011, 8, 2, .0005)
+    const [x,y,z] = lid(.5, .51, .0008)
+    g.oval([0x382218, .257, .11], [x,y,z], [.0051, .005, .0019], 8, 4)
+    g.oval([0x120f0e, .183, .11], [x,y,z - .0012], [.0026, .003, .001], 6, 4)
+    g.oval(glint, [x + .0019, y + .0023, z - .0024], [.00085, .00086, .00058], 5, 3)
+    g.cord(hide(0x432419), [lid(.008, .4, .001),lid(.2, .07, .001),lid(.5, .04, .001),
+      lid(.73, .042, .001), lid(.992, .23, .001)], [.0003,.0011,.00125,.001,.0003], 5)
+  }
+}
+
+function guard(g: Tailor) {
+  // The central ridge drops to a narrow point. The outside wings rise all
+  // the way to the temple, leaving only an almond-shaped opening for each eye.
+  const mask: Cut = (u, v, d) => {
+    const a = (u - .5) * 4.51, t = abs(a) / 2.255
+    const peak = Math.max(0, 1 - t * 4.8)
+    const brow = -.004 + .064 * Math.min(1, t ** 1.59 * 2.72) + .026 * peak
+    const base = -.119 + .099 * t
+    return [sin(a) * (.103 - .016 * v + d), brow + v * (base - brow),
+      -cos(a) * (.122 + d - .015 * v) - .018 * peak - .012 * v]
+  }
+  panel(g, incise([0x42392e, .415, .48], grain.rings), mask, .494, .113, 36, 6, .008)
+  for (const v of [.03, .962]) {
+    g.cord(copper, Array.from({length: 29}, (_,i) => mask(i / 28, v, .001)), .0025, 5)
   }
   for (const s of [-1, 1]) {
-    // The forward corners fold back into wings raised above the eye slot.
-    const wing: Cut = (u, v, d) => {
-      const t = s > 0 ? u : 1 - u
-      const rise = t * t * (1 - v)
-      return [
-        s * (0.106 + t * (0.088 - 0.031 * v) + d * 0.32),
-        0.066 + 0.063 * rise - 0.106 * v + 0.025 * t,
-        -0.089 + 0.043 * t + 0.012 * v - 0.041 * sin(t * PI) - d,
-      ]
+    for (const x of [.03, .217, .337]) {
+      const start = .5 + s * x
+      const end = .5 + s * (x > .04 ? x - .109 : .014)
+      tape(g, p.edge, mask, [start, .046], [end, .942], .009, .0017, 6)
     }
-    panel(g, p.edge, wing, 0.099, 0.105, 7, 3, 0.008)
-    panel(g, lacquer, inset(wing, 0.07, 0.93, 0.065, 0.934, 0.0025), 0.092, 0.094, 6, 3, 0.003)
-    const pivot = wing(0.5, 0.62, 0.004)
-    stud(g, brass, pivot, 0.016, s * 0.46)
-    stud(g, ink, wing(0.5, 0.62, 0.013), 0.009, s * 0.46)
-  }
-}
-
-function mask(g: Tailor) {
-  // A broad lacquered half-mask sits below the sunken brow. Its cheek
-  // plane pulls up and back into the hinges. The bridge projects farther
-  // than the chin and clears the recessed mouth.
-  g.shell(obsidian, [
-    [0.047, 0.108, 0.123], [0.022, 0.118, 0.131], [-0.014, 0.107, 0.123],
-  ], { sides: 18, arc: 3.25, exponent: 0.81 })
-  g.shell(ink, [
-    [0.021, 0.096, 0.12], [-0.021, 0.101, 0.133], [-0.047, 0.096, 0.134],
-    [-0.084, 0.082, 0.123], [-0.113, 0.062, 0.108], [-0.139, 0.031, 0.081],
-  ], { sides: 16, exponent: 0.81 })
-  for (const s of [-1, 1]) {
-    const cheek: Cut = (u, v, d) => {
-      const t = s > 0 ? u : 1 - u
-      const a = 0.174 + 1.19 * t + 0.13 * v
-      const ridge = 0.013 * sin(PI * v)
-      return [
-        s * (0.109 - 0.025 * v + d + ridge) * sin(a),
-        -0.021 + 0.061 * t - v * (0.089 - 0.012 * t),
-        -(0.141 - 0.014 * v + d + ridge) * cos(a) - 0.017 * v,
-      ]
+    // Chased lines radiate from the chin towards the ear.
+    for (let i = 0; i < 7; i++) {
+      const v = (i + 1) / 8
+      tape(g, i % 2 ? shade : copper, mask, [.5 + .03 * s, v], [.5 + .207 * s, v * .86], .012, .002, 7)
     }
-    panel(g, lacquer, cheek, 0.145, 0.093, 9, 4, 0.005)
-    panel(g, ink, inset(cheek, 0, 1, 0.433, 1, 0.003), 0.145, 0.051, 9, 1, 0.004)
-    tape(g, p.edge, cheek, [0, 0.077], [1, 0.077], 0.038, 0.002, 9)
-    tape(g, darkGold, cheek, [0, 0.84], [1, 0.84], 0.042, 0.004, 9)
-    g.cord(red, [
-      [s * 0.114, -0.008, -0.044], [s * 0.111, -0.04, -0.056],
-      [s * 0.079, -0.102, -0.089], [s * 0.035, -0.128, -0.092],
-      [s * 0.014, -0.125, -0.085],
-    ], [0.006, 0.009, 0.008, 0.007, 0.004])
   }
-  g.shell(lacquer, [
-    [0.019, 0.007, 0.01, 0, -0.123], [-0.016, 0.016, 0.026, 0, -0.127],
-    [-0.036, 0.034, 0.03, 0, -0.132, 0.95], [-0.048, 0.039, 0.029, 0, -0.135, 1.26],
-    [-0.059, 0.035, 0.019, 0, -0.126, 0.44],
-  ], { sides: 10, exponent: 1.15 })
-  g.shell(lacquer, [
-    [-0.073, 0.044, 0.012, 0, -0.125], [-0.08, 0.052, 0.027, 0, -0.116, 1.14],
-    [-0.116, 0.042, 0.027, 0, -0.104], [-0.127, 0.033, 0.023, 0, -0.089],
-  ], { sides: 12, exponent: 0.76 })
+  g.case(shade, [0, -.049, -.1342], [.009, .063, .0045])
+  for (let i = 0; i < 10; i++) {
+    tape(g, copper, mask, [.485, .105 + .084 * i], [.515, .105 + .084 * i], .026, .007, 2)
+  }
+  g.shell(incise(p.shell, grain.reeds), [
+    [.077, .088, .11], [.05, .099, .115], [.034, .099, .116], [.032, .095, .112],
+  ], { sides: 28, exponent: .82, deform(v, a) { v.y += .006 * Math.min(1, abs(a)) } })
 }
-
-/** Vermilion Court. A fluted iron bowl, swept brim and gilded vanes. */
 export function court(g: Tailor) {
-  g.oval(graphite, [0, 0, 0.008], [0.104, 0.14, 0.12], 14, 9)
-  g.shell(p.shell, [
-    [0.198, 0.002, 0.002, 0, 0.015], [0.189, 0.038, 0.042, 0, 0.012],
-    [0.16, 0.077, 0.085, 0, 0.01], [0.111, 0.11, 0.122, 0, 0.008],
-    [0.065, 0.127, 0.136, 0, 0.008], [0.037, 0.13, 0.14, 0, 0.008, 0.84],
-  ], {
-    sides: 56,
-    deform(v, a, t) {
-      const flute = Math.max(0, cos(a * 14))
-      const ridge = 0.008 * flute * sin(PI * t)
-      v.x += ridge * sin(a)
-      v.z -= ridge * cos(a)
-      v.light *= 0.67 + 0.55 * flute
-    },
-  })
-  g.shell(darkGold, [
-    [0.201, 0.001, 0.001, 0, 0.012], [0.2, 0.027, 0.032, 0, 0.012],
-    [0.187, 0.042, 0.045, 0, 0.012, 1.13], [0.182, 0.039, 0.045, 0, 0.012],
-  ], { sides: 16 })
-  neckGuard(g)
-  mask(g)
-  const brim = {
-    sides: 26, arc: 3.38,
-    deform(v: { y: number }, a: number) { v.y += 0.026 * sin(a) ** 2 },
-  }
-  g.shell(ink, [
-    [0.085, 0.106, 0.118], [0.052, 0.147, 0.171],
-    [0.036, 0.158, 0.182, 0, 0, 1.18], [0.029, 0.154, 0.176],
-    [0.035, 0.119, 0.123, 0, 0, 0.35],
-  ], brim)
-  g.shell(p.edge, [
-    [0.042, 0.155, 0.18], [0.036, 0.159, 0.183], [0.03, 0.157, 0.18],
-  ], brim)
-  g.shell(ink, [
-    [0.043, 0.123, 0.141], [0.024, 0.114, 0.137, 0, 0, 0.73],
-    [0.014, 0.104, 0.121, 0, 0, 0.58],
-  ], {
-    sides: 18, arc: 3.12, exponent: 0.8,
-    deform(v, a) { v.y += 0.03 * sin(a) ** 2 },
-  })
-  for (const s of [-1, 1]) crest(g, s)
-  g.case(darkGold, [0, 0.091, -0.145], [0.027, 0.027, 0.017], 0, PI / 4)
-  g.case(ink, [0, 0.091, -0.162], [0.019, 0.019, 0.004], 0, PI / 4)
-  stud(g, brass, [0, 0.091, -0.166], 0.009, 0)
-  stud(g, darkGold, [0, -0.12, -0.108], 0.014, 0)
+  gaze(g)
+  guard(g)
+  brim(g)
 }

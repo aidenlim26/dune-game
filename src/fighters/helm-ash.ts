@@ -1,121 +1,81 @@
-import { hide, metal, type Finish, type Section, type Tailor } from './tailor'
-import { graphite, kit } from './wardrobe'
+import { kit } from './wardrobe'
+import { grain, hide, metal, type Finish, type Point, type Tailor } from './tailor'
+import { panel, stud, tape, type Cut } from './harness'
 
-const { cos, sin, PI } = Math
-const lens: Finish = [0x161918, 0.136, 0.52]
-const rubber = hide(0x151616)
-const iron = metal(0x373735)
-const soot: Finish = [0x242628, 0.32, 0.34]
-const arch: Section[] = [
-  [0.006, 0.113, 0.145], [0, 0.143, 0.173], [-0.009, 0.146, 0.175],
-  [-0.015, 0.145, 0.174], [-0.021, 0.127, 0.154],
-]
-const flange: Section[] = [[0, 0.144, 0.174], [-0.004, 0.146, 0.176]]
+const { sin, cos, abs, PI } = Math
+const p = kit.heavy
+const ceramic = hide(0x161718)
+const bright = metal(0x979996)
+const seal = metal(0x292829)
+const screen: Finish = [0x202324, .213, .58, grain.mesh]
 
-/** Ash Guard. The high point of the shell is behind the ears. Wide overlapping
- * segments close the pressure suit at the back. The ribs and split glass read
- * by their changing highlights even under a monochrome sun. */
+// A sealed, uninterrupted dark ovoid, widest at the temple. The hard
+// shell cups it at the nape and runs under the respirator on both sides.
 export function ash(g: Tailor) {
-  const p = kit.heavy
-  g.shell(rubber, [
-    [0.121, 0.053, 0.059], [0.077, 0.105, 0.121], [0.03, 0.118, 0.142],
-    [-0.018, 0.121, 0.145], [-0.088, 0.103, 0.137], [-0.122, 0.092, 0.108],
-    [-0.158, 0.089, 0.097], [-0.166, 0.058, 0.06],
-  ], { sides: 22, exponent: 0.8 })
-  g.shell(p.shell, [
-    [0.146, 0.0001, 0.0002, 0, 0.054], [0.142, 0.046, 0.067, 0, 0.051],
-    [0.133, 0.078, 0.109, 0, 0.045], [0.117, 0.106, 0.148, 0, 0.038],
-    [0.096, 0.127, 0.17, 0, 0.029], [0.069, 0.139, 0.184, 0, 0.023],
-    [0.048, 0.14, 0.187, 0, 0.019, 1.23], [0.039, 0.139, 0.184, 0, 0.019],
-    [0.034, 0.127, 0.17, 0, 0.018, 0.48],
-  ], {
-    sides: 40, exponent: 0.88,
-    deform(v, a, t) {
-      const lateral = sin(a) ** 2
-      // The central keels break up the long reflection on the back.
-      v.y += 0.026 * lateral * t - 0.021 * t ** 4 * cos(a)
-      const rib = (0.5 + 0.5 * cos(10 * a)) ** 3 * lateral
-      v.x *= 1 + 0.052 * rib
-      v.y += 0.007 * rib
-      v.light *= 0.75 + 0.25 * rib
-    },
-  })
-  // The rim at the rear of each plate turns in to overlap the next. The
-  // final segment tapers into the collar without extending into the back.
-  for (let j = 0; j < 4; j++) {
-    const top = 0.056 - 0.042 * j
-    const w = 0.142 - 0.0037 * j ** 2, d = 0.199 - 0.0065 * j ** 2
-    const arc = 4.03 - 0.095 * j
-    g.shell(j % 2 ? iron : soot, [
-      [top + 0.023, w - 0.023, d - 0.029], [top - 0.012, w + 0.001, d],
-      [top - 0.028, w, d - 0.004, 0, 0, 1.16], [top - 0.038, w - 0.006, d - 0.015],
-      [top - 0.04, w - 0.022, d - 0.032, 0, 0, 0.45],
-    ], {
-      sides: 24, angle: PI, arc, exponent: 0.78,
-      deform(v, a, t) {
-        v.z += 0.019 * sin(a) ** 2 * (1 - t)
-        v.y += 0.029 * cos(2 * a) + 0.01 * (1 - t)
-        v.light *= 0.82 + 0.14 * cos(6 * a)
-      },
-    })
+  g.shell(ceramic, [
+    [.074, .063, .069], [.054, .092, .086], [.004, .1, .112], [-.068, .085, .108],
+    [-.119, .067, .083], [-.135, .04, .042],
+  ], { exponent: .81 })
+  g.shell(screen, [
+    [.137, .0001, .0001], [.135, .022, .033], [.128, .046, .061], [.114, .07, .088],
+    [.096, .086, .111], [.071, .098, .125], [.045, .105, .132], [.014, .108, .134],
+    [-.017, .105, .134], [-.046, .098, .127], [-.069, .079, .116], [-.084, .066, .094],
+    [-.09, .043, .05],
+  ], { sides: 40, exponent: .943, deform(v, a, t) {
+    v.z -= .014 * t ** 2
+    v.y += .009 * t * t * cos(a) ** 2
+  } })
+  const cap: Cut = (u, v, d) => {
+    const a = PI + (2 * u - 1) * (1.296 - .086 * sin(v * 6))
+    const r = .11 * Math.max(.005, sin(v * PI * .64 + .005)) + d
+    return [r * sin(a), .139 * cos(v * PI * .64 + .005), -1.224 * r * cos(a)]
   }
+  panel(g, p.shell, cap, .284, .232, 20, 10, .006)
+  const neck: Cut = (u, v, d) => {
+    const a = PI + (2 * u - 1) * 2.68
+    return [sin(a) * (.104 - .023 * v + d), -.03 - .081 * v - .013 * cos(a),
+      -cos(a) * (.137 - .035 * v + d)]
+  }
+  panel(g, p.shell, neck, .636, .081, 34, 4, .008)
+  for (const v of [.12, .82]) tape(g, p.edge, neck, [.018, v], [.982, v], .039, .002, 33)
   for (const s of [-1, 1]) {
-    // A continuous polished aperture narrows as it wraps onto the temple.
-    for (const rim of [true, false]) {
-      g.panel(rim ? graphite : lens, 18, 8, 0.21, 0.098, (u, v) => {
-        const x = s > 0 ? u : 1 - u
-        const a = (rim ? 0.015 : 0.045) + x * (rim ? 1.374 : 1.313)
-        const span = sin(PI * x) ** 0.65
-        const z = 0.146 + 0.018 * sin(PI * v) + 0.011 * span - (rim ? 0.004 : 0)
-        return {
-          x: s * (0.126 + 0.012 * sin(PI * v) + 0.007 * span - (rim ? 0.004 : 0) - 0.037 * x ** 6) * sin(a),
-          y: -0.021 + 0.057 * x + (0.047 + 0.05 * span + (rim ? 0.025 : 0)) * (0.5 - v),
-          z: -z * cos(a),
-          light: 1.07 - v * 0.49,
-        }
-      })
+    const rail: Point[] = [[s * .025, -.089, -.149], [s * .043, -.094, -.137],
+      [s * .062, -.086, -.119], [s * .077, -.066, -.102], [s * .096, -.055, -.065],
+      [s * .105, -.046, -.028], [s * .106, -.044, .003], [s * .098, -.036, .054],
+      [s * .082, -.025, .084]]
+    g.cord(ceramic, rail, .014, 9)
+    g.cord(bright, rail.map(([x,y,z]) => [x * 1.045, y + .006, z * 1.045]), .0076, 8)
+    g.cord(seal, rail.map(([x,y,z]) => [x * 1.046, y - .004, z * 1.055]), .006, 6)
+    g.case(p.edge, [s * .078, -.065, -.107], [.009, .014, .008], -s * .95)
+    stud(g, bright, [s * .084, -.066, -.114], .0041, -s * .98)
+    const side = s > 0 ? .99 : .01
+    g.cord(p.edge, Array.from({ length: 11 }, (_,i) => cap(side, .065 + .91 * i/10, .001)), .0024, 5)
+    g.case(seal, [s * .102, .006, .035], [.009, .026, .021], .159 * s)
+    stud(g, p.edge, [s * .111, .01, .028], .0065, PI * .5 * s)
+    const cheek: Cut = (u, v, d) => {
+      const a = .097 + .727 * (s > 0 ? u : 1 - u)
+      return [s * sin(a) * (.11 - .017 * v + d), -.05 + .033 * a - v * .046,
+        -cos(a) * (.139 - .009 * v + d) - .009 * v]
     }
-    // Tapered lateral intakes. Every lip shares the same mould line
-    // so it stays seated against the cheek through the turn of the jaw.
-    for (let j = 0; j < 6; j++) {
-      const a = 0.163 + j * 0.168
-      const drop = 0.126 - 0.010 * j
-      g.shell(j % 2 ? iron : p.shell, [
-        [-0.017, 0.109, 0.149], [-0.04, 0.134, 0.161, 0, 0, 1.15],
-        [-0.07, 0.136, 0.164], [-drop, 0.108, 0.143], [-drop - 0.012, 0.09, 0.119, 0, 0, 0.48],
-      ], {
-        angle: s * a, arc: 0.226, sides: 4, exponent: 0.81,
-        deform(v, angle, t) {
-          const rib = 0.5 + 0.5 * cos((s * angle - a) * 28)
-          v.y += 0.051 * (1 - t) * j / 5
-          v.z += 0.024 * t - 0.009 * rib
-          v.x *= 1 + 0.07 * rib
-          v.light *= 0.3 + 0.69 * rib
-        },
-      })
-    }
-    // Capture the ends of the gills inside a solid arch. Its flange
-    // runs into the first rear plate just behind the glass.
-    for (const lip of [false, true]) {
-      g.shell(lip ? p.edge : iron, lip ? flange : arch, {
-        sides: 13, angle: s * 0.718, arc: 1.37, exponent: 0.86,
-        deform(v, angle) {
-          const a = Math.abs(angle)
-          v.y += 0.052 * sin(a) ** 2 - 0.042
-          v.x *= 1 - 0.119 * (a / 1.45) ** 8
-        },
-      })
-    }
+    panel(g, seal, cheek, .086, .047, 6, 2, .005)
+    tape(g, p.edge, cheek, [.04,.062], [.96,.062], .045, .001)
   }
-  // A rigid central spine carries the air inlet below the split lens.
-  g.shell(soot, [
-    [0.053, 0.015, 0.013, 0, -0.141], [0.029, 0.017, 0.021, 0, -0.149, 1.23],
-    [-0.019, 0.011, 0.023, 0, -0.151], [-0.052, 0.025, 0.034, 0, -0.149],
-    [-0.081, 0.026, 0.036, 0, -0.144, 0.91], [-0.12, 0.021, 0.028, 0, -0.124],
-    [-0.142, 0.015, 0.017, 0, -0.098],
-  ], { sides: 10, exponent: 1.37 })
-  g.shell(rubber, [
-    [-0.083, 0.052, 0.039, 0, -0.132], [-0.128, 0.044, 0.028, 0, -0.115],
-    [-0.142, 0.037, 0.033, 0, -0.091],
-  ], { exponent: 0.72, sides: 14 })
+  g.case(ceramic, [0, -.095, -.119], [.05, .034, .025])
+  // Concentric turned ferrules face the camera along -Z.
+  for (const [mat,r,z,h] of [[seal,.035,-.14,.022],[bright,.029,-.151,.014],
+    [p.shell,.024,-.16,.011],[ceramic,.018,-.166,.009],[p.edge,.009,-.171,.005]] as const) {
+    g.shell(mat, [[h, .0001,.0001],[h, .89*r,.89*r],[h*.78,r,r,0,0,1.32],
+      [-h,r,r]], { sides: 18, deform(v) { const y = v.y; v.y = -.089 + v.z; v.z = z - y } })
+  }
+  for (let j = 0; j < 3; j++) {
+    const v = .49 + .113 * j
+    tape(g, p.edge, cap, [.41, v], [.59, v], .023, .0024, 5)
+  }
+  // A subtle lip over the connection between dome and valve.
+  const flange: Cut = (u,v,d) => {
+    const a = 2 * u - 1
+    return [a * (.028 + .023 * v), -.042 - .028 * v + .02 * abs(a) ** 2, -.143 - d + a * a * .011]
+  }
+  panel(g, p.shell, flange, .075, .044, 8, 2, .007)
+  tape(g,p.edge,flange,[.1,.19],[.9,.19],.066,.001,8)
 }
