@@ -3,6 +3,7 @@ import { surfaceMaps } from './textiles'
 
 const varying = /* glsl */ `
 varying vec4 vFinish;
+varying float vPattern;
 varying vec3 vRestPosition;
 varying vec3 vRestNormal;
 `
@@ -39,6 +40,20 @@ const pigment = /* glsl */ `
   float grain = wear.a - 0.5;
   float yarn = fibre.b - 0.49;
   float layer = fibre.a - 0.5;
+  // The tool path lives on each pattern piece, never in screen space.
+  // Attenuate above the pixel footprint so distant ranks do not sparkle.
+  vec2 mm = vNormalMapUv * (1000.0 / 3.8);
+  float trace = mm.x / 3.45 + 0.17 * sin(mm.y * 0.075 + mm.x * 0.22) + 0.16 * grain;
+  if (vPattern > 1.5) trace = mm.y / 2.78 + 0.09 * sin(mm.x * 0.084) + 0.21 * grain;
+  if (vPattern > 2.5) trace = (mm.x + mm.y) / 4.6;
+  if (vPattern > 3.5) trace = (vRestPosition.y + vRestPosition.z * .6) * 198.0;
+  if (vPattern > 4.5) trace = mm.y / 7.4 + 0.18 * sin(mm.x * .042);
+  if (vPattern > 5.5) trace = (mm.y + mm.x * .43) * .292 + .12 * grain;
+  if (vPattern > 6.5) trace = mm.x / 6.1 + 0.1 * sin(mm.y * .14);
+  float mask = (step(.5, vPattern) - step(7.5, vPattern)) * (1.0 - smoothstep(.17, .57, fwidth(trace)));
+  float ridge = sin(6.2831853 * trace);
+  if (vPattern > 2.5 && vPattern < 3.5) ridge *= sin(1.366 * (mm.x - mm.y));
+  float carving = mask * (0.58 - pow2(.5 - .5 * ridge) * 1.46);
   float edge = smoothstep(0.035, 0.38, vFinish.z);
   float crown = saturate(vRestNormal.y * 0.85 + 0.14);
   float rub = edge * saturate(0.44 + 0.68 * fade + 0.56 * wear.b);
@@ -67,6 +82,23 @@ const pigment = /* glsl */ `
   // brighter growth bands continuous across the facets of the shell blade.
   vec3 substrate = mix(vec3(0.39, 0.34, 0.28), vec3(0.075, 0.059, 0.043), enamel);
   dye = mix(dye, substrate, chip * 0.91);
+  dye *= 1.0 + carving * 0.58;
+  // Under the guard's smoked face shield, suggest the orbital shadows,
+  // cheeks and nose through bronze glazing. Use the unshifted lens surface
+  // and retain the environment reflection as the fighter turns.
+  if (vPattern > 7.5) {
+    vec2 f = vec2(abs(vRestPosition.x), vRestPosition.y) * 1000.0;
+    float eye = f.y - 16.0 - .12 * (f.x - 32.0);
+    float side = smoothstep(43.0, 77.0, f.x) + smoothstep(58., 92., f.y) * .72;
+    float orbit = exp(-pow2((f.x-32.) / 27.) - pow2((f.y-16.) / 17.));
+    float brow = exp(-pow2((eye - 13.0) * .193)) * (1.0 - smoothstep(4.,26.,abs(f.x-34.)));
+    float bridge = exp(-pow2(f.x * .113)) * (1.0 - smoothstep(-9., 32., f.y));
+    float cheek = exp(-pow2((f.x-46.)*.046) - pow2((eye+23.)*.081));
+    float slit = (1.0 - smoothstep(.0, 1., pow2((f.x-31.)*.057) + pow2(eye*.21)));
+    float light = .85 + .5*cheek - .72*orbit - .27*brow + .74*bridge
+      + .39 * slit * smoothstep(2., 9., abs(f.x-31.)) + .17*fade;
+    dye *= mix(max(.07, light), .073, saturate(side));
+  }
   dye *= 1.0 + ivory * (vec3(0.29, 0.52, 0.84) * layer + 0.13 * fade);
   diffuseColor.rgb = mix(dye, vec3(0.35, 0.241, 0.148), dust);
 `
@@ -81,7 +113,7 @@ const finish = /* glsl */ `
     + ivory * (0.016 - layer * (0.26 - 0.15 * honed)) + dust * 0.47 - chip * 0.13;
   roughnessFactor -= water * (woven * 0.27 + hide * 0.24 + hard * 0.135 * (1.0 - honed));
   // A bead breaks up an already smooth visor reflection.
-  roughnessFactor = clamp(roughnessFactor + bead * (0.19 * glass - 0.11), 0.13, 1.0);
+  roughnessFactor = clamp(roughnessFactor + bead * (0.19 * glass - 0.11) - .13 * carving, 0.13, 1.0);
   float metalnessFactor = saturate(vFinish.y * (1.0 - ivory - 0.84 * enamel) + 0.57 * chip)
     * (1.0 - dust);
 `
@@ -93,6 +125,7 @@ const relief = /* glsl */ `
                - (0.00024 * hard + 0.000156 * hide) * wear.g
                + 0.000085 * ivory * layer + (0.00034 - 0.00025 * glass) * bead;
   height *= 1.0 - 0.7 * honed;
+  height += carving * .00056;
   vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
   vec3 tx = cross(dy, normal), ty = cross(normal, dx);
   float det = dot(dx, tx);
@@ -125,10 +158,11 @@ export function costumeMaterial() {
   mat.userData.suitRain = { value: 0 }
   mat.onBeforeCompile = function (this: Material, shader) {
     shader.uniforms.suitRain = this.userData.suitRain
-    shader.vertexShader = 'attribute vec4 finish;\n' + varying + shader.vertexShader
+    shader.vertexShader = 'attribute vec4 finish;\nattribute float pattern;\n' + varying + shader.vertexShader
       .replace('#include <begin_vertex>', `
         #include <begin_vertex>
         vFinish = finish;
+        vPattern = pattern;
         vRestNormal = normal;
         vRestPosition = position;
         // Rolled borders compress the UVs at the centre of narrow strips.
@@ -137,7 +171,7 @@ export function costumeMaterial() {
         #ifdef USE_SKINNING
           // Break mirrored wear on rigid pieces. Weighted cloth chains
           // and the continuous blade keep a single rest-space projection.
-          if (finish.w >= 0.05 && finish.x < 0.76) {
+          if (finish.w >= 0.05 && finish.x < 0.76 && pattern < 7.5) {
             vRestPosition += 0.38 * fract(skinIndex.x * vec3(0.618, 0.754, 0.414) + finish.y);
           }
         #endif
