@@ -1,13 +1,15 @@
 # Windscar pose lab
 
-Run from the Git root with the project's dependencies installed.
+Use **Controls → Move viewer** on the title or pause screen. The viewer opens in its own tab with the three new attacks at half speed. It uses the same fighters and combat timings as the game. Closing it leaves your round paused.
+
+To use the development tools, run from the Git root with the project's dependencies installed.
 
 ```sh
 # Run from the repository root
 npm run dev -- --port 5319 --strictPort
 ```
 
-Open [Pose lab](http://127.0.0.1:5319/tools/poses/index.html). This is a separate Vite development page. It does not start a match or change game settings.
+Open [Pose lab](http://127.0.0.1:5319/tools/poses/index.html). The development server also supports exporting pose sheets.
 
 ## Check a strike
 

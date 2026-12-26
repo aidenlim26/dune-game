@@ -258,9 +258,9 @@ function init() {
   })
 }
 
-if (!import.meta.env.DEV) throw new Error('Run the pose lab on the Vite dev server.')
 try {
-  if (parameter.has('sheet')) {
+  // Only the local QA tooling needs the still-sheet exporter.
+  if (import.meta.env.DEV && parameter.has('sheet')) {
     const { sheet } = await import('./sheet.ts')
     sheet(canvas, kind, parameter.get('clip') ?? undefined)
   } else init()
