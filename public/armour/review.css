@@ -94,3 +94,6 @@ dd { color: var(--gold); justify-content: end; font-variant-numeric: tabular-num
   .weapon article { display: block; padding: 8px 0 12px }
   .single.weapon { padding-top: 10% }
 }
+
+#delta { color: var(--gold); font-variant-numeric: tabular-nums; font-size: 14px; margin: -7px 0 16px }
+.weapon #delta { grid-column: 1 }
