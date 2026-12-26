@@ -1,0 +1,130 @@
+import { BufferGeometry, Group, Object3D } from 'three'
+import type { Actor, Kind } from '../shared'
+import { arms } from './arms'
+import { bladeEnd, bladeStart } from './weapon'
+import { Choreography } from './choreography'
+import { drape, DrapeMotion } from './drape'
+import { articulate } from './digits'
+import { headgear } from './headgear'
+import { Fall } from './fall'
+import { animateBody, Locomotion } from './kinematics'
+import { ViewMotion } from './view'
+import { dress, Tailor } from './tailor'
+import { costumeMaterial } from './surface'
+import type { Rig } from './tailor'
+import { dressBody } from './wardrobe'
+
+function wardrobe(kind: Kind) {
+  const design = new Tailor()
+  dressBody(design, kind)
+  headgear(design, kind)
+  arms(design, kind)
+  drape(design, kind)
+  const { geometry, armIndices } = design.build()
+  let hands: BufferGeometry | undefined
+  if (kind === 'rider') {
+    hands = new BufferGeometry()
+    for (const [name, data] of Object.entries(geometry.attributes)) hands.setAttribute(name, data)
+    hands.setIndex(armIndices)
+  }
+  return { geometry, hands, material: costumeMaterial(), users: 0 }
+}
+
+const wardrobeCache = new Map<Kind, ReturnType<typeof wardrobe>>()
+
+function locators(rig: Rig, kind: Kind) {
+  const base = new Object3D(), tip = new Object3D()
+  tip.name = 'Blade tip'
+  base.name = 'Guard'
+  base.position.set(...bladeStart)
+  tip.position.set(...bladeEnd(kind))
+  rig.joint.weapon.add(base, tip)
+  return { base, tip }
+}
+
+/** The match owns root position and facing. Attach the optional view model to
+ * the camera at the origin. Blade locators always reflect the current pose. */
+export function createFighter(kind: Kind, options: { portrait?: boolean } = {}) {
+  const assets = wardrobeCache.get(kind) ?? wardrobe(kind)
+  assets.users++
+  wardrobeCache.set(kind, assets)
+  const root = new Group()
+  root.name = kind
+  const body = dress(assets.geometry, assets.material)
+  root.add(body.mesh)
+  const blade = locators(body, kind)
+  const hands = assets.hands ? dress(assets.hands, assets.material) : undefined
+  const view = hands ? locators(hands, kind) : undefined
+  let viewModel: Group | undefined
+  if (hands) {
+    viewModel = new Group()
+    viewModel.name = 'First-person arms'
+    viewModel.visible = false
+    hands.mesh.castShadow = false
+    hands.mesh.receiveShadow = false
+    hands.mesh.scale.setScalar(0.91)
+    viewModel.add(hands.mesh)
+  }
+  const motion = new Choreography(kind, options.portrait)
+  const viewMotion = hands ? new ViewMotion() : undefined
+  const gait = new Locomotion()
+  const fabric = kind === 'rider' || kind === 'captain' ? new DrapeMotion() : null
+  let disposed = false
+  let animated = false
+  let fall: Fall | undefined
+
+  function update(actor: Actor, dt: number, time: number) {
+    if (actor.action === 'dead' && animated) {
+      body.joint.eyes.scale.y = 0.008
+      fall ??= new Fall(body, actor)
+      fall.update(actor.elapsed)
+      if (actor.elapsed < 2) fabric?.update(body, time, dt, 0, 0, 0, 1)
+      return
+    }
+    gait.advance(actor, dt)
+    const pose = motion.update(actor, dt, time, gait.gait, gait.move, gait.run)
+    animateBody(body, pose, gait, actor)
+    articulate(body, pose, time, gait.run)
+    if (kind === 'rider') {
+      const cycle = (time + 1.275) % 11.94
+      const since = Math.min(Math.abs(cycle - 3.41), Math.abs(cycle - 6.315), Math.abs(cycle - 11.03))
+      const blink = Math.min(1, since / 0.086)
+      const squint = 1 - 0.76 * Math.max(0, 1 - actor.hitAge / 0.125)
+      body.joint.eyes.scale.y = 0.008 + 0.992 * blink * blink * (3 - 2 * blink) * squint
+    }
+    animated = true
+    if (actor.action === 'dead') {
+      fall = new Fall(body, actor)
+      fall.update(actor.elapsed)
+    } else fall = undefined
+    fabric?.update(body, time, dt, gait.speed, gait.lateral * gait.speed, gait.turn, pose.tuck)
+    if (hands) {
+      viewMotion!.update(hands, pose, gait.twist, actor, dt, time)
+      articulate(hands, pose, time, gait.run)
+    }
+  }
+
+  function dispose() {
+    if (disposed) return
+    disposed = true
+    root.removeFromParent()
+    viewModel?.removeFromParent()
+    body.mesh.skeleton.dispose()
+    hands?.mesh.skeleton.dispose()
+    if (--assets.users === 0) {
+      wardrobeCache.delete(kind)
+      assets.hands?.dispose()
+      assets.geometry.dispose()
+      assets.material.map?.dispose()
+      assets.material.normalMap?.dispose()
+      assets.material.dispose()
+    }
+  }
+
+  return {
+    root, viewModel, bladeBase: blade.base, bladeTip: blade.tip, viewBase: view?.base, viewTip: view?.tip,
+    update, dispose,
+  }
+}
+
+export type FighterView = ReturnType<typeof createFighter>
