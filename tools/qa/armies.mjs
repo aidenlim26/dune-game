@@ -3,6 +3,7 @@ import { browse } from './browse.mjs'
 
 const inspect = !process.argv.includes('--profile')
 const choices = ['guard', 'heavy', 'captain']
+const locations = { guard: 'Arrakis', heavy: 'Giedi Prime', captain: 'Enfeil' }
 const army = choices.find(a => process.argv.includes(a))
 const modes = army ? [army] : choices
 const label = 'armies' + (inspect ? '' : '-profile')
@@ -21,6 +22,7 @@ await browse(label, async ({ page, click, screen, press, state, until, shot, jou
     await screen('armies')
     for (let i = 0; i < choices.indexOf(kind); ++i) await press('ArrowDown')
     assert.equal(await page.locator('#armies button:focus').getAttribute('data-do'), kind)
+    await until(world => window.windscar().stats.location === world, locations[kind])
     await capture(kind + '-army', true)
     const mark = await page.evaluate(() => performance.now())
     await press('Enter')
@@ -28,6 +30,7 @@ await browse(label, async ({ page, click, screen, press, state, until, shot, jou
     const ready = await page.evaluate(start => Math.round(performance.now() - start), mark)
     const lineup = await state()
     assert.equal(lineup.mode, 'war')
+    assert.equal(lineup.stats.location, locations[kind])
     assert.equal(lineup.player.maxStamina, 300)
     assert.equal(lineup.stats.figures, 24)
     assert.equal(lineup.allies.length, 11)
@@ -81,10 +84,12 @@ await browse(label, async ({ page, click, screen, press, state, until, shot, jou
       const retry = await state()
       assert.equal(retry.kills, 0)
       assert.equal(retry.enemies[0].kind, kind)
+      assert.equal(retry.stats.location, locations[kind])
       await press('p')
       await screen('paused')
     } else await until(() => ['victory', 'defeat'].includes(window.windscar().screen))
     await click('title')
     await screen('title')
+    await until(() => window.windscar().stats.location === 'Arrakis')
   }
 }, { width: 1920, height: 1080 })

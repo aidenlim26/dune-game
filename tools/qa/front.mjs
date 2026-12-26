@@ -98,6 +98,8 @@ await browse(frame, async ({ page, click, press, screen, shot, state, journal, u
   const seconds = (performance.now() - started) / 1000
   await until(() => ['victory', 'defeat'].includes(window.windscar().screen))
   const result = await state()
+  const planet = { guard: 'Arrakis', heavy: 'Giedi Prime', captain: 'Enfeil' }[kind]
+  assert.equal(result.stats.location, planet)
   const summary = journal.summary = {
     kind, difficulty, result: result.screen, seconds: +result.time.toFixed(2), hp: result.player.hp,
     kills: result.kills, personal: result.personal, parries: result.parries,
@@ -114,6 +116,7 @@ await browse(frame, async ({ page, click, press, screen, shot, state, journal, u
   await click('replay')
   await until(() => window.windscar().replay?.time > .05)
   const clip = (await state()).replay
+  assert.equal((await state()).stats.location, planet)
   if (result.screen === 'defeat') assert.equal(clip.victim, 0)
   else assert.ok(result.enemies.some(a => a.id === clip.victim))
   await until(() => {
@@ -131,6 +134,7 @@ await browse(frame, async ({ page, click, press, screen, shot, state, journal, u
   assert.equal(retry.player.stamina, 300)
   assert.equal(retry.personal, 0)
   assert.equal(retry.enemies[0].kind, kind)
+  assert.equal(retry.stats.location, planet)
   await press('p')
   await click('title')
   await screen('title')

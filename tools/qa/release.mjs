@@ -62,6 +62,25 @@ try {
     await screen('paused')
     await click('title')
     await screen('title')
+    for (const [mode, kind, planet] of [
+      ['armies', 'captain', 'Enfeil'], ['duel', 'heavy', 'Giedi Prime'], ['armies', 'guard', 'Arrakis'],
+    ]) {
+      await click(mode)
+      await page.focus('#' + mode + ' [data-do="' + kind + '"]')
+      await until(world => document.querySelector('#view').dataset.world === world, planet)
+      await press('Enter')
+      await screen('playing')
+      await until(world => document.pointerLockElement && document.querySelector('#stage').textContent.includes(world), planet)
+      assert.equal(await page.textContent('#charge b'), 'Z')
+      assert.equal(await page.isVisible('#turntable'), false)
+      await shot(kind + '-release')
+      await press('p')
+      await screen('paused')
+      assert.ok((await page.textContent('#pause-wave')).includes(planet))
+      await click('title')
+      await screen('title')
+      await until(() => document.querySelector('#view').dataset.world === 'Arrakis')
+    }
     await page.reload()
     await screen('title')
     await click('settings')
