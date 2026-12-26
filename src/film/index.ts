@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Army } from '../shared.ts'
 import * as shader from './shaders.ts'
 
 export type FilmQuality = 'low' | 'medium' | 'high'
@@ -23,6 +24,35 @@ function buffer(name: string, format: THREE.PixelFormat = THREE.RGBAFormat) {
   })
   target.texture.name = name
   return target
+}
+
+// Performance has no film buffers. Fold a small approximation into Three's
+// existing linear-to-display matrix, after ACES and before the sRGB transfer.
+// This also works on devices without float targets, in one scene draw.
+function directOutput(grade: number) {
+  const mono = grade === shader.grades.heavy
+  const name = mono ? 'windscar-silver' : 'windscar-slate'
+  const colors = THREE.ColorManagement
+  if (!colors.spaces[name]) {
+    const display = colors.spaces[THREE.SRGBColorSpace]
+    const matrix = mono
+      ? new THREE.Matrix3().set(
+        .12, .68, .20,
+        .12, .68, .20,
+        .12, .68, .20,
+      )
+      : new THREE.Matrix3().set(
+        .87, .050, .010,
+        .01, .955, .025,
+        .00, .065, .975,
+      )
+    // Give each output its own primaries array so Three also converts
+    // CPU-side fog and clear colours. Keep the browser buffer in sRGB.
+    colors.define({ [name]: {
+      ...display, primaries: [...display.primaries], fromXYZ: matrix.multiply(display.fromXYZ),
+    } })
+  }
+  return name
 }
 
 /** One world render, with all filtering in scene-linear light. The caller owns
@@ -58,6 +88,7 @@ export function createFilm(renderer: THREE.WebGLRenderer) {
   const blur = { value: null as THREE.Texture | null }
   const edgeAA = { value: false }
   const sharpness = { value: defaultSharpness }
+  const filmGrade: THREE.IUniform<number> = { value: shader.grades.guard }
   const aperture = { value: new THREE.Vector2() }
   const axis = { value: new THREE.Vector2() }
   const radiance = { value: glow.texture }
@@ -73,7 +104,7 @@ export function createFilm(renderer: THREE.WebGLRenderer) {
   const separate = pass('Film far layer', shader.farLayer, source)
   const lens = pass('Film defocus', shader.defocus, { backgroundLayer: { value: far.texture }, aperture })
   const finish = pass('Film finish', shader.finish, {
-    ...source, glow: { value: glow.texture }, soft: blur, edgeAA, sharpness,
+    ...source, glow: { value: glow.texture }, soft: blur, edgeAA, sharpness, filmGrade,
   }, true)
   const screen = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   const geometry = new THREE.BufferGeometry()
@@ -113,6 +144,10 @@ export function createFilm(renderer: THREE.WebGLRenderer) {
     resize()
   }
 
+  function setArmy(army: Army | undefined) {
+    filmGrade.value = shader.grades[army ?? 'guard']
+  }
+
   /** 0 retains AA with no detail boost, 1 gives the strongest filtering. */
   function setSharpness(amount: number) {
     sharpness.value = Number.isFinite(amount) ? THREE.MathUtils.clamp(amount, 0, 1) : defaultSharpness
@@ -139,7 +174,17 @@ export function createFilm(renderer: THREE.WebGLRenderer) {
 
   function render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, _dt: number, focusDistance: number | null) {
     if (direct || disposed) {
-      renderer.render(scene, camera)
+      const display = renderer.outputColorSpace
+      if (disposed || filmGrade.value === shader.grades.guard || display !== THREE.SRGBColorSpace || renderer.getRenderTarget()) {
+        renderer.render(scene, camera)
+        return
+      }
+      try {
+        renderer.outputColorSpace = directOutput(filmGrade.value)
+        renderer.render(scene, camera)
+      } finally {
+        renderer.outputColorSpace = display
+      }
       return
     }
 
@@ -199,5 +244,5 @@ export function createFilm(renderer: THREE.WebGLRenderer) {
 
   renderer.domElement.addEventListener('webglcontextlost', release)
   resize()
-  return { render, resize, setQuality, setSharpness, dispose }
+  return { render, resize, setQuality, setSharpness, setArmy, dispose }
 }
