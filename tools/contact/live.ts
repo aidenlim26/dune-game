@@ -1,12 +1,12 @@
 /**
- * Run with node --import tsx tools/contact/live.ts [--json].
+ * Run with node --import tsx tools/contact/live.ts [--json] [--war=guard|heavy|captain].
  * Replay actual encounters through the 3D rig. A hit always gets a frame.
  * Other poses update every other simulation tick to model a 60 Hz display.
  */
 import { createMatch } from '../../src/combat/index.ts'
 import { createFighter, type FighterView } from '../../src/fighters/index.ts'
-import type { Actor, Input, Match } from '../../src/shared.ts'
-import { STEP } from '../../src/shared.ts'
+import type { Actor, Army, Input, Match } from '../../src/shared.ts'
+import { hostile, STEP } from '../../src/shared.ts'
 import { measureEvent, measureGap } from './mesh.ts'
 
 const distance = (a: Actor, b: Actor) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -15,7 +15,7 @@ type Scenario = 'counter' | 'brace' | 'advance'
 
 function command(m: Match, tick: number, scenario: Scenario) {
   const p = m.player
-  const enemy = m.actors.slice(1).filter(a => a.hp > 0)
+  const enemy = m.actors.filter(a => a.hp > 0 && hostile(a))
     .sort((a, b) => distance(p, a) - distance(p, b))[0]
   const input: Input = {
     right: 0, forward: 0, yaw: p.yaw, sprint: false, guard: false, cut: false, holdCut: false,
@@ -49,15 +49,19 @@ function command(m: Match, tick: number, scenario: Scenario) {
   return input
 }
 
-function trial(scenario: Scenario) {
-  const m = scenario === 'advance' ? createMatch('gauntlet', 'recruit', 28) :
+function trial(scenario: Scenario, army?: Army) {
+  const m = army ? createMatch('war', 'veteran', 28, army) :
+    scenario === 'advance' ? createMatch('gauntlet', 'recruit', 28) :
     createMatch('duel', 'veteran', 442, 'captain')
   const actors = new Map<number, FighterView>()
   const results = []
   let elapsed = 0
   try {
     for (let tick = 0; tick < 120 * 120 && m.status === 'playing'; ++tick) {
-      const before = m.actors.map(a => ({ id: a.id, action: a.action, age: a.hitAge, progress: a.progress }))
+      const before = m.actors.map(a => ({
+        id: a.id, action: a.action, age: a.hitAge, progress: a.progress,
+        attack: a.attack, phase: a.phase, phaseT: a.phaseT,
+      }))
       m.step(STEP, command(m, tick, scenario))
       elapsed += STEP
       const events = m.events.filter(e => e.target !== undefined && e.attack !== 'kick' &&
@@ -87,11 +91,12 @@ function trial(scenario: Scenario) {
         const gap = measureGap(attacker, defender)
         const defended = e.type === 'block' || e.type === 'parry'
         results.push({
-          scenario, tick, wave: m.wave, from: a.kind, to: b.kind, move: e.attack, event: e.type,
+          scenario, army, tick, wave: m.wave, from: a.kind, to: b.kind, move: e.attack, event: e.type,
           range: cm(distance(a, b)), riposte: e.riposte, target: b.action,
           facing: Math.round(180 / Math.PI * Math.acos(Math.cos(b.yaw - e.yaw - Math.PI))),
           phase: cm(a.phaseT), struck: cm(a.hitAge), prior: prior?.action,
           priorAge: cm(prior?.age ?? 0), priorPhase: cm(prior?.progress ?? 0),
+          priorAttack: prior?.attack, priorStage: prior?.phase, priorStageT: cm(prior?.phaseT ?? 0),
           originCm: cm(error.source), surfaceCm: cm(error.target),
           renderedCm: cm(defended ? gap.blade : gap.body), part: gap.part,
         })
@@ -103,6 +108,10 @@ function trial(scenario: Scenario) {
   return results
 }
 
-const results = [...trial('counter'), ...trial('brace'), ...trial('advance')]
+const army = process.argv.find(arg => arg.startsWith('--war='))?.slice(6)
+if (army !== undefined && army !== 'guard' && army !== 'heavy' && army !== 'captain') {
+  throw Error('Select --war=guard, --war=heavy or --war=captain')
+}
+const results = army ? trial('advance', army) : [...trial('counter'), ...trial('brace'), ...trial('advance')]
 if (process.argv.includes('--json')) console.log(JSON.stringify(results))
 else console.table(results)
