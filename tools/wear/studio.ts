@@ -51,8 +51,8 @@ function frame(first = false) {
 }
 frame()
 
-function hit(attack: Attack, y?: number) {
-  const e: CombatEvent = { type: 'hit', source: 0, target: 1, x: 0, y, z: .335, attack, yaw: 0, damage: 35 }
+function hit(attack: Attack, y?: number, x = 0, z = .335) {
+  const e: CombatEvent = { type: 'hit', source: 0, target: 1, x, y, z, attack, yaw: 0, damage: 35 }
   guardMarks.strike(e, guard.actor)
   riderMarks.strike(e, rider.actor)
 }
@@ -79,6 +79,50 @@ export function shot(name: string) {
     case 'fresh':
       riderMarks = rider.attach()
       guardMarks = guard.attach()
+      break
+    case 'clean-gear':
+      eye.position.set(0, 1.53, 1.39)
+      eye.lookAt(0, 1.36, 0)
+      eye.fov = 43
+      eye.updateProjectionMatrix()
+      break
+    case 'helmet':
+      hit('overhead', 1.745)
+      break
+    case 'collar':
+      hit('collar', 1.512, .16, .121)
+      break
+    case 'reverse':
+      hit('reverse', 1.357, .032, .183)
+      break
+    case 'sweep':
+      hit('sweep', .995, .088, .18)
+      break
+    case 'released':
+      guardMarks.release()
+      riderMarks.release()
+      break
+    case 'turned': {
+      // The helmet must turn with its joint independently of the collar.
+      const joint = guard.skin.skeleton.getBoneByName('head')!
+      const original = joint.quaternion.clone()
+      joint.rotateY(.59)
+      const stats = render()
+      joint.quaternion.copy(original)
+      return stats
+    }
+    case 'dry-gear':
+      guardMarks.setVisible(false)
+      break
+    case 'restore-gear':
+      guardMarks.setVisible(true)
+      break
+    case 'clear-gear':
+      guardMarks.dispose()
+      riderMarks.dispose()
+      guardMarks = guard.attach()
+      riderMarks = rider.attach()
+      frame()
       break
     case 'cut':
       hit('cut', 1.36)
@@ -115,7 +159,7 @@ export function shot(name: string) {
       guardMarks.setVisible(true)
       break
     case 'again':
-      hit('overhead', 1.81)
+      hit('collar', 1.51)
       break
     case 'fallen':
       guard.actor.hitPower = 1
@@ -141,9 +185,10 @@ export function shot(name: string) {
 
 export function benchmark() {
   const times = []
+  const attacks = ['cut', 'heavy', 'sweep', 'reverse', 'collar'] as const
   for (let i = 0; i < 150; i++) {
     const start = performance.now()
-    hit(i % 2 ? 'cut' : 'heavy')
+    hit(attacks[i % attacks.length])
     times.push(performance.now() - start)
   }
   times.sort((a, b) => a - b)
