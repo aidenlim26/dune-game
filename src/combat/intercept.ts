@@ -1,7 +1,8 @@
 import type { Actor, Attack, Kind } from '../shared.ts'
 import { opposed, STEP } from '../shared.ts'
 import type { Fighter } from './fighter.ts'
-import { arcTouches, clamp, heading, signedAngle, smooth } from './geometry.ts'
+import { turns } from './turns.ts'
+import { clamp, heading, signedAngle, smooth } from './geometry.ts'
 import { bladeReach, bladeYaw, BODY_RADIUS, MOVES, touches } from './moves.ts'
 import { BLADE, BLADE_ROOT, bladePose } from './path.ts'
 
@@ -22,6 +23,13 @@ function projection(
   dx: number, dz: number, facing: number, timeToImpact?: number,
   limb?: { x: number, y: number, z: number },
 ): GuardPoint {
+  return projectEdge(kind, attack, phase, yaw, dx, dz, facing, timeToImpact)(limb)
+}
+
+function projectEdge(
+  kind: Kind, attack: Steel, phase: number, yaw: number,
+  dx: number, dz: number, facing: number, timeToImpact?: number,
+) {
   const { length, bend, point } = BLADE[kind]
   const pose = bladePose(attack, phase, length)
   const turn = yaw - facing
@@ -44,27 +52,29 @@ function projection(
   const depth = surface / Math.max(0.001, Math.hypot(dx, dz))
   const targetHeight = attack === 'overhead' || attack === 'collar' ? 1.53 :
     attack === 'sweep' ? 0.95 : attack === 'rise' || attack === 'reverse' ? 1.08 : 1.26
-  const ax = (limb?.x ?? (raised ? 0.04 : sx * depth)) - gx
-  const ay = (limb?.y ?? (raised ? 1.35 : targetHeight)) - pose.y
-  const az = (limb?.z ?? (raised ? -0.65 : sz * depth)) - gz
-  const along = ax * ux + ay * uy + az * uz
-  const height = ax * vx + ay * vy + az * vz
-  const span = length - BLADE_ROOT
-  let position = clamp(along, BLADE_ROOT, length)
-  let curve = 0
-  for (let k = 0; k < 3; ++k) {
-    const t = (position - BLADE_ROOT) / span
-    curve = point * t ** 3 - bend * Math.sin(Math.PI * t)
-    if (k === 2) break
-    const slope = (3 * point * t ** 2 - bend * Math.PI * Math.cos(Math.PI * t)) / span
-    const distance = (along - position + (height - curve) * slope) / (1 + slope * slope)
-    position = clamp(position + distance, BLADE_ROOT, length)
-  }
-  return {
-    x: gx + ux * position + vx * curve,
-    y: pose.y + uy * position + vy * curve,
-    z: gz + uz * position + vz * curve,
-    attack, timeToImpact: timeToImpact ?? 0,
+  return (limb?: { x: number, y: number, z: number }): GuardPoint => {
+    const ax = (limb?.x ?? (raised ? 0.04 : sx * depth)) - gx
+    const ay = (limb?.y ?? (raised ? 1.35 : targetHeight)) - pose.y
+    const az = (limb?.z ?? (raised ? -0.65 : sz * depth)) - gz
+    const along = ax * ux + ay * uy + az * uz
+    const height = ax * vx + ay * vy + az * vz
+    const span = length - BLADE_ROOT
+    let position = clamp(along, BLADE_ROOT, length)
+    let curve = 0
+    for (let k = 0; k < 3; ++k) {
+      const t = (position - BLADE_ROOT) / span
+      curve = point * t ** 3 - bend * Math.sin(Math.PI * t)
+      if (k === 2) break
+      const slope = (3 * point * t ** 2 - bend * Math.PI * Math.cos(Math.PI * t)) / span
+      const distance = (along - position + (height - curve) * slope) / (1 + slope * slope)
+      position = clamp(position + distance, BLADE_ROOT, length)
+    }
+    return {
+      x: gx + ux * position + vx * curve,
+      y: pose.y + uy * position + vy * curve,
+      z: gz + uz * position + vz * curve,
+      attack, timeToImpact: timeToImpact ?? 0,
+    }
   }
 }
 
@@ -85,7 +95,7 @@ function risingEdge(source: Fighter, target: Fighter, y: number) {
   // feet exchange the lead and move closer to the centre of the stride.
   const knee = clamp((y - 0.089) / 0.42), thigh = clamp((y - 0.51) / 0.41)
   const stride = smooth(Math.hypot(target.vx, target.vz) / 3)
-  const spread = 0.187 - 0.014 * knee - 0.079 * thigh - 0.045 * stride
+  const spread = 0.187 - 0.004 * knee - 0.079 * thigh - 0.045 * stride
   // The greave stands about 2 cm proud of the bone and is deeper than
   // it is wide. Include the width of the curved cutting edge.
   const width = 0.11 + 0.075 * thigh + 0.045 * stride
@@ -94,7 +104,7 @@ function risingEdge(source: Fighter, target: Fighter, y: number) {
   let point: GuardPoint | undefined
   for (let side = -1; side <= 1; side += 2) {
     const x = side * spread
-    const shin = side * 0.157 - (0.118 + side * 0.066) * knee - 0.02
+    const shin = (side > 0 ? 0.141 : -0.157) - (0.118 + side * 0.066) * knee - 0.02
     const z = (shin * (1 - thigh) + side * 0.027 * thigh) * (1 - stride)
     const p = projection(source.kind, 'rise', source.phaseT, source.yaw,
       target.x - source.x, target.z - source.z, target.yaw, undefined, { x, y, z })
@@ -112,68 +122,55 @@ function toWorld(center: { x: number, z: number }, yaw: number, p: GuardPoint) {
   return { x: center.x + c * p.x + s * p.z, y: p.y, z: center.z + c * p.z - s * p.x }
 }
 
-// Right glove, right elbow, left elbow and left glove at each ready stance.
-// The captain gathers the knife in front, while the rider opens to the side.
-const readyArms = {
-  rider:   [[0.39, 1.14, -0.27], [0.37, 1.18, 0.05], [-0.335, 1.17, -0.24], [-0.245, 1.20, -0.416]],
-  guard:   [[0.28, 1.06, -0.27], [0.34, 1.16, 0.04], [-0.33, 1.2, -0.16], [-0.26, 1.30, -0.43]],
-  heavy:   [[0.36, 1.22, -0.23], [0.39, 1.18, 0.11], [-0.28, 1.15, -0.17], [-0.26, 1.07, -0.45]],
-  captain: [[0.16, 1.15, -0.49], [0.25, 1.17, -0.16], [-0.30, 1.15, 0.02], [-0.21, 1.08, -0.26]],
-}
+// Small, overlapping sections along each limb. Radii are measured out to
+// the outer shell, with a separate allowance for the edge and contact skin.
+// Indices address the joint triples in turns.ts.
+const sections = [
+  [0, 1, 2, .126, .136], [1, 2, 3, .136, .143], [2, 3, 3, .129, .104],
+  [2, 4, 2, .123, .087], [2, 8, 2, .123, .087],
+  [4, 5, 5, .107, .054], [5, 6, 4, .06, .049], [6, 7, 2, .049, .06],
+  [8, 9, 5, .107, .054], [9, 10, 4, .06, .049], [10, 11, 2, .049, .06],
+]
 
-/** The coloured hit effect and the damage check use the same point on
- * the curved edge. All distances here are in defender-local metres. */
-function limbContact(source: Fighter, target: Fighter, attack: 'heavy' | 'thrust',
-  x: number, y: number, z: number, radius: number) {
-  const p = projection(source.kind, attack, source.phaseT, source.yaw,
-    target.x - source.x, target.z - source.z, target.yaw, undefined, { x, y, z })
-  if ((p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 <= radius ** 2) {
-    return toWorld(target, target.yaw, p)
-  }
-}
-
-/** A returning blade arm can still be caught outside the shoulder profile.
- * Test the actual curved blade in 3D, only after a near miss on the torso. */
-function collarArm(source: Fighter, target: Fighter) {
-  const ready = readyArms[target.kind]
-  const hand = smooth((target.phaseT - 0.15) / 0.72)
-  const elbow = smooth((target.phaseT - 0.19) / 0.5)
-  const check = smooth((target.phaseT - 0.19) / 0.59)
-  function limb(index: number, t: number, x: number, y: number, z: number, radius: number) {
-    const rest = ready[index]
-    x += (rest[0] - x) * t
-    y += (rest[1] - y) * t
-    z += (rest[2] - z) * t
-    if (index === 3) {
-      // The checking hand reaches low and forward before gathering.
-      const reach = Math.sin(Math.PI * check)
-      x += 0.02 * reach
-      y -= 0.06 * reach
-      z -= 0.08 * reach
+/** During a turn the ribs can move a full shoulder-width from the root.
+ * Use the actual joint tracks and test the curved blade against each limb
+ * in defender space. A miss here must not fall back to the standing chest. */
+export function turnedContact(source: Fighter, target: Fighter) {
+  const attack = source.attack, turn = target.attack
+  if (target.bladeClash || (turn !== 'sweep' && turn !== 'collar')
+      || (attack !== 'thrust' && (attack !== 'heavy' || turn !== 'collar'))) return undefined
+  const dx = target.x - source.x, dz = target.z - source.z
+  if (dx * dx + dz * dz > (MOVES[attack].reach + .91) ** 2) return null
+  const frames = turns[target.kind][turn]
+  const phase = target.phase === 'recover' ? 2 : target.phase === 'active' ? 1 : 0
+  // An impact freezes the incoming pose at the last complete simulation tick.
+  const sample = clamp(phase + target.phaseT - STEP / MOVES[turn][
+    phase === 2 ? 'recover' : phase === 1 ? 'active' : 'windup'
+  ], 0, 3) * 12
+  const frame = Math.min(35, Math.floor(sample)), u = sample - frame
+  const a = frames[frame], b = frames[frame + 1]
+  const axis = (i: number) => (a[i] + (b[i] - a[i]) * u) / 1000
+  let best = 0
+  let found: GuardPoint | null = null
+  const nearest = projectEdge(source.kind, attack, source.phaseT, source.yaw, dx, dz, target.yaw)
+  for (const [from, to, count, r0, r1] of sections) {
+    const x0 = axis(from * 3), y0 = axis(from * 3 + 1), z0 = axis(from * 3 + 2)
+    const vx = axis(to * 3) - x0, vy = axis(to * 3 + 1) - y0, vz = axis(to * 3 + 2) - z0
+    for (let i = 0; i <= count; ++i) {
+      const t = i / count
+      const x = x0 + vx * t, y = y0 + vy * t, z = z0 + vz * t
+      const p = nearest({ x, y, z })
+      const radius = r0 + (r1 - r0) * t + .026
+      const gap = (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 - radius ** 2
+      if (gap < best) {
+        best = gap
+        found = p
+      }
     }
-    return limbContact(source, target, 'heavy', x, y, z, radius)
   }
-  return limb(0, hand, -0.46, 1.31, -0.206, 0.119) ??
-    limb(1, elbow, -0.46, 1.12, -0.16, 0.111) ??
-    limb(2, check, -0.335, 1.17, 0.18, 0.112) ??
-    limb(3, check, -0.245, 1.04, 0, 0.096 + 0.027 * check ** 2)
+  return found && toWorld(target, target.yaw, found)
 }
 
-export function exposedArm(source: Fighter, target: Fighter, start: number, end: number, reach: number) {
-  if (target.bladeClash) return
-  const collar = source.attack === 'heavy' && target.attack === 'collar' && target.phase === 'recover'
-  const sweep = source.attack === 'thrust' && target.attack === 'sweep' &&
-    target.phase === 'active' && target.phaseT > 0.4
-  if (!collar && !sweep) return
-  // Elbows and gloves stay within 58 cm of the root on these two paths.
-  if (!arcTouches(target.x - source.x, target.z - source.z, start, end, reach, 0.58)) return
-  if (collar) return collarArm(source, target)
-  // During a low sweep the left shoulder travels behind the ribs, leaving
-  // it exposed even when a straight point clears the front of the chest.
-  const turn = (target.phaseT - 0.4) / 0.6
-  return limbContact(source, target, 'thrust', -0.48 + 0.19 * turn,
-    1.13 + 0.09 * turn, 0.06 + 0.28 * turn, 0.145)
-}
 
 /** Blade-local spark and wound positions must follow the same edge as the
  * blocking pose. Emit world coordinates before either actor recoils. */

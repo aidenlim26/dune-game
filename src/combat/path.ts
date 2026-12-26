@@ -5,10 +5,10 @@ import { bladeYaw, MOVES, sweepReach } from './moves.ts'
 const rad = Math.PI / 180
 export const BLADE_ROOT = 0.097
 export const BLADE: Record<Kind, { length: number, bend: number, point: number }> = {
-  rider: { length: 0.629, bend: 0.047, point: 0.021 },
+  rider: { length: 0.607, bend: 0.031, point: 0.012 },
   guard: { length: 0.647, bend: 0.005, point: 0.007 },
-  heavy: { length: 0.678, bend: -0.013, point: 0.037 },
-  captain: { length: 0.716, bend: 0.036, point: 0.046 },
+  heavy: { length: 0.678, bend: -0.002, point: 0.021 },
+  captain: { length: 0.716, bend: 0.018, point: 0.036 },
 }
 
 /** Shared grip target for the arm rig and predicted guard contact.
