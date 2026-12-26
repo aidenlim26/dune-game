@@ -248,7 +248,7 @@ export function previewGuards(actors: Fighter[]) {
     const recoil = last && last.timeToImpact <= 0 && target.hitAge < horizon
     let best: GuardPoint | undefined
     for (const source of actors) {
-      if (!opposed(source, target)) continue
+      if (!opposed(source, target) || target.drawnBy(source)) continue
       const point = incoming(source, target, best?.timeToImpact ?? horizon)
       if (point && (!best || point.timeToImpact < best.timeToImpact)) best = point
     }

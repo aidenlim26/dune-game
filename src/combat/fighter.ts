@@ -46,6 +46,12 @@ export class Fighter implements Actor {
   sprinting = false
   sandCooldown = 0
   riposte = 0
+  highGuard = false
+  private watchedId = -1
+  private watchedSwing = -1
+  private catchAt = 0
+  // Time the blade was visible on the false line before a thrust.
+  bait = 0
   guardIntercept?: Actor['guardIntercept']
   bladeClash?: Actor['bladeClash']
 
@@ -98,7 +104,8 @@ export class Fighter implements Actor {
   }
 
   get parrying() {
-    return this.action === 'guard' && this.timedGuard && this.elapsed <= PARRY_WINDOW
+    return this.action === 'guard' && this.timedGuard && this.elapsed >= this.catchAt &&
+      this.elapsed <= this.catchAt + PARRY_WINDOW
   }
 
   get submerged() {
@@ -137,6 +144,8 @@ export class Fighter implements Actor {
   }
 
   private enter(action: Action, duration = 0) {
+    this.highGuard = false
+    this.catchAt = this.bait = 0
     this.action = action
     this.elapsed = 0
     this.duration = duration
@@ -165,6 +174,22 @@ export class Fighter implements Actor {
     }
   }
 
+  /** Commit to the visible high line. Only the same fighter's immediate
+   * change of line can slip underneath. Other blades still meet the guard. */
+  coverHigh(source: Fighter, timed: boolean) {
+    this.guard(true, timed)
+    if (this.action !== 'guard') return
+    this.highGuard = true
+    this.watchedId = source.id
+    this.watchedSwing = source.sequence - Number(source.bait > 0)
+    this.catchAt = Math.max(0, source.releaseIn - 0.04)
+  }
+
+  drawnBy(source: Fighter) {
+    return this.highGuard && this.watchedId === source.id &&
+      this.watchedSwing + 1 === source.sequence && source.bait > 0
+  }
+
   spend(cost: number, delay = 0.46) {
     this.stamina = Math.max(0, this.stamina - cost)
     this.regenDelay = Math.max(this.regenDelay, delay)
@@ -189,7 +214,11 @@ export class Fighter implements Actor {
     // enter its charged pose before the blade can inflict any damage.
     if (this.charging) this.preparation = Math.max(this.preparation, CHARGE_TIME + 0.02)
     this.redirected = this.phase === 'windup'
+    const bait = this.redirected && request === 'thrust' && this.elapsed >= .067 &&
+      (this.attack === 'cut' || this.attack === 'backcut' || this.attack === 'overhead')
+    const shown = bait ? this.elapsed : 0
     this.enter('attack', this.preparation + data.active + data.recover)
+    this.bait = shown
     this.attack = attack
     this.phase = 'windup'
     this.previousBlade = null

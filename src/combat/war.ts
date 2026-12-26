@@ -77,7 +77,8 @@ export class War implements Match {
     deploy('rider', RIDERS.slice(1), 0)
     deploy(army, ARMY, Math.PI)
     this.formation = new Formation(this.actors, random)
-    this.soldiers = this.actors.slice(1).map(fighter => new Soldier(fighter, random))
+    this.soldiers = this.actors.slice(1).map(fighter =>
+      new Soldier(fighter, random, fighter.z < -6.5))
   }
 
   get waveTime() { return this.time }

@@ -15,13 +15,15 @@ export class Soldier {
   private side: number
   private target?: Fighter
   private noticed = -1
+  private previousHigh = -Infinity
+  private lastCounter?: Attack
   private guardUntil = 0
   private strikeAt = 0
   private resting = false
   private plan?: Attack
   private last?: Attack
 
-  constructor(readonly fighter: Fighter, private readonly random: () => number) {
+  constructor(readonly fighter: Fighter, private readonly random: () => number, private readonly reserve = false) {
     const f = fighter
     const rider = f.kind === 'rider'
     const skill = SKILL[f.difficulty]
@@ -66,7 +68,15 @@ export class Soldier {
         Math.abs(signedAngle(aim + Math.PI - target.yaw)) > 0.48 + Math.abs(move.sweep) * Math.PI / 180) return
     this.noticed = target.sequence
     const chance = this.defense + Math.min(0.14, 0.07 * f.consecutiveHits)
-    if (this.random() >= Math.min(chance, 0.86)) return
+    const learned = target.id === 0 && attack === 'overhead' && now - this.previousHigh < 1.65 &&
+      f.difficulty !== 'recruit'
+    if (attack === 'overhead' && target.id === 0) this.previousHigh = now
+    if (this.random() >= (learned ? .9 : Math.min(chance, 0.86))) return
+    if (learned || (target.id === 0 && target.bait && this.random() < .62)) {
+      f.coverHigh(target, learned && (this.rank > 0 || this.random() < .55))
+      this.guardUntil = now + Math.max(0, target.releaseIn) + move.active + .05
+      return
+    }
     const mobile = f.kind === 'captain' || f.kind === 'rider'
     if (mobile && f.stamina >= ROLL_COST + 15 && target.releaseIn < 0.3 &&
         (attack === 'kick' || attack === 'heavy' || attack === 'overhead')) {
@@ -84,7 +94,10 @@ export class Soldier {
     const roll = this.random()
     const braced = target.action === 'guard' && target.elapsed > 0.35
     if (braced && this.last !== 'kick') return roll < 0.64 ? 'kick' : 'heavy'
-    if (f.kind === 'guard' && !this.last) return 'thrust'
+    if (f.kind === 'guard' && !this.last) {
+      if (this.reserve && d < 2.25 && roll < .45) return d < 1.62 ? 'cut' : 'sweep'
+      return 'thrust'
+    }
     const crossing = Math.abs((target.x - f.x) * target.vz - (target.z - f.z) * target.vx) > 1.65 * d
     if (crossing && this.last !== 'sweep') return 'sweep'
     if (f.kind === 'heavy') {
@@ -111,7 +124,12 @@ export class Soldier {
     const f = this.fighter
     const counter = f.riposte > 0
     if (counter) {
-      this.plan = d > 1.56 ? 'thrust' : f.kind === 'captain' ? (d < 1.28 ? 'reverse' : 'collar') : 'cut'
+      if (d > 1.56) this.plan = 'thrust'
+      else if (f.kind === 'captain') {
+        const close = d < 1.28
+        const preferred = close ? 'reverse' : 'collar'
+        this.plan = this.lastCounter === preferred ? (close ? 'collar' : 'cut') : preferred
+      } else this.plan = 'cut'
     }
     this.plan ??= this.choose(target, d)
     if (!counter && f.stamina < MOVES[this.plan].cost) this.plan = 'cut'
@@ -121,6 +139,7 @@ export class Soldier {
 
     const blind = target.id === 0 && Math.abs(signedAngle(aim + Math.PI - target.yaw)) > 1.2
     f.strike(this.plan, { additionalWarning: blind ? 0.23 : 0 })
+    if (counter) this.lastCounter = this.plan
     this.last = this.plan
     this.plan = undefined
     const pause = f.kind === 'rider' ? 0.74 : f.kind === 'captain' ? 0.16 : 0.3

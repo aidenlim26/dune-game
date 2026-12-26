@@ -123,7 +123,10 @@ export class Controller {
     const next = this.queued
     const stepOut = next === 'roll' || next === 'burrow'
     const feint = stepOut ? player.canFeint : next && next !== 'guard' && player.canRedirect(next)
-    const canAct = player.ready || feint || (recover && player.phaseT >= (stepOut ? 0.4 : 0.46))
+    // Missing the descending cut leaves the arm low. Guard and footwork
+    // stay available even when another attack would be too early.
+    const missed = player.attack === 'overhead' && !player.contacted.size
+    const canAct = player.ready || feint || (recover && player.phaseT >= (stepOut ? 0.4 : missed ? 0.91 : 0.46))
     if (next && next !== 'guard' && canAct) {
       this.execute(player, actors, input, next)
       this.queued = null

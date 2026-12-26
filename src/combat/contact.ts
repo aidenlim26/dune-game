@@ -71,7 +71,9 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
   const seam = attack === 'collar' && plated
   const base = move.damage + (source.driving ? 9 : 0) + (seam ? 8 : 0)
   const damage = Math.round(base * power * (source.counter ? 1.33 : punish ? 1.2 : 1))
-  const guarded = target.action === 'guard' && inGuardCone(yaw, target.yaw)
+  const facingGuard = target.action === 'guard' && inGuardCone(yaw, target.yaw)
+  const opening = facingGuard && target.drawnBy(source)
+  const guarded = facingGuard && !opening
   const parry = guarded && target.parrying && attack !== 'kick' && attack !== 'rise'
   const defended = parry || (guarded && target.stamina > move.pressure)
   const point = attack === 'kick' ? {
@@ -85,6 +87,7 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
     type: 'hit', source: source.id, target: target.id, attack, yaw,
     ...point, riposte: source.counter,
   }
+  if (opening) event.opening = true
   if (parry) {
     target.impulse(yaw, 0.45, 0.12, attack)
     target.riposte = 0.58

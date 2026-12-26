@@ -56,6 +56,7 @@ export interface Actor {
   sandCooldown: number
   /** Interrupted release pose, retained through the deflection and rebound. */
   bladeClash?: { attack: Attack; phaseT: number }
+  highGuard?: boolean
   /** Anticipated blade crossing in defender-local metres for the blocking pose. */
   guardIntercept?: { x: number; y: number; z: number; attack: Attack; timeToImpact: number }
   /** Remaining seconds for a quick retaliation. */
@@ -97,6 +98,7 @@ export interface CombatEvent {
   y?: number
   damage?: number
   riposte?: boolean
+  opening?: boolean
 }
 export interface Match {
   player: Actor
