@@ -5,7 +5,7 @@ import type { Actor, CombatEvent, Match, Mode } from '../shared.ts'
 import { companion, hostile, SAND_COOLDOWN } from '../shared.ts'
 import { MOVES } from '../combat/moves.ts'
 import { clamp, signedAngle, heading } from '../combat/geometry.ts'
-import { node, titles } from './menu.ts'
+import { armies, node, titles, type Duelist } from './menu.ts'
 
 type Point = { x: number; y: number }
 const aimPoint = new Vector3()
@@ -22,6 +22,10 @@ function objective(match: Match, mode: Mode) {
   if (match.waveTime < 0) return 'Reinforcements approaching'
   if (mode === 'duel') return 'Defeat the ' + titles[match.actors[1].kind as keyof typeof titles].toLowerCase()
   const left = match.actors.reduce((n, a) => n + Number(hostile(a) && a.hp > 0), 0)
+  if (mode === 'war') {
+    const riders = match.actors.reduce((n, a) => n + Number(!hostile(a) && a.hp > 0), 0)
+    return riders + (riders === 1 ? ' rider' : ' riders') + '  ·  ' + left + (left === 1 ? ' defender' : ' defenders')
+  }
   if (mode === 'rush') return left === 1 ? 'One defender left' : left + ' defenders left'
   if (match.wave === 1) return 'Ambush the sentry'
   if (mode === 'battle' && match.wave === match.waves) return 'Defeat the captain'
@@ -30,6 +34,10 @@ function objective(match: Match, mode: Mode) {
 
 function stageName(match: Match, mode: Mode) {
   if (mode === 'duel') return 'Practice duel'
+  if (mode === 'war') {
+    const enemy = match.actors.find(hostile)
+    return enemy ? armies[enemy.kind as Duelist] : 'Army clash'
+  }
   if (mode === 'rush') {
     const riders = match.actors.reduce((n, a) => n + Number(companion(a) && a.hp > 0), 0)
     return 'Breakthrough  ·  ' + ['Alone', '1 ally', '2 allies'][riders]
@@ -67,13 +75,14 @@ export class Hud {
   private mode: Mode = 'battle'
   hidden = false
   parries = 0
+  personal = 0
 
   constructor(private prefs: Preferences) {}
 
   reset(mode: Mode) {
     this.mode = mode
     this.hidden = this.engaged = this.usedSand = this.didLock = false
-    this.messageTime = this.parries = this.incoming = this.hit = 0
+    this.messageTime = this.parries = this.personal = this.incoming = this.hit = 0
     this.hintKey = ''
     this.feedback.textContent = this.hint.textContent = ''
     this.ctx.clearRect(0, 0, this.width, this.height)
@@ -121,6 +130,7 @@ export class Hud {
       }
     }
     if (e.type === 'death' && own) {
+      this.personal++
       this.hit = .26
       this.lastKill = true
     }
@@ -156,7 +166,8 @@ export class Hud {
     text(this.ready, cooldown > 0 ? cooldown.toFixed(1) + ' s' : p.stamina < 18 ? 'Low stamina' : 'Ready')
     if (rig.locked) this.didLock = true
     if (!this.prefs.hints || waiting) this.tip()
-    else if (this.mode !== 'duel' && !this.engaged && !this.usedSand && match.wave === 1 && match.time < 5.2) this.tip('E', 'Strike from beneath the sand')
+    else if (this.mode === 'war' && !this.didLock && !this.engaged && match.time < 2.5) this.tip('Tab', 'Focus a defender')
+    else if (this.mode !== 'duel' && !this.engaged && !this.usedSand && match.wave === 1 && match.time < 5.2) this.tip('Z', 'Strike from beneath the sand')
     else if (match.waveTime < 3.4 && !this.didLock && match.wave <= 2 && (match.wave > 1 || this.mode === 'duel')) this.tip('Tab', 'Lock onto your opponent')
     else if (this.mode === 'duel' && this.parries === 0 && match.time < 8) this.tip('Right click', 'Parry as the blade falls')
     else if (this.mode === 'battle' && match.wave === 3 && match.waveTime < 3.3) this.tip('F', 'Kick to break a raised guard')
@@ -198,9 +209,12 @@ export class Hud {
     const range = Math.hypot(dx, dz)
     const locked = a === focus
     const c = this.ctx
-    const danger = a.phase === 'windup' && range < 3.5 && (this.mode !== 'rush' ||
+    const war = this.mode === 'war'
+    if (war && !locked && range > 4) return
+    const danger = a.phase === 'windup' && range < 3.5 && ((!war && this.mode !== 'rush') ||
       (a.attack && Math.abs(signedAngle(heading(-dx, -dz) - a.yaw)) <
         Math.abs(MOVES[a.attack].sweep) * Math.PI / 180 + .47))
+    if (war && !danger && !locked && (range > 2.6 || a.hp === a.maxHp)) return
     const center = this.project(aimPoint.set(a.x, rig.isFirst ? 1.3 : 1.49, a.z), rig)
     if (!center) {
       if (!danger && !locked && range > 4.2) return
@@ -250,7 +264,7 @@ export class Hud {
     c.fillRect(left - 1, y - 1, width + 2, h + 2)
     c.fillStyle = danger ? '#ff7845' : locked ? '#ffe4ac' : '#f3c497'
     c.fillRect(left, y, width * clamp(a.hp / a.maxHp), h)
-    if (locked || danger || a.kind === 'captain') {
+    if (locked || danger || (!war && a.kind === 'captain')) {
       c.save()
       c.fillStyle = '#fff3d8'
       c.shadowColor = '#230f06'
@@ -258,7 +272,8 @@ export class Hud {
       c.shadowOffsetY = 1
       c.textAlign = 'center'
       c.font = '600 ' + Math.round(15.5 * this.unit) + 'px "Barlow Semi Condensed", sans-serif'
-      c.fillText(titles[a.kind].toUpperCase(), anchor.x, y - 8 * this.unit)
+      const name = war ? ['Soldier', 'Veteran', 'Champion'][a.rank ?? 0] : titles[a.kind]
+      c.fillText(name.toUpperCase(), anchor.x, y - 8 * this.unit)
       c.restore()
     }
     if (danger) {
@@ -373,7 +388,9 @@ export class Hud {
     this.ctx.clearRect(0, 0, this.width, this.height)
     const foe = rig.target(match)
     for (const actor of match.actors) {
-      if (companion(actor)) this.ally(actor, rig)
+      if (companion(actor)) {
+        if (this.mode !== 'war' || Math.hypot(actor.x - match.player.x, actor.z - match.player.z) < 6) this.ally(actor, rig)
+      }
       else this.enemy(actor, match, rig, foe)
     }
     this.drawImpact(rig)
