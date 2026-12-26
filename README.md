@@ -4,7 +4,7 @@ A single-player melee game on three worlds. Lead eleven riders across sunlit dun
 
 ![Windscar main menu and the rider in the Salt Pass](media/Windscar.jpg)
 
-## Play V9
+## Play V9.1
 
 Use a desktop browser with graphics acceleration, a keyboard and a mouse. On macOS, double-click **Play Windscar.command**. For a fresh checkout, install Node.js 22.12 or newer, then run the following in the repository.
 
@@ -21,7 +21,7 @@ Choose **Army clash → Objectives → Ivory Legion** to rally at the ridge and 
 
 Choose **Army clash** and hover over an army to see its battlefield. In **Practice duel**, the same choice gives you one opponent on that world. Drag a model to turn it or adjust the height of the view. Scroll to zoom and double-click to reset. The keyboard equivalents are **[** and **]** to turn, **−** and **+** to zoom and **Home** to reset.
 
-Aim freely with the mouse. Face the attacker and tap right click just before impact to earn a counter. A glancing parry deflects the attack. At close range try **B → V**. Use **A** or **D** with **Tab** to step around a kick. In Army clash, point at a defender and press **G** to call for help. Press **Z** for the ambush.
+Aim freely with the mouse. Face the attacker and tap right click just before impact to earn a counter. A glancing parry deflects the attack. At close range try **B → V**. Use **A** or **D** with **C** to step around a kick. In Army clash, point at a defender and press **G** to call for help. Press **Z** for the ambush.
 
 [Watch V5 gameplay](media/Windscar.mp4) · [Worlds and reference notes](docs/Worlds.md) · [Costume sources and dimensions](docs/Costumes.md)
 
@@ -65,10 +65,10 @@ The [battle rules](docs/War.md) cover all 24 active fighters. Line soldiers, vet
 | Redirect an early windup | Begin a cut or overhead, then press Q |
 | Roll, backward roll | Direction + Space, Space alone |
 | Ambush from sand, ash or the wet shore | Z. Use A or D for a close sidestep |
-| Quickstep in any direction, default left | Direction + Tab, or Tab alone |
+| Quickstep in any direction, default left | Direction + C, or C alone |
 | Bind an incoming blade, cut inside | B, then V at arm’s length |
 | Call one rider to attack your target in Army clash | G within 12 m |
-| First or third person, close or wide framing | X, C |
+| First or third person | X |
 | Pause, mute, hide the display | Escape or P, M, H |
 | Retry from the result | R |
 
@@ -86,7 +86,7 @@ After a lethal finish, select **Watch last exchange** on the result screen for a
 
 High is the default. Ultra renders up to 4.2 million pixels, including supersampling on standard displays. Balanced uses fewer pixels. Performance bypasses the film pass. The image sharpness slider affects the other three modes. Reduce camera motion, turn off blood or reduce flashes in Settings. Preferences stay in this browser and are specific to the local address.
 
-A centered crosshair is on by default in all three views. It widens while sprinting, adds an arc when guarding and turns gold during a counter window. Disable it independently in Settings. Camera motion controls the small bank and forward weight shift during an attack. Neither changes the direction used to test a hit.
+A centered crosshair is on by default in both views. It widens while sprinting, adds an arc when guarding and turns gold during a counter window. Disable it independently in Settings. Camera motion controls the small bank and forward weight shift during an attack. Neither changes the direction used to test a hit.
 
 The starting camera follows behind the middle of the fighter, above the helmet. Mouse turns pivot instantly. The hips, feet and cloth follow with different delays. In close combat the lens rises to hold the opponent’s weapon in view. First person has a separate arm rig. You always control horizontal aim.
 
@@ -147,4 +147,4 @@ node --import tsx --test --test-concurrency=1 tools/film/verify.test.ts tools/wo
 
 Browser checks use an isolated Chrome profile and real keys and clicks. They write screenshots and logs under `.playtest/`. The release check requires a completed build. The development query `?inspect` exposes a read-only snapshot to these tests. Production excludes the hook. The browser runs are hardware-dependent. A capped 60 Hz capture cannot establish a 120 Hz display rate.
 
-For a clean gameplay recording, run `node tools/qa/record.mjs captain`. Use `guard` for the desert, `heavy` for the foundry and `captain` for the coast. Other options include `ambush`, `duel`, `battle`, `rush`, `eyes`, `wide` and `footwork`. The capture takes only the local game canvas and its sound mix. It omits the HTML interface and the crosshair layer. If the exchange ends, the tool saves its replay as a second clip.
+For a clean gameplay recording, run `node tools/qa/record.mjs captain`. Use `guard` for the desert, `heavy` for the foundry and `captain` for the coast. Other options include `ambush`, `duel`, `battle`, `rush`, `eyes` and `footwork`. The capture takes only the local game canvas and its sound mix. It omits the HTML interface and the crosshair layer. If the exchange ends, the tool saves its replay as a second clip.

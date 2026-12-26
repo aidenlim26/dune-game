@@ -1,7 +1,7 @@
 import type { Input } from '../shared.ts'
 
 const attackCodes = {
-  Tab: 'slip', KeyV: 'inside', KeyB: 'bind',
+  KeyC: 'slip', KeyV: 'inside', KeyB: 'bind',
   KeyQ: 'thrust', KeyZ: 'burrow', KeyF: 'kick', Space: 'evade',
   KeyE: 'reverse', KeyR: 'collar', KeyT: 'overhead', Mouse0: 'cut',
   Mouse3: 'reverse', Mouse4: 'collar',
@@ -68,7 +68,6 @@ export interface Commands {
   pause: () => void
   support: () => void
   switchView: () => void
-  distance: () => void
   orbit: (on: boolean) => void
   hud: () => void
   mute: () => void
@@ -85,7 +84,7 @@ export function bindControls(canvas: HTMLCanvasElement, actions: Commands) {
   let generation = 0
   const shortcut: Record<string, () => void> = {
     Escape: actions.pause, KeyP: actions.pause, KeyG: actions.support,
-    KeyX: actions.switchView, KeyC: actions.distance, KeyH: actions.hud, KeyM: actions.mute,
+    KeyX: actions.switchView, KeyH: actions.hud, KeyM: actions.mute,
   }
 
   // An async grant can arrive after pause. Only the live round may own the cursor.

@@ -207,9 +207,9 @@ export class Hud {
       const near = Math.hypot(foe.x - p.x, foe.z - p.z) < 1.5
       if (!this.prefs.hints) this.tip()
       else if (near && p.riposte) this.tip('V', 'Cut inside')
-      else if (foe.attack === 'kick' && foe.phase === 'windup') this.tip('A / D + Tab', 'Step clear of the kick')
+      else if (foe.attack === 'kick' && foe.phase === 'windup') this.tip('A / D + C', 'Step clear of the kick')
       else if (near && foe.phase === 'windup') this.tip('B', 'Bind the incoming blade')
-      else if (match.time < 4) this.tip('A / D + Tab', 'Step off the attack line')
+      else if (match.time < 4) this.tip('A / D + C', 'Step off the attack line')
       else this.tip()
     } else if (match.lesson) {
       const { stage, feedback, passed } = match.lesson
@@ -228,7 +228,7 @@ export class Hud {
       else this.tip()
     } else if (match.objective?.eliminationOnly) {
       if (!this.task.hidden) this.task.hidden = true
-      if (this.prefs.hints) this.tip('Tab', 'Quickstep past a blade')
+      if (this.prefs.hints) this.tip('C', 'Quickstep past a blade')
       else this.tip()
     } else if (match.objective) {
       const { escort, zone, progress, instruction } = match.objective
@@ -248,7 +248,7 @@ export class Hud {
       this.tip('Z', foe === 'heavy' ? 'Strike from beneath the ash' :
         foe === 'captain' ? 'Dive beneath the black sand' : 'Strike from beneath the sand')
     }
-    else if (match.waveTime < 3.4 && match.wave <= 2 && (match.wave > 1 || this.mode === 'duel')) this.tip('Tab', 'Quickstep off the attack line')
+    else if (match.waveTime < 3.4 && match.wave <= 2 && (match.wave > 1 || this.mode === 'duel')) this.tip('C', 'Quickstep off the attack line')
     else if (this.mode === 'duel' && this.parries === 0 && match.time < 8) this.tip('Right click', 'Parry as the blade falls')
     else if (this.mode === 'battle' && match.wave === 3 && match.waveTime < 3.3) this.tip('F', 'Kick to break a raised guard')
     else this.tip()

@@ -53,7 +53,7 @@ await browse(label, async ({ page, click, screen, press, state, until, shot, jou
     await until(() => window.windscar().time > 1.1)
     await capture(kind + '-advance')
     const before = await state()
-    await press('Tab')
+    await press('c')
     await until(() => window.windscar().player.action === 'slip')
     assert.equal((await state()).yaw, before.yaw)
     await until(() => window.windscar().time > 2.36)

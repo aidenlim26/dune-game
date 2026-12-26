@@ -50,7 +50,6 @@ export class CameraRig {
   private orbiting = false
   private orbitYaw = 0
   private orbitPitch = 0
-  private lengthen = 0
   private near = 0
   private lift = 0
   private lateral = 0
@@ -84,7 +83,6 @@ export class CameraRig {
     this.drive = this.bank = 0
     this.orbiting = false
     this.orbitPitch = this.orbitYaw = 0
-    this.lengthen = this.prefs.view === 'wide' ? 1 : 0
     this.lateral = this.forward = this.near = this.lift = 0
     this.impact = this.kick = this.kickSide = this.phase = 0
     this.wasFirst = this.isFirst
@@ -204,8 +202,6 @@ export class CameraRig {
     }
     const near = 1 - MathUtils.smoothstep(nearest, 1.05, 3.9)
     this.near = lerp(this.near, near, blend(near > this.near ? 8.5 : 4.1, dt))
-    this.lengthen = lerp(this.lengthen, this.prefs.view === 'wide' ? 1 : 0, blend(12, dt))
-    const wide = this.lengthen
     const run = Math.hypot(player.vx, player.vz)
     const roll = player.action === 'roll' ? Math.sin(Math.PI * player.progress) : 0
     const sand = player.action === 'burrow' ? Math.sin(Math.PI * player.progress) : 0
@@ -226,7 +222,7 @@ export class CameraRig {
     const sway = Math.sin(this.stride) * this.pace * scale * 0.015
     const kick = this.kick * scale
     const aimPitch = this.pitch + kick * 0.055
-    const pitch = pov ? aimPitch : clamp(aimPitch - 0.19 * this.near - 0.11 * dead - 0.052 * wide, -1.22, .84)
+    const pitch = pov ? aimPitch : clamp(aimPitch - 0.19 * this.near - 0.11 * dead, -1.22, .84)
     const rollZ = scale * (this.bank + this.kickSide * 0.029 + 0.043 * roll * Math.sin(player.moveYaw - yaw) + 0.003 * Math.sin(this.stride) * this.pace)
     // Lag only translation. A mouse turn pivots immediately around the rider.
     // Velocity in camera space bounds the lag during dashes and direction changes.
@@ -237,13 +233,13 @@ export class CameraRig {
     this.forward = lerp(this.forward, clamp(forward, -6, 7), blend(10, dt))
     const side = sway - (pov ? 0 : this.lateral * .029 * scale)
     const drive = this.drive * scale
-    const reach = pov ? -0.045 - drive : 1.88 - drive + wide * 1.16 + scale * (this.tilt * .16 + this.forward * .031)
+    const reach = pov ? -0.045 - drive : 1.88 - drive + scale * (this.tilt * .16 + this.forward * .031)
       + .38 * roll + .46 * sand + dead * .82
     const depth = reach * Math.cos(pitch)
     const lift = .095 * (1 - MathUtils.smoothstep(nearest, .9, 1.57))
     this.lift = lerp(this.lift, lift, blend(10, dt))
     const clearance = pov ? 0 : this.lift
-    const height = (pov ? 1.61 : 1.91 - wide * .72) - this.crouch + bob + clearance
+    const height = (pov ? 1.61 : 1.91) - this.crouch + bob + clearance
     const y = Math.max(0.18, height - Math.sin(pitch) * reach)
     const lensPitch = !pov && y === 0.18 ? Math.atan2(height - y, depth) : pitch
 
@@ -257,7 +253,7 @@ export class CameraRig {
       yaw + this.kickSide * 0.018 * scale + 0.018 * shake * Math.cos(this.phase * 73),
       rollZ - scale * this.lateral * 0.0023, 'YXZ',
     )
-    this.lens((pov ? 70 : 56 + wide * 2) + motion * (this.tilt * 5 + sand * 5 + roll * 1.4 + 2 * this.kick))
+    this.lens((pov ? 70 : 56) + motion * (this.tilt * 5 + sand * 5 + roll * 1.4 + 2 * this.kick))
     this.sightlines.apply(dt, cam, player, match.actors, this.prefs)
     cam.updateMatrixWorld()
   }

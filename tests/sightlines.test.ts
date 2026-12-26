@@ -67,20 +67,19 @@ test('the same sightline works at another bearing and respects a nearer defender
   assert.equal(frame(.1, yaw), 0)
 })
 
-test('an ally crossing a lowered wide lens stays clear at different frame rates, then framing returns', () => {
+test('an ally crossing a lowered lens stays clear at different frame rates, then framing returns', () => {
   for (const hz of [30, 60, 120, 165]) {
-    const { camera, ally, prefs, base, frame, player } = scene()
-    prefs.view = 'wide'
+    const { camera, ally, base, frame, player } = scene()
     player.action = 'burrow'
-    base.set(0, 1.64, 3.4)
+    base.set(0, 1.64, 1.88)
     ally.z = base.z
-    const aim = base.y + 3.7 * Math.tan(-.25)
+    const aim = base.y + 6 * Math.tan(-.25)
     let previous = 0
     for (let i = 0; i < 3 * hz; i++) {
       ally.x = -2 + 4 * i / hz
       const lift = frame(1 / hz)
       assert.ok(lift >= 0 && lift <= .55)
-      assert.ok(Math.abs(camera.position.y + 3.7 * Math.tan(camera.rotation.x) - aim) < 1e-10)
+      assert.ok(Math.abs(camera.position.y + 6 * Math.tan(camera.rotation.x) - aim) < 1e-10)
       assert.ok(Math.abs(lift - previous) <= 2.51 / hz, 'bounded movement on entry and exit')
       const head = new Vector3(ally.x, 1.65, ally.z)
       assert.ok(camera.position.distanceTo(head) > .16 + camera.near, 'lens crossed a hood at ' + hz)

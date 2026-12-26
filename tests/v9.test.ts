@@ -53,10 +53,10 @@ test('the captain changes tactics at the two visible health markers', () => {
   }
 })
 
-test('Tab steps once across the line without invulnerability. Ctrl stays free. V and B are distinct', () => {
+test('C steps once across the line without invulnerability. Ctrl stays free. V and B are distinct', () => {
   const keys = new InputBuffer()
-  for (const k of ['ControlLeft','ControlRight','Fn','Mouse1']) assert.equal(keys.down(k),false)
-  for (const [key,action] of [['Tab','slip'],['KeyV','inside'],['KeyB','bind']] as const) {
+  for (const k of ['Tab','ControlLeft','ControlRight','Fn','Mouse1']) assert.equal(keys.down(k),false)
+  for (const [key,action] of [['KeyC','slip'],['KeyV','inside'],['KeyB','bind']] as const) {
     assert.ok(keys.down(key))
     keys.up(key)
     assert.ok(keys.consume(0)[action])

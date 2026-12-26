@@ -21,16 +21,14 @@ function inFront(player: Actor, actors: readonly Actor[], sin: number, cos: numb
   return target
 }
 
-function clearance(cam: PerspectiveCamera, player: Actor, actors: readonly Actor[], wide: boolean) {
+function clearance(cam: PerspectiveCamera, player: Actor, actors: readonly Actor[]) {
   const { x, y, z } = cam.position
   const target = inFront(player, actors, Math.sin(cam.rotation.y), Math.cos(cam.rotation.y))
   const end = target ?? player
   const dx = end.x - x, dz = end.z - z
   const length = Math.hypot(dx, dz)
   if (length < .01) return 0
-  // Chase also protects the crosshair down to the upper chest. In wide
-  // view it points lower by design, so use the defender's chest.
-  const aim = !target ? 1.8 : wide ? 1.49 : clamp(y + length * Math.tan(cam.rotation.x), 1.25, 1.49)
+  const aim = !target ? 1.8 : clamp(y + length * Math.tan(cam.rotation.x), 1.25, 1.49)
   let lift = 0
   for (const a of actors) {
     if (a.id === player.id || a.hp <= 0 || a.action === 'burrow' || a.action === 'roll') continue
@@ -65,7 +63,7 @@ export class Sightlines {
       this.reset()
       return
     }
-    const desired = player.hp > 0 ? clearance(cam, player, actors, prefs.view === 'wide') : 0
+    const desired = player.hp > 0 ? clearance(cam, player, actors) : 0
     const delta = desired * Math.min(1, prefs.shake / 50) - this.lift
     const step = delta * (1 - Math.exp(-(delta > 0 ? 15 : 6) * dt))
     this.lift += clamp(step, -1.7 * dt, 2.5 * dt)
@@ -74,10 +72,7 @@ export class Sightlines {
       return
     }
     cam.position.y += this.lift
-    // Preserve the sightline six metres out in chase. Wide frames the
-    // rider lower, so pivot closer to the rider as the boom extends.
-    const boom = Math.hypot(cam.position.x - player.x, cam.position.z - player.z)
-    const pivot = lookAhead - 2.3 * smooth((boom - 2.15) / .72)
-    cam.rotation.x = Math.atan(Math.tan(cam.rotation.x) - this.lift / pivot)
+    // Keep the point under the crosshair steady as the camera rises.
+    cam.rotation.x = Math.atan(Math.tan(cam.rotation.x) - this.lift / lookAhead)
   }
 }

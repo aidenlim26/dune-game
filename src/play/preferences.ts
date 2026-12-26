@@ -1,7 +1,7 @@
 import { difficulties, type Difficulty } from '../shared.ts'
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra'
-export type View = 'chase' | 'wide' | 'eyes'
+export type View = 'chase' | 'eyes'
 
 export interface Preferences {
   difficulty: Difficulty
@@ -43,7 +43,7 @@ export function validateSettings(raw: unknown, reducedMotion = false): Preferenc
     if (typeof prefs[key] === 'boolean') base[key] = prefs[key]
   }
   base.difficulty = oneOf(prefs.difficulty, difficulties, base.difficulty)
-  base.view = oneOf(prefs.view, ['chase', 'wide', 'eyes'], base.view)
+  base.view = oneOf(prefs.view, ['chase', 'eyes'], base.view)
   base.quality = oneOf(prefs.quality, ['low', 'medium', 'high', 'ultra'], base.quality)
   return base
 }
