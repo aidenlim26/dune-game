@@ -7,6 +7,12 @@ import type { Actor } from '../shared.ts'
 export function copyActor(to: Actor, from: Actor) {
   to.id = from.id
   to.kind = from.kind
+  if (from.rank !== undefined) to.rank = from.rank
+  else if (to.rank !== undefined) delete to.rank
+  if (from.drill !== undefined) to.drill = from.drill
+  else if (to.drill !== undefined) delete to.drill
+  if (from.level !== undefined) to.level = from.level
+  else if (to.level !== undefined) delete to.level
   to.x = from.x
   to.z = from.z
   to.vx = from.vx
@@ -68,6 +74,8 @@ export class PoseTrack {
     p.z = lerp(a.z, next.z, alpha)
     p.yaw = a.yaw + signedAngle(next.yaw - a.yaw) * alpha
     p.hitAge = lerp(a.hitAge, next.hitAge, alpha)
+    if (next.drill !== undefined) p.drill = lerp(a.drill ?? next.drill, next.drill, alpha)
+    if (next.level !== undefined) p.level = lerp(a.level ?? next.level, next.level, alpha)
     if (next.action !== a.action || next.attack !== a.attack || next.elapsed < a.elapsed) return p
     p.elapsed = lerp(a.elapsed, next.elapsed, alpha)
     p.progress = lerp(a.progress, next.progress, alpha)
