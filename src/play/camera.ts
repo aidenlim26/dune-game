@@ -1,7 +1,7 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
-import type { Actor, CombatEvent, Match } from '../shared.ts'
+import type { Actor, Attack, CombatEvent, Match } from '../shared.ts'
 import type { Preferences } from './preferences.ts'
-import { clamp, heading, signedAngle } from '../combat/geometry.ts'
+import { clamp, heading, signedAngle, smooth } from '../combat/geometry.ts'
 
 const { lerp } = MathUtils
 const TAU = 2 * Math.PI
@@ -10,6 +10,15 @@ const stand = -0.204
 const first = -0.10
 const distance = (a: Actor, b: Actor) => Math.hypot(a.x - b.x, a.z - b.z)
 const bearing = (a: Actor, b: Actor) => heading(b.x - a.x, b.z - a.z)
+
+// Transfer weight along the optical axis, with a small bank towards the
+// leading shoulder. This leaves the reticle and the mouse bearing together.
+// Pairs are metres of forward travel and radians of bank at full extension.
+const strokes = {
+  cut: [.039, .009], backcut: [.035, -.009], sweep: [.056, .016],
+  collar: [.041, .008], reverse: [.027, -.011], heavy: [.064, .014],
+  thrust: [.069, .002], overhead: [.055, .004], kick: [.048, -.006], rise: [.043, .008],
+} as const satisfies Record<Attack, readonly [number, number]>
 
 export function pickOpponent(match: Match, yaw: number, skip = -1) {
   let best: Actor | null = null
@@ -49,6 +58,8 @@ export class CameraRig {
   private kickSide = 0
   private phase = 0
   private tilt = 0
+  private drive = 0
+  private bank = 0
   private wasFirst = false
 
   constructor(private prefs: Preferences) {
@@ -65,6 +76,7 @@ export class CameraRig {
     this.lookYaw = 0
     this.lookPitch = this.isFirst ? first : stand
     this.pace = this.stride = this.crouch = this.tilt = 0
+    this.drive = this.bank = 0
     this.orbiting = false
     this.orbitPitch = this.orbitYaw = 0
     this.lengthen = this.prefs.view === 'wide' ? 1 : 0
@@ -135,7 +147,24 @@ export class CameraRig {
     if (!amount) return
     this.impact = Math.min(0.99, Math.max(this.impact, amount) + 0.06)
     this.kick = (incoming ? 1 : -0.42) * amount
-    this.kickSide = (e.attack === 'backcut' ? -1 : 1) * amount
+    this.kickSide = (e.attack === 'backcut' || e.attack === 'reverse' ? -1 : 1) * amount
+  }
+
+  private followStrike(actor: Actor, dt: number) {
+    const attack = actor.action === 'attack' && !actor.bladeClash && actor.attack
+    let travel = 0, turn = 0
+    if (attack) {
+      const [depth, angle] = strokes[attack]
+      const t = actor.phaseT
+      const weight = actor.phase === 'windup' ? -.39 * smooth(t) :
+        actor.phase === 'active' ? 1.39 * smooth(t / .72) - .39 :
+        1 - smooth((t - .03) / .84)
+      travel = weight * depth
+      turn = weight * angle
+    }
+    const damping = blend(attack ? 32 : 29, dt)
+    this.drive = lerp(this.drive, travel, damping)
+    this.bank = lerp(this.bank, turn, damping)
   }
 
   private lens(fov: number) {
@@ -161,13 +190,14 @@ export class CameraRig {
     return depth
   }
 
-  update(dt: number, match: Match, outro = 0, px = match.player.x, pz = match.player.z) {
+  update(dt: number, match: Match, outro = 0, player = match.player) {
     const cam = this.camera
-    const player = match.player
+    const { x: px, z: pz } = player
     const pov = this.isFirst && player.hp > 0
     const foe = this.target(match)
     const motion = this.prefs.shake / 100
     const scale = motion * (pov ? 0.7 : 1)
+    this.followStrike(player, dt)
     if (this.wasFirst !== pov) {
       this.lookPitch = clamp(this.lookPitch + (pov ? first - stand : stand - first), -0.78, 0.55)
       this.wasFirst = pov
@@ -192,7 +222,7 @@ export class CameraRig {
     // on a shallow arc as opponents close, to see their hands over the hood.
     let nearest = 4.2
     for (const a of match.actors) {
-      if (a === player || a.hp <= 0) continue
+      if (a.id === player.id || a.hp <= 0) continue
       const d = distance(a, player)
       if (d < nearest && Math.abs(signedAngle(bearing(player, a) - yaw)) < 1.25) nearest = d
     }
@@ -221,7 +251,7 @@ export class CameraRig {
     const kick = this.kick * scale
     const aimPitch = this.pitch + kick * 0.055
     const pitch = pov ? aimPitch : clamp(aimPitch - 0.19 * this.near - 0.11 * dead - 0.052 * wide, -1.22, .84)
-    const rollZ = scale * (this.kickSide * 0.029 + 0.043 * roll * Math.sin(player.moveYaw - yaw) + 0.003 * Math.sin(this.stride) * this.pace)
+    const rollZ = scale * (this.bank + this.kickSide * 0.029 + 0.043 * roll * Math.sin(player.moveYaw - yaw) + 0.003 * Math.sin(this.stride) * this.pace)
     // Lag only translation. A mouse turn pivots immediately around the rider.
     // Velocity in camera space bounds the lag during dashes and direction changes.
     const sin = Math.sin(yaw), cos = Math.cos(yaw)
@@ -230,7 +260,8 @@ export class CameraRig {
     this.lateral = lerp(this.lateral, clamp(sideways, -5, 5), blend(12, dt))
     this.forward = lerp(this.forward, clamp(forward, -6, 7), blend(10, dt))
     const side = sway - (pov ? 0 : this.lateral * .029 * scale)
-    const reach = pov ? -0.045 : 1.88 + wide * 1.16 + scale * (this.tilt * .16 + this.forward * .031)
+    const drive = this.drive * scale
+    const reach = pov ? -0.045 - drive : 1.88 - drive + wide * 1.16 + scale * (this.tilt * .16 + this.forward * .031)
       + .38 * roll + .46 * sand + dead * .82
     const depth = reach * Math.cos(pitch)
     const height = (pov ? 1.61 : 1.91 - wide * .72) - this.crouch + bob
