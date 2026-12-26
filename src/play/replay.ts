@@ -1,3 +1,4 @@
+import { copyActor } from './pose.ts'
 import { STEP } from '../shared.ts'
 import type { Actor, CombatEvent, Match } from '../shared.ts'
 
@@ -13,45 +14,6 @@ export interface ReplayClip {
   readonly attackerId: number
   readonly victimId: number
   advance(): boolean
-}
-
-// A live Actor can be a Fighter with callbacks into its Encounter. Copy only
-// the public pose, reusing each ring slot's objects after the first lap.
-function copyActor(to: Actor, from: Actor) {
-  to.id = from.id
-  to.kind = from.kind
-  to.x = from.x
-  to.z = from.z
-  to.vx = from.vx
-  to.vz = from.vz
-  to.yaw = from.yaw
-  to.hp = from.hp
-  to.maxHp = from.maxHp
-  to.stamina = from.stamina
-  to.maxStamina = from.maxStamina
-  to.action = from.action
-  to.elapsed = from.elapsed
-  to.progress = from.progress
-  to.attack = from.attack
-  to.phase = from.phase
-  to.phaseT = from.phaseT
-  to.moveYaw = from.moveYaw
-  to.hitYaw = from.hitYaw
-  to.hitAge = from.hitAge
-  to.hitPower = from.hitPower
-  to.sprinting = from.sprinting
-  to.sandCooldown = from.sandCooldown
-  to.riposte = from.riposte
-  if (from.bladeClash) {
-    to.bladeClash = Object.assign(to.bladeClash ?? {}, from.bladeClash)
-  } else if (to.bladeClash) {
-    delete to.bladeClash
-  }
-  if (from.guardIntercept) {
-    to.guardIntercept = Object.assign(to.guardIntercept ?? {}, from.guardIntercept)
-  } else if (to.guardIntercept) {
-    delete to.guardIntercept
-  }
 }
 
 class Frame implements Match {

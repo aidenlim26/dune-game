@@ -19,7 +19,8 @@ for (const result of ['victory', 'defeat'] as const) {
     const sample = (state: Match) => ({
       time: state.time, waveTime: state.waveTime, status: state.status, kills: state.kills,
       wave: state.wave, waves: state.waves, events: state.events.map(e => ({ ...e })),
-      actors: state.actors.map(a => [a.id, a.x, a.z, a.hp, a.action, a.elapsed, a.progress]),
+      actors: state.actors.map(a => [a.id, a.x, a.z, a.hp, a.action, a.elapsed, a.progress, a.hitAttack,
+        a.fallMotion?.attack, a.fallMotion?.vx, a.fallMotion?.vz]),
     })
     buffer.reset(m)
     const history = [sample(m)]
@@ -30,6 +31,10 @@ for (const result of ['victory', 'defeat'] as const) {
     }
     assert.equal(m.status, result)
     const lethal = m.events.find(e => e.type === 'death')!
+    const victim = m.actors.find(a => a.id === lethal.target)!
+    assert.equal(victim.hitAttack, lethal.attack)
+    assert.deepEqual(victim.fallMotion, { vx: victim.vx, vz: victim.vz, attack: lethal.attack },
+      'capture measured movement and strike before the fall advances')
     const hit = history.length - 1
     const start = Math.max(0, hit - before)
     for (let i = 0; i < after + 12; i++) {
@@ -67,13 +72,14 @@ test('a wrapped ring keeps only public pose data, detached contacts and ordered 
   const m = createMatch('duel', 'recruit')
   const intercept = { x: 1, y: 2, z: 3, attack: 'thrust' as const, timeToImpact: .05 }
   const clash = { attack: 'backcut' as const, phaseT: .42 }
+  const motion = { attack: 'collar' as const, vx: -2.1, vz: 1.2 }
   // Force new public fields, even optional poses, to be covered by this test.
   const pose: Required<Actor> = {
     id: 0, kind: 'rider', x: 1, z: -2, vx: 3, vz: -4, yaw: .25, hp: 5, maxHp: 6,
     stamina: 7, maxStamina: 8, action: 'guard', elapsed: .9, progress: .1, attack: null,
     phase: 'none', phaseT: .3, moveYaw: .4, hitYaw: .5, hitAge: .6, hitPower: .7,
     sprinting: true, sandCooldown: 2, guardIntercept: { ...intercept }, riposte: .8,
-    bladeClash: { ...clash },
+    hitAttack: 'collar', bladeClash: { ...clash }, fallMotion: { ...motion },
   }
   const block: CombatEvent = { ...death, type: 'block', source: 1, target: 0, damage: 2,
     attack: 'thrust', riposte: false }
@@ -83,12 +89,15 @@ test('a wrapped ring keeps only public pose data, detached contacts and ordered 
     m.player.x = i
     buffer.record(m)
   }
-  Object.assign(m.player, pose, { guardIntercept: intercept, bladeClash: clash })
+  Object.assign(m.player, pose, { guardIntercept: intercept, bladeClash: clash, fallMotion: motion })
   m.events.push({ ...block })
   buffer.record(m)
   m.events[0].damage = 999
   intercept.y = 100
   clash.phaseT = .99
+  motion.vx = 999
+  delete m.player.hitAttack
+  delete m.player.fallMotion
   delete m.player.guardIntercept
   delete m.player.bladeClash
   m.events.length = 0
@@ -112,6 +121,7 @@ test('a wrapped ring keeps only public pose data, detached contacts and ordered 
   assert.deepEqual(a.match.events, [block])
   a.match.player.guardIntercept!.x = -999
   a.match.player.bladeClash!.phaseT = .12
+  a.match.player.fallMotion!.vz = 444
   a.match.events[0].damage = -999
   assert.deepEqual(b.match.player, pose)
   assert.deepEqual(b.match.events, [block])
@@ -119,6 +129,8 @@ test('a wrapped ring keeps only public pose data, detached contacts and ordered 
   assert.throws(() => a.match.step(STEP, rest), /replay/i)
   assert.ok(a.advance())
   assert.equal(a.match.player.guardIntercept, undefined)
+  assert.equal(a.match.player.hitAttack, undefined)
+  assert.equal(a.match.player.fallMotion, undefined)
   assert.equal(a.match.player.bladeClash, undefined)
   assert.deepEqual(a.match.events, [])
   for (let i = 1; i < before; i++) {
