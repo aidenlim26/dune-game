@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createMatch } from '../src/combat/index.ts'
 import { heading } from '../src/combat/geometry.ts'
-import { MOVES } from '../src/combat/moves.ts'
+import { MOVES, SKILL } from '../src/combat/moves.ts'
 import { STEP, hostile, type Input } from '../src/shared.ts'
 
 const idle: Input = { forward: 0, right: 0, yaw: 0, guard: false, cut: false, holdCut: false,
@@ -115,6 +115,7 @@ test('Master and Legend can stop automatic returns and repeated R, while varied 
 test('Legend matches Master health and damage and changes actual combat decisions', () => {
   const master = createMatch('duel', 'master', 42, 'captain')
   const legend = createMatch('duel', 'legend', 42, 'captain')
+  assert.equal(SKILL.legend.damage, SKILL.master.damage)
   assert.deepEqual(legend.actors.map(a => a.maxHp), master.actors.map(a => a.maxHp))
   const paths = [legend, master].map(m => {
     const strikes = []

@@ -1,5 +1,5 @@
-import type { Army, CombatEvent, Difficulty, Input, Kind, Match, Rank } from '../shared.ts'
-import { hostile } from '../shared.ts'
+import type { Army, CombatEvent, Difficulty, Input, Kind, Match, Rank, Support } from '../shared.ts'
+import { companion, hostile } from '../shared.ts'
 import { substeps } from './steps.ts'
 import { resolve, separate } from './contact.ts'
 import { Controller } from './controller.ts'
@@ -55,6 +55,8 @@ export class War implements Match {
   readonly actors: Fighter[]
   readonly events: CombatEvent[] = []
   readonly objective?: Operation
+  support?: Support
+  private nextCall = 0
   readonly wave = 1
   readonly waves = 1
   time = 0
@@ -80,12 +82,31 @@ export class War implements Match {
     deploy('rider', RIDERS.slice(1), 0)
     deploy(army, ARMY, Math.PI)
     if (objective) this.objective = new Operation(army, this.actors)
-    this.formation = new Formation(this.actors, random)
+    this.formation = new Formation(this.actors, random,
+      this.objective?.canPursue.bind(this.objective))
     this.soldiers = this.actors.slice(1).map(fighter =>
       new Soldier(fighter, random, fighter.z < -6.5))
   }
 
   get waveTime() { return this.time }
+
+  callSupport(enemy: number) {
+    const target = this.actors[enemy]
+    if (this.status !== 'playing' || !target || !hostile(target) || !target.hp ||
+        Math.hypot(target.x - this.player.x, target.z - this.player.z) > 12) return 'invalid'
+    if (this.time < this.nextCall) return 'recovering'
+    let best = Infinity, ally = -1
+    for (const f of this.actors) {
+      if (!companion(f) || !f.hp || f.submerged || this.objective?.squad.includes(f.id)) continue
+      const distance = Math.hypot(f.x - target.x, f.z - target.z)
+      const score = distance + (f.ready ? 0 : 1.6)
+      if (score < best) { best = score; ally = f.id }
+    }
+    if (ally < 0) return 'unavailable'
+    this.support = { ally, enemy, until: this.time + 4 }
+    this.nextCall = this.time + 7
+    return 'sent'
+  }
 
   private outcome(dt: number) {
     this.kills = 0
@@ -93,6 +114,10 @@ export class War implements Match {
     if (this.objective) this.status = this.objective.update(dt, this.actors, this.kills === ARMY.length)
     else if (this.player.hp <= 0) this.status = 'defeat'
     else if (this.kills === ARMY.length) this.status = 'victory'
+    const call = this.support
+    if (call && (this.time >= call.until || this.status !== 'playing' ||
+        !this.actors[call.enemy].hp || !this.actors[call.ally].hp ||
+        this.objective?.squad.includes(call.ally))) this.support = undefined
     if (this.status === 'playing') return
     const { id, x, z, yaw } = this.player
     this.emit({ type: this.status, source: id, x, z, yaw })
@@ -119,7 +144,7 @@ export class War implements Match {
     this.time += dt
     for (const f of this.actors) f.begin(dt, f === this.player && input.holdCut, true)
     this.controller.tick(dt, input, this.player, this.actors)
-    this.formation.update(dt, this.time)
+    this.formation.update(dt, this.time, this.support)
     for (const soldier of this.soldiers) {
       const { fighter } = soldier
       if (fighter.hp <= 0) continue

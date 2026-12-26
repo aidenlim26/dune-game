@@ -203,3 +203,28 @@ test('full veteran battles reach a result with losses on both sides and no repla
   }
   assert.ok(wins.length > 0)
 })
+
+test('calling support sends one living rider at a defender and protects the bearer, cooldown and result', () => {
+  for (const army of armies) {
+    const m = createMatch('objective', 'master', 17419, army)
+    assert.ok(m.callSupport)
+    assert.equal(m.callSupport(2), 'invalid')
+    assert.equal(m.callSupport(12), 'sent')
+    const signal = m.support!
+    assert.equal(signal.enemy, 12)
+    const ally = m.actors[signal.ally]
+    assert.ok(companion(ally) && !m.objective!.squad.includes(ally.id))
+    const start = Math.hypot(ally.x, ally.z + 5)
+    assert.equal(m.callSupport(13), 'recovering')
+    for (let i = 0; i < 4; ++i) m.step(.2, idle)
+    assert.ok(Math.hypot(ally.x, ally.z + 5) < start - 1)
+    m.actors[12].hp = 0
+    m.step(STEP, idle)
+    assert.equal(m.support, undefined)
+    assert.equal(m.callSupport(12), 'invalid')
+    assert.equal(m.callSupport(13), 'recovering')
+    m.player.hp = 0
+    m.step(STEP, idle)
+    assert.equal(m.callSupport(13), 'invalid')
+  }
+})

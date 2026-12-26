@@ -120,7 +120,14 @@ export interface Lesson {
   attempt: number
   feedback: string
 }
+export interface Support {
+  ally: number
+  enemy: number
+  until: number
+}
 export interface Match {
+  readonly support?: Support
+  callSupport?(enemy: number): 'sent' | 'invalid' | 'unavailable' | 'recovering'
   readonly lesson?: Lesson
   readonly objective?: Objective
   player: Actor

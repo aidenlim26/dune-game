@@ -52,13 +52,17 @@ export class Operation implements Objective {
 
   get zone() { return zones[this.army][this.phase - 1] }
 
+  canPursue(f: Fighter, rider: Fighter) {
+    return !this.watch.includes(f.id) || gap(rider, zones.guard[1]) < 4 || gap(rider, f) < 2.35
+  }
+
   /** Route the detail outside a duel. Soldiers retain their normal attack
    * permissions at close quarters. Let the bearer wait for their escort. */
   guide(f: Fighter, player: Fighter, order: Order) {
     const post = this.watch.indexOf(f.id)
     if (post >= 0) {
       const flag = zones.guard[1]
-      if (order.target && (gap(order.target, flag) < 4 || gap(order.target, f) < 2.35)) return
+      if (order.target && this.canPursue(f, order.target)) return
       const x = flag.x + [1.3, -1.3, 0][post]
       const z = flag.z + (post === 2 ? -.95 : .8)
       const stationed = Math.hypot(x - f.x, z - f.z) < .32
@@ -70,6 +74,7 @@ export class Operation implements Objective {
       order.z = stationed ? player.z : z
       return
     }
+    if (order.target === player && gap(f, player) <= 6.5) return
     const slot = this.squad.indexOf(f.id)
     const bearer = f.id === this.escort
     const station = this.zone

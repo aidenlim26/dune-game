@@ -162,7 +162,10 @@ function blocked(eye: Vector3, point: Vector3, m: Match, attacker: number, victi
 
 test('recorded 120 Hz Breakthrough finishes keep the lethal contact visible', t => {
   let originalHits = 0, hidden = 0
-  for (const [skill, seed, side] of [['veteran', 17419, 1], ['master', 0, -1], ['recruit', 17419, -1]] as const) {
+  // The shorter reverse stagger moved the old crowd. Include an actual
+  // obstructed finish from this simulation alongside the original fixtures.
+  const finishes = [['veteran', 17419, 1], ['master', 0, -1], ['recruit', 17419, -1], ['master', 2, 1]] as const
+  for (const [skill, seed, side] of finishes) {
     const m = createMatch('rush', skill, seed)
     const buffer = new ReplayBuffer()
     buffer.reset(m)
@@ -190,7 +193,7 @@ test('recorded 120 Hz Breakthrough finishes keep the lethal contact visible', t 
     if (blocked(original.camera.position, hit, match, a, b)) originalHits++
     if (blocked(shot.camera.position, hit, match, a, b)) hidden++
   }
-  t.diagnostic(`Blocked impacts in three finishes: ${originalHits} original, ${hidden} directed`)
+  t.diagnostic(`Blocked impacts in ${finishes.length} finishes: ${originalHits} original, ${hidden} directed`)
   assert.ok(originalHits > 0)
   assert.equal(hidden, 0)
 })

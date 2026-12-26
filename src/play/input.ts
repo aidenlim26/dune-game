@@ -66,6 +66,7 @@ export interface Commands {
   pause: () => void
   lock: () => void
   cycle: () => void
+  support: () => void
   switchView: () => void
   distance: () => void
   orbit: (on: boolean) => void
@@ -83,7 +84,7 @@ export function bindControls(canvas: HTMLCanvasElement, actions: Commands) {
   let requesting = false
   let generation = 0
   const shortcut: Record<string, () => void> = {
-    Escape: actions.pause, KeyP: actions.pause, Tab: actions.lock, KeyX: actions.cycle,
+    Escape: actions.pause, KeyP: actions.pause, Tab: actions.lock, KeyX: actions.cycle, KeyG: actions.support,
     KeyV: actions.switchView, KeyC: actions.distance, KeyH: actions.hud, KeyM: actions.mute,
   }
 
