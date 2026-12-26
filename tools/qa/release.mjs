@@ -4,7 +4,7 @@ import { browse } from './browse.mjs'
 
 const { url, server } = await launch({ port: 0 })
 try {
-  await browse('release', async ({ page, press, click, shot, screen, until, state }) => {
+  await browse('release', async ({ page, press, click, shot, screen, until, state, journal }) => {
     assert.equal(await state(), undefined, 'the production build must omit observation hooks')
     assert.equal(await page.title(), 'Windscar · The Salt Pass')
     await shot('title', true)
@@ -30,6 +30,33 @@ try {
     await press('p')
     await screen('paused')
     await shot('pause', true)
+    await click('controls')
+    await shot('controls', true)
+    const link = page.getByRole('link', { name: /Move viewer/i })
+    assert.ok(await link.isVisible(), 'a packaged, paused fight must offer the movement viewer')
+    const [viewer] = await Promise.all([page.waitForEvent('popup'), link.click()])
+    viewer.on('pageerror', error => journal.errors.push(error.stack ?? error.message))
+    try {
+      assert.ok(viewer.url().startsWith(url + 'tools/poses/index.html'))
+      await viewer.locator('body[data-ready="true"]').waitFor({ timeout: 15000 })
+      assert.equal(await viewer.locator('#play').getAttribute('data-playing'), 'true')
+      await viewer.locator('#jump').click()
+      const moves = []
+      for (let i = 0; i < 3; i++) {
+        moves.push(await viewer.locator('#name').textContent())
+        await viewer.locator('#jump').click()
+      }
+      assert.deepEqual(moves.sort(), ['Collar', 'Reverse', 'Sweep'])
+      assert.equal(await viewer.locator('#guides').getAttribute('aria-pressed'), 'true')
+      await viewer.screenshot({ path: '.playtest/release/viewer.jpg', quality: 94 })
+      await viewer.keyboard.press('v')
+      assert.equal(await viewer.locator('#first').getAttribute('aria-pressed'), 'true')
+    } finally {
+      await viewer.close()
+    }
+    await screen('controls')
+    await click('back')
+    await screen('paused')
     await click('title')
     await screen('title')
     await page.reload()
