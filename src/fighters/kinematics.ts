@@ -146,7 +146,7 @@ function seatGrip(rig: Rig, pose: Pose, twist: number, elbowTurn: number) {
   const step = twist * (1.33 - 0.86 * pose.support)
   handR.rotateY(twist >= Math.PI ? target : old + clamp(angle * gain, -step, step))
   heel.set(0.022, -0.037, 0.056).applyQuaternion(handR.quaternion).normalize()
-  const flex = 0.29 + 0.34 * ease(0.76, -0.47, forearm.dot(heel))
+  const flex = 0.32 + 0.42 * ease(0.79, -0.19, forearm.dot(heel))
   heel.lerp(forearm, flex).setLength(0.07)
 }
 

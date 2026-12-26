@@ -252,7 +252,7 @@ function swing(p: Pose, attack: Arc, t: number) {
       p.torso.x += 9 * coil
       p.torso.y -= 14 * coil
       p.torso.z -= 13 * coil
-      p.tuck = 1 - lead
+      p.tuck = 1 - ease(-.24, .409, t)
     } else if (back) {
       const coil = 1 - ease(0.075, 0.346, t)
       p.torso.y += 9 * coil
@@ -297,11 +297,42 @@ function direct(p: Pose, kind: 'kick' | 'overhead' | 'thrust', t: number) {
   }
 }
 
+// A hand-length hilt puts the fist well beyond the longer sword grips.
+// Lead each draw with the loaded leg. Bring the shoulder along the arc
+// and brake the pelvis before the tip turns, without stretching the arm.
+function knifeStep(p: Pose, attack: Attack, t: number) {
+  if (attack === 'kick' || attack === 'reverse' || attack === 'overhead') return
+  const x = p.knife.x
+  if (attack === 'thrust') {
+    const drive = ease(0, .418, t) * (1 - ease(.54, .951, t))
+    p.hips.z -= .067 * drive
+    p.hips.y -= .016 * drive
+    p.check.z -= .05 * drive
+    return
+  }
+  const broad = attack === 'heavy' || attack === 'rise'
+  const low = attack === 'sweep' || attack === 'rise'
+  const prepare = 1 - ease(.189, .536, t)
+  const cross = attack === 'backcut' ? prepare : 0
+  const lift = attack === 'rise' ? ease(.481, .962, t) : 0
+  const carry = broad ? ease(.518, .87, t) : 0
+  const wind = (low || broad) ? prepare : 0
+  const press = Math.sin(Math.PI * clamp(t / .799))
+  const side = .139 * wind - .168 * cross - .129 * carry - .058 * lift
+  p.hips.x += side
+  p.hips.y -= .039 * lift + .062 * (carry - lift) + .049 * (low ? prepare : 0)
+  p.hips.z -= .064 * (cross + wind) + .047 * press + .018 * carry
+  p.check.x += side * .92
+  p.check.z -= .056 * press + .074 * cross
+  p.torso.z -= 6.3 * x * (attack === 'collar' ? press : 1)
+  p.torso.x += (attack === 'rise' ? 11 : 3.6) * press
+}
+
 /** Continuous contact samples, also used when entering and leaving the clip. */
-function release(p: Pose, attack: Attack, t: number, length: number) {
+function release(p: Pose, attack: Attack, t: number, length: number, drawIn = 0) {
   p.neutral = 0
   if (attack !== 'kick') {
-    const grip = bladePose(attack, t, length)
+    const grip = bladePose(attack, t, length, drawIn)
     p.knife.set(grip.x, grip.y, grip.z)
     p.edge.set(-grip.yaw / rad, grip.elevation, grip.roll)
   }
@@ -313,7 +344,8 @@ function attackPose(p: Pose, a: Actor, end: Pose, length: number) {
   const attack = a.attack!
   const t = a.phaseT
   if (a.phase === 'active') {
-    release(p, attack, t, length)
+    release(p, attack, t, length, a.drawIn)
+    if (a.kind === 'rider') knifeStep(p, attack, t)
     return
   }
   const prep = a.phase === 'windup'
@@ -333,6 +365,7 @@ function attackPose(p: Pose, a: Actor, end: Pose, length: number) {
     if (attack === 'thrust' || attack === 'overhead') direct(end, attack, before)
     else if (attack !== 'kick') swing(end, attack, before)
   }
+  if (a.kind === 'rider') knifeStep(end, attack, prep ? 0 : 1)
   const back = attack === 'backcut' || attack === 'reverse'
   const side = back ? -1 : 1
   const quick = attack === 'cut' || attack === 'backcut' || attack === 'reverse'
@@ -366,6 +399,8 @@ function attackPose(p: Pose, a: Actor, end: Pose, length: number) {
     p.step = 1 - ease(0.296, 0.867, t)
     p.knife.z += (quick ? 0.049 : 0.011) * pulse
     p.knife.y -= (attack === 'rise' ? -0.039 : 0.095) * pulse
+    // Clear the guard from the breastplate before the elbow settles.
+    if (attack === 'collar' && a.kind === 'rider') p.knife.x += .019 * pulse * ease(.48, .78, t)
     p.edge.y += (attack === 'overhead' ? -8 : 24) * pulse
     const stop = Math.sin(Math.PI * ease(0, 0.431, t))
     p.hips.y -= (quick ? 0.039 : 0.062) * stop
@@ -394,7 +429,8 @@ function deflect(p: Pose, actor: Actor, strike: Pose, length: number) {
   const amount = 1 - ease(parry ? 0.009 : 0.048, parry ? 0.142 : 0.386, age)
   if (amount <= 0) return
   strike.blend(stances[actor.kind], 1)
-  release(strike, clash.attack, clash.phaseT, length)
+  release(strike, clash.attack, clash.phaseT, length, actor.drawIn)
+  if (actor.kind === 'rider') knifeStep(strike, clash.attack, clash.phaseT)
   p.blend(strike, amount)
   const kick = Math.sin(Math.PI * ease(0, parry ? 0.158 : 0.285, age))
   const side = clash.attack === 'backcut' || clash.attack === 'reverse' ? -1 : 1

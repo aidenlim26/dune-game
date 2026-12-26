@@ -99,7 +99,7 @@ export class Locomotion {
     this.push = this.thrust && a.phase === 'active' ? ease(0.18, 0.58, a.phaseT) : 0
     // Keep the lead ankle inside the leg's reach when the sweep uncoils.
     this.reach = a.attack === 'sweep' ? 0.012 : this.thrust ? 0.087 :
-      a.attack === 'reverse' ? -0.067 : a.attack === 'collar' ? -0.033 : 0
+      a.attack === 'rise' ? -0.165 : a.attack === 'reverse' ? -0.067 : a.attack === 'collar' ? -0.033 : 0
     const speed = Math.hypot(a.vx, a.vz)
     const moving = this.free || (attacking && this.brace < 0.79)
     const goal = moving ? Math.min(a.sprinting ? 8.5 : 4.6, speed) : 0

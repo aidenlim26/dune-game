@@ -50,7 +50,7 @@ for (const kind of ['rider', 'captain', 'heavy', 'guard'] as const) {
         + '% of standing height, expected ' + (100 * min).toFixed(1) + '–' + (100 * max).toFixed(1) + '%')
     }
     check('helmet', .094, .124)
-    check('shoulders', .267, .306)
+    check('shoulders', .273, .296)
     check('waist', .147, .187)
     check('pelvis', .155, .21)
     check('biceps', .05, .086)
