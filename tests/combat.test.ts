@@ -43,7 +43,7 @@ test('each quick technique responds to one edge and remains distinct when the mo
       match.step(STEP, { ...rest, ...movement, [key]: frame === 0, holdCut: key !== 'cut' })
       if (frame === 0) {
         assert.equal(match.player.attack, key)
-        assert.equal(match.player.stamina, 100 - MOVES[key].cost)
+        assert.equal(match.player.stamina, match.player.maxStamina - MOVES[key].cost)
       }
       if (frame === 10) {
         assert.ok(match.player.x < -0.08 && match.player.z > 5.08, 'attack erased diagonal movement')
@@ -120,7 +120,7 @@ test('roll follows diagonal input while neutral evade retreats, with one stamina
     assert.ok(Math.abs(Math.hypot(p.x - startX, p.z - startZ) - 2.66) < 0.001)
     assert.ok(right ? Math.sign(p.x - startX) === right : Math.abs(p.x - startX) < 0.001)
     assert.equal(Math.sign(p.z - startZ), forward ? -forward : 1)
-    assert.equal(p.stamina, 82)
+    assert.equal(p.stamina, p.maxStamina - 18)
   }
 })
 
@@ -199,7 +199,7 @@ test('a victory is latched once, then a new match starts cleanly', () => {
   const next = createMatch('duel', 'veteran')
   assert.equal(next.kills, 0)
   assert.equal(next.player.sandCooldown, 0)
-  assert.equal(next.player.stamina, 100)
+  assert.equal(next.player.stamina, 300)
   assert.equal(next.status, 'playing')
   assert.equal(next.time, 0)
   assert.equal(next.actors[1].hp, next.actors[1].maxHp)

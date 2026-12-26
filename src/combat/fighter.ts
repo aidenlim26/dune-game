@@ -22,8 +22,8 @@ function attackProgress(elapsed: number, duration: number, atCharge: number) {
 export class Fighter implements Actor {
   hp: number
   readonly maxHp: number
-  readonly maxStamina = 100
-  stamina = this.maxStamina
+  readonly maxStamina: number
+  stamina: number
   vx = 0
   vz = 0
   action: Action = 'idle'
@@ -80,6 +80,8 @@ export class Fighter implements Actor {
   ) {
     this.maxHp = Math.round(ROLE[kind].hp * (kind === 'rider' ? 1 : SKILL[difficulty].hp))
     this.hp = this.maxHp
+    this.maxStamina = id === 0 && kind === 'rider' ? 300 : 100
+    this.stamina = this.maxStamina
     this.moveYaw = yaw
   }
 
@@ -317,7 +319,9 @@ export class Fighter implements Actor {
     this.parryDelay = Math.max(0, this.parryDelay - dt)
     this.combo = Math.max(0, this.combo - dt)
     if (live && this.regenDelay <= 0 && this.ready) {
-      const regen = this.action === 'guard' ? 4 : 26
+      // The rider can keep moving three times as long. Catching one's breath
+      // still refills the bar in the same time. A held guard keeps its cost.
+      const regen = this.action === 'guard' ? 4 : this.maxStamina * .26
       this.stamina = Math.min(this.maxStamina, this.stamina + regen * dt)
     }
     if (this.action === 'attack') {
