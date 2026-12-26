@@ -70,6 +70,9 @@ body:is([data-screen=controls],[data-screen=settings]) #shade {
   padding: 4vh var(--inset); overflow-y: auto; text-shadow: 0 2px 14px #120d08a1;
 }
 #title { padding-top: 5vh }
+#title .menu button { height: clamp(36px, 5.85vh, 82px) }
+#armies h2 { font-size: clamp(33px, min(5.3vw, 8vh), 110px) }
+#army-note { width: min(40vw, 62vh); min-height: 3.6em; line-height: 1.47; text-wrap: pretty }
 .nameplate { width: min(47vw, 86vh); margin: -3vh 0 7.2vh -.15vw }
 .location, .kicker {
   font-weight: 600; font-size: clamp(13px,1.85vh,22px); color: var(--gold);
@@ -209,6 +212,7 @@ h2 {
 #notice { position: fixed; bottom: 5.7vh; font-size: var(--label); text-shadow: 0 2px 4px #251309; background: #1a130fbd; padding: .45em 1.3em; transition: opacity .12s }
 #fps { position: fixed; top: 3.5vh; right: 3.3vw; font: 500 14px var(--body); text-shadow: 0 1px 3px black; color: white; letter-spacing: .1em }
 @media (max-aspect-ratio: 1/1) {
+  #army-note { width: 76vw; min-height: 4.8em }
   .nameplate { width: 78vw }
   .menu { width: 68vw }
   .options,.manual { width: 100% }
@@ -223,6 +227,7 @@ h2 {
   .difficulty { margin-top: 3vh }
 }
 @media (max-width: 670px) {
+  .score:has(#own-score:not([hidden])) { display: grid; grid-template-columns: 1fr 1fr }
   .formation { display: none }
   .manual { grid-template-columns: 1fr }
   .panel { padding-right: 4vw }
@@ -238,6 +243,8 @@ h2 {
   .mode-note { max-width: 80vw }
 }
 @media (max-height: 560px) {
+  #title .menu button { height: 7.25vh; min-height: 24px }
+  #army-note { width: 53vw }
   .formation { display: none }
   .side { justify-content: flex-start; padding-block: 5vh }
   .nameplate { margin-bottom: 3vh; width: 65vh }
