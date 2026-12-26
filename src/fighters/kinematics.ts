@@ -94,12 +94,12 @@ export function chain(
 
 export function armRoot(rig: Rig, sign: number, target: Vector3) {
   const { chest } = rig.joint
-  return target.set(sign * 0.203, 0.408, -0.006).applyQuaternion(chest.quaternion).add(chest.position)
+  return target.set(sign * 0.183, 0.408, -0.006).applyQuaternion(chest.quaternion).add(chest.position)
 }
 
 export function hipRoot(rig: Rig, sign: number, target: Vector3) {
   const { hips } = rig.joint
-  return target.set(sign * 0.098, 0, 0).applyQuaternion(hips.quaternion).add(hips.position)
+  return target.set(sign * 0.091, 0, 0).applyQuaternion(hips.quaternion).add(hips.position)
 }
 
 export function copyGrip(rig: Rig) {
@@ -146,7 +146,7 @@ function seatGrip(rig: Rig, pose: Pose, twist: number, elbowTurn: number) {
   const step = twist * (1.33 - 0.86 * pose.support)
   handR.rotateY(twist >= Math.PI ? target : old + clamp(angle * gain, -step, step))
   heel.set(0.022, -0.037, 0.056).applyQuaternion(handR.quaternion).normalize()
-  const flex = 0.29 + 0.34 * ease(0.76, -0.47, forearm.dot(heel))
+  const flex = 0.32 + 0.42 * ease(0.79, -0.19, forearm.dot(heel))
   heel.lerp(forearm, flex).setLength(0.07)
 }
 

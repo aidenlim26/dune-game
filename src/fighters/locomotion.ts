@@ -97,8 +97,9 @@ export class Locomotion {
       : 1 - ease(0.55, 0.941, this.recover)
     this.thrust = a.attack === 'thrust'
     this.push = this.thrust && a.phase === 'active' ? ease(0.18, 0.58, a.phaseT) : 0
-    this.reach = a.attack === 'sweep' ? 0.076 : this.thrust ? 0.087 :
-      a.attack === 'reverse' ? -0.067 : a.attack === 'collar' ? -0.033 : 0
+    // Keep the lead ankle inside the leg's reach when the sweep uncoils.
+    this.reach = a.attack === 'sweep' ? 0.012 : this.thrust ? 0.087 :
+      a.attack === 'rise' ? -0.165 : a.attack === 'reverse' ? -0.067 : a.attack === 'collar' ? -0.033 : 0
     const speed = Math.hypot(a.vx, a.vz)
     const moving = this.free || (attacking && this.brace < 0.79)
     const goal = moving ? Math.min(a.sprinting ? 8.5 : 4.6, speed) : 0
@@ -199,7 +200,7 @@ export class Locomotion {
       foot.set(
         side * Math.cos(travelYaw) + this.lateral * travel * 0.956 - shift * 0.045,
         ankleY + weight * lift * height * (1.41 - 0.95 * swing) + (right ? 0.087 : 0.049) * step,
-        (s * 0.157 + advance * shift) * (1 - weight) * (1 - p.tuck) - this.forward * travel
+        ((right ? 0.141 : -0.157) + advance * shift) * (1 - weight) * (1 - p.tuck) - this.forward * travel
           - side * Math.sin(travelYaw),
       )
       const runningYaw = this.pivot.hips * steering
