@@ -4,7 +4,7 @@ A single-player melee game on three worlds. Lead eleven riders across sunlit dun
 
 ![Windscar main menu and the rider in the Salt Pass](media/Windscar.jpg)
 
-## Play V6
+## Play V7
 
 Use a desktop browser with graphics acceleration, a keyboard and a mouse. On macOS, double-click **Play Windscar.command**. For a fresh checkout, install Node.js 22.12 or newer, then run the following in the repository.
 
@@ -15,11 +15,11 @@ npm run play
 
 Open the address printed in Terminal, normally [127.0.0.1:4173](http://127.0.0.1:4173/). The launcher serves only a snapshot of the packaged files on this computer. Press Control-C in the terminal to stop it. For development use `npm run dev`.
 
-Start with **Army clash → Objectives → Ivory Legion** to rally at the ridge and take the standard. **Quick clash** remains the default. Choose **Practice duel → Blade drills** for a short parry, riposte and feint lesson. Read the [V6 controls, objectives and balance checks](docs/V6.md).
+Start with **Army clash → Objectives → Ivory Legion** to rally at the ridge and take the standard. **Quick clash** remains the default. Choose **Practice duel → Blade drills** for a short parry, riposte and feint lesson. Read the [V7 move guide, balance checks and multiplayer plan](docs/V7.md).
 
 Choose **Army clash** and hover over an army to see its battlefield. In **Practice duel**, the same choice gives you one opponent on that world. Drag a model to turn it or adjust the height of the view. Scroll to zoom and double-click to reset. The keyboard equivalents are **[** and **]** to turn, **−** and **+** to zoom and **Home** to reset.
 
-Press **Tab** to track a defender. Once the lines close, press **Z** for the ambush. Tap the right mouse button just before contact, then press **E** for a high cut. Release the lock with **Tab** to turn freely.
+Press **Tab** to track a defender. In Army clash, press **G** to send a rider to help. Once the lines close, press **Z** for the ambush. Tap the right mouse button just before contact, then press **E** for a high cut. Release the lock with **Tab** to turn freely.
 
 [Watch V5 gameplay](media/Windscar.mp4) · [Worlds and reference notes](docs/Worlds.md) · [Costume sources and dimensions](docs/Costumes.md)
 
@@ -45,7 +45,7 @@ Open **Controls → Armory** or visit [the Armory on the default local server](h
 | --- | --- |
 | ![Ash Guard advancing under a black sun](media/Foundry.jpg) | ![Vermilion Court on the rain-soaked shore](media/Enfeil.jpg) |
 
-The [battle rules](docs/War.md) cover all 24 active fighters. Line soldiers, veterans and champions have different strength, timing and tactics. Watch for decorated shoulders on higher ranks. Riders and defenders can fall permanently. In Quick clash, your team must defeat all twelve defenders while you survive. Objectives has two stages on each world, with a 90-second limit. The more distant companies show how the battle is going beyond the playable area.
+The [battle rules](docs/War.md) cover all 24 active fighters. Line soldiers, veterans and champions have different strength, timing and tactics. Watch for decorated shoulders on higher ranks. Riders and defenders can fall permanently. In Quick clash, your team must defeat all twelve defenders while you survive. In Objectives, complete two stages in 90 seconds or eliminate the defenders at any time. Protect the bearer on Enfeil. **Legend** adds quicker decisions, stronger flank coverage and more varied counters to Master’s combat stats. The more distant companies show how the battle is going beyond the playable area.
 
 ## Controls
 
@@ -55,15 +55,16 @@ The [battle rules](docs/War.md) cover all 24 active fighters. Line soldiers, vet
 | Aim, look around without changing direction | Mouse, hold Alt or Option in third person |
 | Cut, link a return cut, charge a heavy attack | Left click, click again, hold left |
 | Wide sweep across several enemies | Shift + left click |
-| Close reverse-grip cut | R or mouse button 4 |
+| Interrupt at close range with a reverse-grip cut | R or mouse button 4 |
 | High cut across the collar of heavy armor | E or mouse button 5 |
-| Guard, timed parry, riposte | Hold right, tap right before impact, attack after a block |
+| Guard, timed parry, riposte | Hold right, tap right just before impact, attack after a parry |
 | Thrust, running lunge | Q or wheel up, sprint forward into Q |
 | Overhead, break a guard | Wheel down or middle click, F |
 | Redirect an early windup | Begin a cut or overhead, then press Q |
 | Roll, backward roll | Direction + Space, Space alone |
 | Ambush from sand, ash or the wet shore | Z. Use A or D for a close sidestep |
 | Lock or release, switch to a nearby threat | Tab, X. Tap X again to cycle |
+| Call one rider to attack your target in Army clash | G within 12 m |
 | First or third person, close or wide framing | V, C |
 | Pause, mute, hide the display | Escape or P, M, H |
 | Retry from the result | R |
@@ -102,7 +103,7 @@ A basic cut takes 170 ms to reach the active phase, down from 235 ms. The whole 
 
 Veteran is the default. Guards can work around the player's sides. Ironclads brace, and the captain can feint or counter repeated attacks. Recruit gives more time to react. Master shortens the warning.
 
-Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3), [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4) [V4 and V5](https://github.com/aidenlim26/dune-game/compare/V4...V5) or [V5 and V6](https://github.com/aidenlim26/dune-game/compare/V5...V6).
+Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3), [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4), [V4 and V5](https://github.com/aidenlim26/dune-game/compare/V4...V5), [V5 and V6](https://github.com/aidenlim26/dune-game/compare/V5...V6) or [V6 and V7](https://github.com/aidenlim26/dune-game/compare/V6...V7).
 
 ## Inside the build
 
@@ -123,6 +124,7 @@ Windscar uses hand-built geometry, original movement and three custom arenas. Th
 npm run check
 npm run test:browser
 npm run test:v6
+npm run test:v7
 node tools/qa/worlds.mjs low
 node tools/qa/armies.mjs --profile
 node tools/qa/front.mjs captain veteran

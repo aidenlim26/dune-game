@@ -124,8 +124,8 @@ await browse('v6-flow', async ({ page, press, click, state, screen, shot, until,
     await until(() => ['victory', 'defeat'].includes(window.windscar().screen), undefined, 30000)
     const result = (await state()).screen
     const reason = await page.textContent('#result-cause')
-    if (result === 'victory') assert.equal(reason, 'Standard taken')
-    else assert.match(reason, /fell in battle|Time ran out/)
+    if (result === 'victory') assert.match(reason, /^(Standard taken|All defenders defeated)$/)
+    else assert.match(reason, /^(You fell in battle|Time ran out)$/)
     await shot(result, true)
     await click('restart')
     await playing()
