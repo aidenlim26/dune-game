@@ -45,13 +45,29 @@ export function separate(actors: Fighter[]) {
   }
 }
 
-function impact(source: Fighter, target: Fighter, yaw: number, emit: Notify) {
+/** A recoiling torso moves before the feet do. Follow its displacement so
+ * a counter-thrust reaches the armour even at point-blank range. */
+function torso(target: Fighter) {
+  if (target.action !== 'stagger') return target
+  const recoil = smooth(target.elapsed / (target.bladeClash ? 0.14 : 0.068))
+  const recover = 1 - smooth((target.progress - 0.32) / 0.68)
+  const offset = (0.12 + 0.09 * target.hitPower) * recoil * recover
+  return {
+    x: target.x - Math.sin(target.hitYaw) * offset,
+    z: target.z - Math.cos(target.hitYaw) * offset,
+  }
+}
+
+function impact(source: Fighter, target: Fighter, center: { x: number, z: number }, emit: Notify) {
   const attack = source.attack!
   const move = MOVES[attack]
+  const yaw = heading(center.x - source.x, center.z - source.z)
   const player = source.kind === 'rider'
   const power = ROLE[source.kind].damage * (player ? 1 : SKILL[source.difficulty].damage)
   const punish = player && attack === 'heavy' && target.leavesOpening
-  const base = move.damage + (source.driving ? 9 : 0)
+  const plated = target.kind === 'heavy' || target.kind === 'captain'
+  const seam = attack === 'collar' && plated
+  const base = move.damage + (source.driving ? 9 : 0) + (seam ? 8 : 0)
   const damage = Math.round(base * power * (source.counter ? 1.33 : punish ? 1.2 : 1))
   const guarded = target.action === 'guard' && inGuardCone(yaw, target.yaw)
   const parry = guarded && target.parrying && attack !== 'kick' && attack !== 'rise'
@@ -59,7 +75,7 @@ function impact(source: Fighter, target: Fighter, yaw: number, emit: Notify) {
   const point = attack === 'kick' ? {
     x: target.x + Math.sin(yaw) * TARGET_DEPTH,
     z: target.z + Math.cos(yaw) * TARGET_DEPTH,
-  } : worldContact(source, target, attack, defended)
+  } : worldContact(source, target, attack, defended, center)
   const event: CombatEvent = {
     type: 'hit', source: source.id, target: target.id, attack, yaw,
     ...point, riposte: source.counter,
@@ -122,15 +138,16 @@ export function resolve(actors: Fighter[], emit: Notify) {
     for (const target of actors) {
       if ((source.kind === 'rider') === (target.kind === 'rider') || target.hp <= 0 ||
           source.contacted.has(target.id)) continue
-      const dx = target.x - source.x
-      const dz = target.z - source.z
-      if (!touches(dx, dz, target.yaw, start, end, reach)) continue
+      const center = source.attack === 'kick' ? target : torso(target)
+      const dx = center.x - source.x
+      const dz = center.z - source.z
+      if (!touches(source.attack, dx, dz, target.yaw, start, end, reach)) continue
       source.contacted.add(target.id)
       // The edge has passed, even if the defender rolled under it. Don't
       // award a second contact as the same swing retracts.
       if (target.evading) continue
-      impact(source, target, heading(dx, dz), emit)
-      if (source.phase !== 'active' || source.deflected || move.sweep === 0) {
+      impact(source, target, center, emit)
+      if (source.phase !== 'active' || source.deflected || move.sweep === 0 || source.attack === 'reverse') {
         source.deflected = true
         break
       }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import type { Actor, CombatEvent, Difficulty, Input, Match } from '../src/shared.ts'
 import { RADIUS, SAND_COOLDOWN, STEP } from '../src/shared.ts'
 import { createMatch } from '../src/combat/index.ts'
+import { MOVES } from '../src/combat/moves.ts'
 
 const rest: Input = {
   right: 0, forward: 0, yaw: 0, sprint: false, guard: false, cut: false, holdCut: false,
@@ -32,6 +33,57 @@ test('one-frame cut, continuous hold and released hold each produce a single dis
   }
 })
 
+test('each quick technique responds to one edge and remains distinct when the mouse stays held', () => {
+  for (const key of ['cut', 'reverse', 'sweep', 'collar'] as const) {
+    const match = createMatch('duel', 'veteran')
+    const movement = { forward: 1, right: 1, yaw: Math.PI }
+    let releaseAt = 0
+    let count = 0
+    for (let frame = 0; frame < 94; ++frame) {
+      match.step(STEP, { ...rest, ...movement, [key]: frame === 0, holdCut: key !== 'cut' })
+      if (frame === 0) {
+        assert.equal(match.player.attack, key)
+        assert.equal(match.player.stamina, 100 - MOVES[key].cost)
+      }
+      if (frame === 10) {
+        assert.ok(match.player.x < -0.08 && match.player.z > 5.08, 'attack erased diagonal movement')
+      }
+      for (const e of match.events) {
+        if (e.source === 0 && e.type === 'swing') {
+          assert.equal(e.attack, key)
+          releaseAt = frame * STEP
+          count++
+        }
+      }
+    }
+    assert.equal(count, 1)
+    assert.ok(Math.abs(releaseAt - MOVES[key].windup) <= STEP, 'unexpected input delay')
+    assert.ok(releaseAt <= 0.25)
+  }
+})
+
+test('a single sand dive defeats the opening practice guard, even on master', () => {
+  for (const difficulty of difficulties) {
+    for (const seed of [0, 1, 28, 442, 17419]) {
+      const match = createMatch('duel', difficulty, seed, 'guard')
+      const events = run(match, 140, tick => ({ burrow: tick === 0 }))
+      assert.equal(match.status, 'victory')
+      assert.equal(match.kills, 1)
+      assert.deepEqual(events.filter(e => e.type === 'death').map(e => e.attack), ['rise'])
+    }
+  }
+})
+
+test('a low-frame-rate input sample cannot buffer the same technique twice', () => {
+  for (const technique of ['sweep', 'reverse', 'collar'] as const) {
+    const match = createMatch('duel', 'veteran')
+    match.step(0.25, { ...rest, [technique]: true, yaw: Math.PI })
+    const events = [...match.events, ...run(match, 108, () => ({ yaw: Math.PI }))]
+    const swings = events.filter(e => e.source === 0 && e.type === 'swing')
+    assert.deepEqual(swings.map(e => e.attack), [technique], technique + ' repeated across substeps')
+  }
+})
+
 test('windup can feint into defense, but release is committed', () => {
   const feint = createMatch('duel', 'veteran')
   const canceled = run(feint, 64, i => ({ cut: i === 0, guard: i >= 10 }))
@@ -44,11 +96,13 @@ test('windup can feint into defense, but release is committed', () => {
 })
 
 test('one buffered action wins, and repeated slashes alternate sides', () => {
+  const cut = MOVES.cut
+  const combo = Math.ceil((cut.windup + cut.active + cut.recover * 0.46) / STEP)
   for (const replace of [true, false]) {
     const match = createMatch('duel', 'veteran')
     const events = run(match, 100, i => ({
-      cut: i === 0 || i === 45,
-      thrust: replace && i === 50,
+      cut: i === 0 || i === combo - 8,
+      thrust: replace && i === combo - 3,
     }))
     assert.deepEqual(events.filter(e => e.type === 'windup' && !e.source).map(e => e.attack),
       ['cut', replace ? 'thrust' : 'backcut'])
@@ -244,11 +298,14 @@ test('a light windup can redirect once into a different blade attack', () => {
 })
 
 test('guard taps near the end of recovery are retained, but early taps cannot cancel release', () => {
+  const cut = MOVES.cut
+  const guard = Math.ceil((cut.windup + cut.active + cut.recover * 0.64) / STEP)
+  const midRelease = Math.floor((cut.windup + cut.active * 0.5) / STEP)
   const m = createMatch('duel', 'veteran')
-  run(m, 76, i => ({ cut: i === 0, guard: i === 64 }))
+  run(m, guard + 4, i => ({ cut: i === 0, guard: i === guard - 4 }))
   assert.equal(m.player.action, 'guard')
   const early = createMatch('duel', 'veteran')
-  run(early, 76, i => ({ cut: i === 0, guard: i === 36 }))
+  run(early, guard + 4, i => ({ cut: i === 0, guard: i === midRelease }))
   assert.equal(early.player.action, 'attack')
   assert.equal(early.player.phase, 'recover')
 })

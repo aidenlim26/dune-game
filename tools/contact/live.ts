@@ -38,7 +38,10 @@ function command(m: Match, tick: number, scenario: Scenario) {
     input.right = d < 1.3 ? (tick % 240 < 120 ? 1 : -1) : 0
     if (tick % 20 === 0) {
       if (d < 1.6 && enemy.action === 'guard') input.kick = true
-      else if (d < 1.85 && tick % 80 === 0) input.overhead = true
+      else if (d < 1.42 && tick % 100 === 0) input.reverse = true
+      else if (d < 2 && tick % 100 === 20) input.sweep = true
+      else if (d < 1.85 && tick % 100 === 40) input.collar = true
+      else if (d < 1.85 && tick % 100 === 60) input.overhead = true
       else if (d < 1.85) input.cut = true
       else if (d < 2.9) input.thrust = true
     }

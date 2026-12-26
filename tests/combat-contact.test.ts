@@ -134,12 +134,12 @@ test('walking into a planted guard stops the walker without sliding the guard ac
 })
 
 test('each guarded strike predicts a local crossing and freezes both blade poses at that same point', () => {
-  for (const attack of ['cut', 'backcut', 'thrust', 'overhead', 'heavy'] as const) {
+  for (const attack of ['cut', 'backcut', 'sweep', 'collar', 'reverse', 'thrust', 'overhead', 'heavy'] as const) {
     for (const timed of [false, true]) {
       for (const yaw of [-2.81, -0.78, 0, 2.97]) {
         const { player, add, step, events } = drill()
         player.yaw = yaw
-        const at = offset(0, 1.7, yaw)
+        const at = offset(0, attack === 'reverse' ? 1.28 : 1.7, yaw)
         const foe = add('captain', at.x, at.z, yaw + Math.PI)
         if (!timed) foe.guard(true, false)
         player.strike(attack)
@@ -216,4 +216,50 @@ test('near misses in front clear the chest, while a side-on shoulder still catch
       assert.ok(Math.abs(hit.z + reach) < 0.09)
     } else assert.equal(hit, undefined)
   }
+})
+
+test('the low sweep travels right to left and catches enemies on opposite flanks', () => {
+  const { add, release, events } = drill()
+  const right = add('heavy', 1.02, -0.50)
+  const left = add('heavy', -1.02, -0.50)
+  const behind = add('heavy', 0, 1.05)
+  release('sweep')
+  const hits = events.filter(e => e.type === 'hit')
+  assert.deepEqual(hits.map(e => e.target), [right.id, left.id])
+  assert.ok(hits.every(e => e.y !== undefined && e.y > 0.73 && e.y < 1.2), 'the sweep left waist height')
+  assert.equal(behind.hp, behind.maxHp)
+})
+
+test('a reverse-grip hook catches the left opponent first and stops there', () => {
+  const { add, release, events } = drill()
+  const left = add('heavy', -0.51, -0.95)
+  const right = add('heavy', 0.51, -0.95)
+  release('reverse')
+  const hits = events.filter(e => e.type === 'hit')
+  assert.deepEqual(hits.map(e => e.target), [left.id])
+  assert.equal(hits[0].damage, 27)
+  assert.equal(right.hp, right.maxHp)
+})
+
+test('a high horizontal cut catches the collar seam on both armoured classes', () => {
+  for (const kind of ['guard', 'heavy', 'captain'] as const) {
+    const { add, release, events } = drill()
+    add(kind, 0, -1.61)
+    release('collar')
+    const hit = events.find(e => e.type === 'hit')
+    assert.ok(hit && hit.y !== undefined && hit.y > 1.44 && hit.y < 1.58, 'missed the collar')
+    assert.equal(hit.damage, kind === 'guard' ? 38 : 46)
+  }
+})
+
+test('a chained backcut can still charge before release without a second attack window', () => {
+  const { player, step, events } = drill()
+  player.strike('cut')
+  for (let i = 0; i < 65 && player.phase !== 'recover'; ++i) step()
+  assert.equal(player.phase, 'recover')
+  player.strike('cut', { holdCut: true })
+  assert.equal(player.attack, 'backcut')
+  for (let i = 0; i < 120; ++i) step(true)
+  assert.deepEqual(events.filter(e => e.type === 'swing').map(e => e.attack), ['cut', 'heavy'])
+  assert.equal(player.stamina, 100 - MOVES.cut.cost - MOVES.heavy.cost)
 })

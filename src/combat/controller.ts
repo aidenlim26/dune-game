@@ -4,12 +4,15 @@ import type { Fighter, Notify } from './fighter.ts'
 import { clamp, heading, move, offset, signedAngle, steer } from './geometry.ts'
 import { BURROW_COST, MOVES, ROLE, ROLL_COST } from './moves.ts'
 
-type Request = 'cut' | 'thrust' | 'overhead' | 'kick' | 'roll' | 'burrow'
+type Request = 'cut' | 'reverse' | 'sweep' | 'collar' | 'thrust' | 'overhead' | 'kick' | 'roll' | 'burrow'
 
 function command(input: Input): Request | null {
   if (input.evade) return 'roll'
   if (input.burrow) return 'burrow'
   if (input.kick) return 'kick'
+  if (input.reverse) return 'reverse'
+  if (input.collar) return 'collar'
+  if (input.sweep) return 'sweep'
   if (input.thrust) return 'thrust'
   if (input.overhead) return 'overhead'
   return input.cut ? 'cut' : null
@@ -109,7 +112,8 @@ export class Controller {
     // A free view responds directly. Only the blade is turn-limited during
     // release, so dragging the mouse can steer but cannot hit a full circle.
     if (player.action === 'attack') {
-      const speed = player.phase === 'active' ? 4.8 : player.phase === 'windup' ? 10 : 18
+      const speed = player.phase === 'active' ? (player.mobileStrike ? 6.1 : 4.8) :
+        player.phase === 'windup' ? 10 : 18
       player.yaw = steer(player.yaw, input.yaw, dt * speed)
     } else if (player.action !== 'roll' && player.action !== 'burrow') {
       player.yaw = input.yaw
@@ -140,8 +144,10 @@ export class Controller {
     if (player.action === 'guard') {
       speed = 2.30
     } else if (player.action === 'attack') {
-      speed *= player.phase === 'recover' ? 0.45 + player.phaseT * 0.5 :
-        player.phase === 'windup' ? 0.66 : 0.33
+      const mobile = player.mobileStrike
+      if (player.phase === 'recover') speed *= mobile ? 0.59 + player.phaseT * 0.37 : 0.45 + player.phaseT * 0.5
+      else if (player.phase === 'windup') speed *= mobile ? 0.82 : 0.66
+      else speed *= mobile ? 0.50 : 0.33
     } else if (input.sprint && moving && !this.sprintLocked) {
       speed = 7.15
       player.sprinting = true

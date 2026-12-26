@@ -68,7 +68,7 @@ export class Fighter implements Actor {
   private parryDelay = 0
   private timedGuard = false
   private combo = 0
-  private reverse = false
+  private nextBackcut = false
   private windupAtCharge = 0
   private progressAtCharge = 0
 
@@ -110,11 +110,18 @@ export class Fighter implements Actor {
     return this.phase === 'windup' && this.phaseT < 0.70 && this.attack !== 'rise'
   }
 
+  get mobileStrike() {
+    return this.attack === 'cut' || this.attack === 'backcut' ||
+      this.attack === 'reverse' || this.attack === 'sweep'
+  }
+
   canRedirect(request: Attack) {
     const initial = this.attack === 'backcut' ? 'cut' : this.attack
     return this.canFeint && !this.redirected && !this.counter && request !== initial &&
-      (initial === 'cut' || initial === 'thrust' || initial === 'overhead') &&
-      (request === 'cut' || request === 'thrust' || request === 'overhead')
+      (initial === 'cut' || initial === 'thrust' || initial === 'overhead' ||
+        initial === 'sweep' || initial === 'collar') &&
+      (request === 'cut' || request === 'thrust' || request === 'overhead' ||
+        request === 'sweep' || request === 'reverse' || request === 'collar')
   }
 
   private enter(action: Action, duration = 0) {
@@ -153,7 +160,7 @@ export class Fighter implements Actor {
 
   /** A click commits on press, changing into a heavy only if held continuously. */
   strike(request: Attack, options: StrikeOptions = {}) {
-    const backswing = request === 'cut' && this.combo > 0 && this.reverse
+    const backswing = request === 'cut' && this.combo > 0 && this.nextBackcut
     const attack = backswing ? 'backcut' : request
     const data = MOVES[attack]
     const quick = this.riposte > 0 && attack !== 'kick' && attack !== 'rise'
@@ -162,8 +169,13 @@ export class Fighter implements Actor {
     const drive = request === 'thrust' && options.sprint === true && this.action === 'idle' &&
       !quick && forwardSpeed > 4.8 && this.stamina >= data.cost + 6
     const tell = this.kind === 'rider' ? data.windup :
-      (data.windup + ROLE[this.kind].tell) * SKILL[this.difficulty].tell + (options.additionalWarning ?? 0)
+      (Math.max(0.22, data.windup) + ROLE[this.kind].tell) * SKILL[this.difficulty].tell +
+      (options.additionalWarning ?? 0)
     this.preparation = tell * (quick ? 0.62 : chain ? 0.87 : 1)
+    this.charging = options.holdCut === true && !quick && request === 'cut'
+    // Chaining shortens the windup. A held follow-up must still be able to
+    // enter its charged pose before the blade can inflict any damage.
+    if (this.charging) this.preparation = Math.max(this.preparation, CHARGE_TIME + 0.02)
     this.redirected = this.phase === 'windup'
     this.enter('attack', this.preparation + data.active + data.recover)
     this.attack = attack
@@ -171,9 +183,8 @@ export class Fighter implements Actor {
     this.previousBlade = null
     this.counter = quick
     this.driving = drive
-    this.charging = options.holdCut === true && !quick && request === 'cut'
     this.windupAtCharge = this.progressAtCharge = 0
-    this.reverse = attack === 'cut'
+    this.nextBackcut = attack === 'cut' || attack === 'collar' || attack === 'sweep'
     this.combo = 1.04
     this.contacted.clear()
     this.deflected = false
@@ -225,10 +236,13 @@ export class Fighter implements Actor {
   // the hold decision so switching to heavy can never move the root backward.
   private strideAt(seconds: number) {
     const data = MOVES[this.attack!]
+    // Step through the small gap opened by the clash. A thrust already has
+    // a full-length lunge and must not stack it with this counterstep.
+    const counterstep = this.counter && data.sweep ? 0.14 : 0
     const start = Math.max(this.preparation * (this.driving ? 0.38 : 0.72),
       this.charging ? CHARGE_TIME : 0)
     const end = this.preparation + data.active * 0.45
-    return (data.lunge + (this.driving ? 0.42 : 0)) * smooth((seconds - start) / (end - start))
+    return (data.lunge + (this.driving ? 0.42 : counterstep)) * smooth((seconds - start) / (end - start))
   }
 
   /** Short horizon pose prediction for a raised guard. Current movement
@@ -256,7 +270,7 @@ export class Fighter implements Actor {
         this.preparation = MOVES.heavy.windup
         this.duration = this.preparation + MOVES.heavy.active + MOVES.heavy.recover
         this.attack = 'heavy'
-        this.reverse = true
+        this.nextBackcut = true
       }
     }
     const data = MOVES[this.attack!]

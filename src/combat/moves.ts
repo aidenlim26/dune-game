@@ -5,11 +5,18 @@ export const ROLL_TIME = 0.54
 export const BURROW_TIME = 0.64
 export const ROLL_COST = 18
 export const BURROW_COST = 18
-export const CHARGE_TIME = 0.185
+export const CHARGE_TIME = 0.145
 export const PARRY_WINDOW = 0.165
 export const BODY_RADIUS = 0.43
-export const TARGET_RADIUS = 0.32
 export const TARGET_DEPTH = 0.224
+const shoulders = { width: 0.32, depth: TARGET_DEPTH }
+const hips = { width: 0.253, depth: 0.178 }
+const abdomen = { width: 0.261, depth: 0.191 }
+
+/** Half extents of the silhouette at the cut's height. */
+export function targetProfile(attack: Attack) {
+  return attack === 'sweep' ? hips : attack === 'reverse' ? abdomen : shoulders
+}
 
 // Seconds for the three animation segments. Reach is measured from the root
 // at contact, before adding the radius of the target. Lunge moves the root.
@@ -26,13 +33,25 @@ export interface Move {
 }
 
 const cut: Move = {
-  windup: 0.235, active: 0.165, recover: 0.32, reach: 1.21, lunge: 0.40,
+  windup: 0.17, active: 0.119, recover: 0.26, reach: 1.21, lunge: 0.40,
   damage: 35, cost: 10, pressure: 22, sweep: 74,
 }
 
 export const MOVES: Record<Attack, Move> = {
   cut,
-  backcut: { ...cut, windup: 0.215, damage: 36, sweep: -74 },
+  backcut: { ...cut, windup: 0.155, recover: 0.245, damage: 36, sweep: -74 },
+  sweep: {
+    windup: 0.235, active: 0.177, recover: 0.34, reach: 1.23, lunge: 0.61,
+    damage: 39, cost: 17, pressure: 29, sweep: 94,
+  },
+  reverse: {
+    windup: 0.14, active: 0.11, recover: 0.235, reach: 1.04, lunge: 0.285,
+    damage: 27, cost: 8, pressure: 13, sweep: -48,
+  },
+  collar: {
+    windup: 0.207, active: 0.135, recover: 0.285, reach: 1.28, lunge: 0.34,
+    damage: 38, cost: 16, pressure: 33, sweep: 64,
+  },
   thrust: {
     windup: 0.215, active: 0.165, recover: 0.34, reach: 1.52, lunge: 0.87,
     damage: 32, cost: 12, pressure: 18, sweep: 0,
@@ -76,13 +95,15 @@ export function bladeYaw(move: Move, t: number) {
   return move.sweep * Math.PI / 180 * (2 * smooth(u / (0.72414 + u * 0.27586)) - 1)
 }
 
-export function sweepReach(move: Move, yaw: number) {
-  return move.reach - 0.087 * (yaw / (move.sweep * Math.PI / 180)) ** 2
+export function sweepReach(move: Move, yaw: number, phase: number) {
+  const compact = move === MOVES.cut || move === MOVES.backcut
+  const chamber = compact ? 0.095 * (1 - smooth(phase / 0.12)) : 0
+  return move.reach - 0.087 * (yaw / (move.sweep * Math.PI / 180)) ** 2 - chamber
 }
 
 export function bladeReach(attack: Attack, t: number) {
   const move = MOVES[attack]
-  if (move.sweep) return sweepReach(move, bladeYaw(move, t))
+  if (move.sweep) return sweepReach(move, bladeYaw(move, t), t)
   // At the start of an overhead the weapon points into the air. The edge
   // must descend to shoulder height before its forward reach can count.
   if (attack === 'overhead' && t < 0.45) return move.reach * smooth((t - 0.16) / 0.29)
@@ -95,11 +116,12 @@ export function bladeReach(attack: Attack, t: number) {
  * round volumes aligned with the defender so a near miss in front doesn't
  * register as a hit, but a transverse cut can still catch either arm. */
 export function touches(
-  dx: number, dz: number, facing: number, start: number, end: number, reach: number,
+  attack: Attack, dx: number, dz: number, facing: number, start: number, end: number, reach: number,
 ) {
-  if (dx * dx + dz * dz > (reach + TARGET_RADIUS) ** 2) return false
-  const x = (TARGET_RADIUS - TARGET_DEPTH) * Math.cos(facing)
-  const z = -(TARGET_RADIUS - TARGET_DEPTH) * Math.sin(facing)
-  return arcTouches(dx + x, dz + z, start, end, reach, TARGET_DEPTH) ||
-    arcTouches(dx - x, dz - z, start, end, reach, TARGET_DEPTH)
+  const { width, depth } = targetProfile(attack)
+  if (dx * dx + dz * dz > (reach + width) ** 2) return false
+  const x = (width - depth) * Math.cos(facing)
+  const z = -(width - depth) * Math.sin(facing)
+  return arcTouches(dx + x, dz + z, start, end, reach, depth) ||
+    arcTouches(dx - x, dz - z, start, end, reach, depth)
 }
