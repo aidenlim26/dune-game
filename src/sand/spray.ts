@@ -1,8 +1,8 @@
 import type { Scene } from 'three'
-import type { Actor } from '../shared.ts'
+import type { Actor, Army } from '../shared.ts'
 import { SandBatch } from './batch.ts'
 import { sandPatterns } from './patterns.ts'
-import { grains, impressions, plumes } from './shaders.ts'
+import { grains, impressions, plumes, stoneFraction, terrain } from './shaders.ts'
 
 const BOOT = 0, SCUFF = 1, FURROW = 2, BREACH = 3
 const SEED = 0x178a42
@@ -22,6 +22,7 @@ const compact = (a: Actor, distanceSq: number) => isTroop(a) && distanceSq >= 3 
 export class Spray {
   private readonly maps = sandPatterns()
   private readonly seconds = { value: 0 }
+  private readonly substrate = { value: terrain.guard }
   private readonly marks: SandBatch
   private readonly dust: SandBatch
   private readonly grit: SandBatch
@@ -30,11 +31,26 @@ export class Spray {
 
   constructor(scene: Scene) {
     const uniforms = {
-      seconds: this.seconds, field: { value: this.maps.noise }, stamps: { value: this.maps.stamps },
+      seconds: this.seconds, substrate: this.substrate,
+      field: { value: this.maps.noise }, stamps: { value: this.maps.stamps },
     }
     this.marks = new SandBatch(scene, 'Sand impressions', -4, 224, { ...impressions, uniforms })
     this.dust = new SandBatch(scene, 'Sand plumes', 3, 320, { ...plumes, uniforms }, true)
     this.grit = new SandBatch(scene, 'Ejected grains', 3.1, 4096, { ...grains, uniforms })
+  }
+
+  setArmy(army: Army | undefined) {
+    const next = terrain[army ?? 'guard']
+    if (this.substrate.value === next) return false
+    this.substrate.value = next
+    return true
+  }
+
+  private get wet() { return this.substrate.value === terrain.captain }
+  private get ash() { return this.substrate.value === terrain.heavy }
+
+  private quietTrack(style: keyof typeof banks) {
+    return this.substrate.value !== terrain.guard && (style === 'wing' || style === 'troop')
   }
 
   private random() {
@@ -48,13 +64,29 @@ export class Spray {
 
   private stamp(kind: number, x: number, z: number, yaw: number, t: number,
     width: number, length: number, weight: number, life: number, side = 1) {
+    if (this.wet) life *= 0.54
     this.marks.put(x, z, t, life, Math.cos(yaw), Math.sin(yaw), width / 2, length / 2,
       kind, side, weight, this.random())
   }
 
   private cloud(x: number, z: number, t: number, vx: number, up: number, vz: number,
     radius: number, opacity: number, life: number, drag = 3.3) {
+    // Rain strips the mist out of the air. Fly ash instead loses momentum
+    // quickly and spreads into a thin, wind-borne veil above the clinker.
+    if (this.wet) {
+      radius *= 0.69
+      life *= 0.52
+      opacity *= 0.46
+    } else if (this.ash) {
+      drag *= 1.32
+      opacity *= 0.72
+    }
     this.dust.put(x, z, t, life, vx, up, vz, radius, this.random(), opacity, 0, drag)
+  }
+
+  // Replace one cloud with a horizontal wavefront in the same octagon.
+  private ripple(x: number, z: number, t: number, radius: number, opacity: number) {
+    this.dust.put(x, z, t, 0.42 + radius * 0.39, 0, 0, 0, radius, this.random(), opacity, 2, 0)
   }
 
   /** Break a mass into a few cohesive sheets and a spray of smaller clods.
@@ -63,6 +95,7 @@ export class Spray {
     spread: number, radius: number, sheets: number, count: number) {
     const dense = Math.round(this.density * sheets)
     const n = dense + Math.round(this.density * count)
+    const wet = this.wet, ash = this.ash
     for (let i = 0; i < n; ++i) {
       const group = i < dense
       const energy = group ? 0.45 + 0.62 * this.random() : 0.29 + 0.86 * this.random()
@@ -74,13 +107,28 @@ export class Spray {
       const dy = up * energy
       const air = 2 * dy / 9.81
       if (group) {
-        this.dust.put(ox, oz, launch, air * (0.53 + 0.34 * this.random()),
-          dx, dy, dz, radius * (1.18 + this.random()), this.random(), 0.96, 1, 0.27)
+        const life = air * (0.53 + 0.34 * this.random())
+        const width = radius * (1.18 + this.random())
+        this.dust.put(ox, oz, launch, wet ? life * 0.65 : life,
+          dx, dy, dz, width, this.random(), ash ? 0.75 : 0.96, 1, ash ? 0.44 : 0.27)
       } else {
-        const bounce = 0.055 + this.random() * 0.15
-        const size = 0.0019 + this.random() ** 3 * Math.min(0.009, 0.002 + radius * 0.042)
-        this.grit.put(ox, oz, launch, air * (1 + bounce),
-          dx, dy, dz, size, this.random(), 0.98, bounce, 0.19 + this.random() * 0.21)
+        let bounce = 0.055 + this.random() * 0.15
+        let size = 0.0019 + this.random() ** 3 * Math.min(0.009, 0.002 + radius * 0.042)
+        const seed = this.random()
+        let drag = 0.19 + this.random() * 0.21
+        if (wet) {
+          // Heavy fragments of the bed travel through the finer spray.
+          // Both fractions disappear into the water without a second hop.
+          bounce = 0
+          const stone = seed < stoneFraction
+          size *= stone ? 1.32 : 0.94
+          drag *= stone ? 0.76 : 1.52
+        } else if (ash) {
+          bounce *= 0.43
+          size *= 0.86
+          drag *= 1.8
+        }
+        this.grit.put(ox, oz, launch, air * (1 + bounce), dx, dy, dz, size, seed, 0.98, bounce, drag)
       }
     }
   }
@@ -91,8 +139,9 @@ export class Spray {
     const drive = Math.min(1, speed / 6)
     // A running line can plant nearly a hundred boots a second. Let those
     // marks fade before the next rank starts to erase the player's trail.
+    const pressure = isTroop(a) && this.substrate.value !== terrain.guard ? 0.49 : 0.71
     this.stamp(BOOT, x, z, yaw + this.signed() * 0.031, t,
-      scale * 0.34, scale * 0.52, 0.71 + this.random() * 0.18,
+      scale * 0.34, scale * 0.52, pressure + this.random() * 0.18,
       isTroop(a) ? 1.4 + this.random() * 0.4 : 11 + this.random() * 4, side)
     const distant = compact(a, distanceSq)
     if (distanceSq >= (distant ? 7 : 13) ** 2 || drive < 0.13) return
@@ -102,20 +151,35 @@ export class Spray {
     const radius = scale * (0.125 + drive * 0.311)
     const lift = t + Math.min(0.19, 0.78 / speed)
     if (distant) {
-      this.cloud(x, z, t, -dx * push, 0.42 + drive, -dz * push, radius * 0.84, 0.38, 0.48, 4.3)
+      if (this.wet) this.ripple(x, z, t, radius, 0.2)
+      else this.cloud(x, z, t, -dx * push, 0.42 + drive, -dz * push, radius * 0.84, 0.38, 0.48, 4.3)
       this.jet(x, z, lift, -dx * push, 0.65 + drive * 1.57, -dz * push,
         0.34 + drive, 0.052, 0, 3 + drive * 8)
       return
     }
     const count = Math.ceil((1 + drive * 2.6) * this.density)
-    for (let i = 0; i < count; ++i) {
-      const vx = -dx * push + this.signed() * 0.73
-      const vz = -dz * push + this.signed() * 0.73
-      this.cloud(x, z, t + i * 0.032, vx, (0.36 + drive * 1.28) * (0.38 + this.random() * 0.68), vz,
-        radius * (0.7 + this.random() * 0.6), 0.32 + 0.25 * drive, 0.33 + drive * 0.51, 4.3)
+    if (this.wet) {
+      // Split the original boot spray between the pressure front and the
+      // later release. Keep one cloud slot for the wave at the planted sole.
+      this.ripple(x, z, t, 0.18 + radius, 0.34 + drive * 0.2)
+      this.jet(x, z, t, -dx * 0.26, 0.83 + drive * 0.89, -dz * 0.26,
+        1.28 + drive * 0.66, 0.094, 0, 1 + drive * 7)
+      for (let i = 1; i < count; ++i) {
+        const lateral = (i % 2 ? side : -side) * (0.82 + 0.59 * drive)
+        this.dust.put(x, z, t + i * 0.011, 0.12 + drive * 0.09,
+          dz * lateral - dx * 0.52, 0.74 + drive * 0.71, -dx * lateral - dz * 0.52,
+          0.078 + 0.039 * drive, this.random(), 0.72, 1, 0.37)
+      }
+    } else {
+      for (let i = 0; i < count; ++i) {
+        const vx = -dx * push + this.signed() * 0.73
+        const vz = -dz * push + this.signed() * 0.73
+        this.cloud(x, z, t + i * 0.032, vx, (0.36 + drive * 1.28) * (0.38 + this.random() * 0.68), vz,
+          radius * (0.7 + this.random() * 0.6), 0.32 + 0.25 * drive, 0.33 + drive * 0.51, 4.3)
+      }
     }
     this.jet(x, z, lift, -dx * push, 0.65 + drive * 1.57, -dz * push,
-      0.34 + drive, 0.052, drive > 0.5 ? 2 : 0, 5 + drive * 21)
+      0.34 + drive, 0.052, drive > 0.5 ? 2 : 0, this.wet ? 2 + drive * 13 : 5 + drive * 21)
     if (drive > 0.7) {
       this.cloud(x, z, lift, -dx * push * 1.28, 1.39, -dz * push * 1.28,
         0.43 * scale, 0.57, 0.72)
@@ -129,7 +193,8 @@ export class Spray {
     const c = Math.cos(yaw), s = Math.sin(yaw)
     const breadth = 1 + this.signed() * 0.14
     if (buried) {
-      this.stamp(FURROW, x, z, yaw, t, 1.29 * breadth, 0.43, 0.74, 8.3)
+      const quiet = this.quietTrack(style)
+      this.stamp(FURROW, x, z, yaw, t, 1.29 * breadth, 0.43, quiet ? 0.43 : 0.74, quiet ? 4.6 : 8.3)
     } else {
       this.stamp(SCUFF, x, z, yaw, t, 0.79 * breadth, 0.65, 0.53, 9)
     }
@@ -163,14 +228,16 @@ export class Spray {
     const vx = Math.sin(yaw) * 1.8, vz = Math.cos(yaw) * 1.8
     this.stamp(SCUFF, x, z, yaw, t, 0.57, 0.74, 0.72, 9)
     this.jet(x, z, t, vx, 2.2, vz, 1.4, 0.088, 4, 57)
-    this.cloud(x, z, t, vx, 1.6, vz, 0.56, 0.57, 0.91)
+    if (this.wet) this.ripple(x, z, t, 0.75, 0.54)
+    else this.cloud(x, z, t, vx, 1.6, vz, 0.56, 0.57, 0.91)
   }
 
   /** Off-axis fingers leave space in front of the blade. Shallow rear jets
    * brush past the camera while the forward fans climb above the rider. */
   breach(x: number, z: number, yaw: number, t: number, rising: boolean, style: Exclude<keyof typeof banks, 'roll'>) {
     const size = rising ? 2.26 : 1.56
-    this.stamp(BREACH, x, z, yaw, t, size, size * 1.08, 0.94, 12)
+    const quiet = this.quietTrack(style)
+    this.stamp(BREACH, x, z, yaw, t, size, size * 1.08, quiet ? 0.58 : 0.94, quiet ? 6.8 : 12)
     const wing = style === 'wing' || style === 'troop'
     const pairs = wing ? (rising ? 4 : 3) : (rising ? 8 : 5)
     for (let i = 0; i < pairs; ++i) {
@@ -187,18 +254,20 @@ export class Spray {
         const sweep = rising ? 1.43 : -0.66
         const vx = speed * dx - Math.sin(yaw) * sweep
         const vz = speed * dz - Math.cos(yaw) * sweep
+        const wave = this.wet && i === 0 && side < 0
+        if (wave) this.ripple(x, z, t, size * 0.83, wing ? 0.31 : 0.74)
         if (wing) {
           // Retain full-height ballistic crests on both sides, with a
           // narrower veil so the adjacent duel stays visible through it.
           const troop = style === 'troop'
           this.jet(ox, oz, launch, vx, up, vz, 0.91, 0.125, rising && !troop ? 1 : 0,
             troop ? (rising ? 18 : 6) : (rising ? 24 : 10))
-          this.cloud(ox, oz, launch, vx, up * 0.32, vz, rising ? 0.56 : 0.42, 0.41, 0.98)
+          if (!wave) this.cloud(ox, oz, launch, vx, up * 0.32, vz, rising ? 0.56 : 0.42, 0.41, 0.98)
           continue
         }
         this.jet(ox, oz, launch, vx, up, vz, rising ? 1.14 : 0.8,
           rising ? 0.156 : 0.107, rising ? 7 : 3, rising ? 108 : 29)
-        this.cloud(ox, oz, launch, vx * 1.3, up * 0.32, vz * 1.3,
+        if (!wave) this.cloud(ox, oz, launch, vx * 1.3, up * 0.32, vz * 1.3,
           rising ? 0.86 : 0.59, 0.56, 1.14 + this.random() * 0.64)
         if (rising) {
           this.cloud(ox, oz, launch + 0.07, vx, up * 0.62, vz,
@@ -225,7 +294,8 @@ export class Spray {
       const vz = dz * 0.71 + dx * side * 2.16
       const at = t + (0.48 + (hipFirst ? shift : -shift)) * 0.097
       this.jet(x, z, at, vx, force * (1.88 + this.random()), vz, 0.96, 0.092, distant ? 0 : 2, distant ? 10 : 18)
-      this.cloud(x, z, at, vx * force, 1.05 + this.random(), vz * force,
+      if (this.wet && !i) this.ripple(cx, cz, t, 1.13 * force, distant ? 0.27 : 0.58)
+      else this.cloud(x, z, at, vx * force, 1.05 + this.random(), vz * force,
         force * (0.52 + this.random() * 0.22), distant ? 0.36 : 0.53, 1.05 + this.random() * 0.51)
     }
   }

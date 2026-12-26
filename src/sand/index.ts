@@ -1,7 +1,7 @@
 import { MathUtils, Vector3 } from 'three'
 import type { Camera, Object3D, Scene } from 'three'
 import { Locomotion } from '../fighters/kinematics.ts'
-import { companion, type Actor, type CombatEvent, type Match } from '../shared.ts'
+import { companion, type Actor, type Army, type CombatEvent, type Match } from '../shared.ts'
 import { findContacts, impact, type Contacts } from './contacts.ts'
 import { Spray } from './spray.ts'
 
@@ -202,6 +202,12 @@ export function createSand(scene: Scene) {
     spray.reset()
   }
 
+  function setArmy(army: Army | undefined): void {
+    // The stage selects the terrain before sending the first combat event.
+    // An outgoing battle can still have pending, unflushed launches.
+    if (!disposed && spray.setArmy(army)) reset()
+  }
+
   function dispose() {
     if (disposed) return
     disposed = true
@@ -213,5 +219,5 @@ export function createSand(scene: Scene) {
     spray.density = q === 'high' ? 1 : q === 'medium' ? 0.68 : 0.38
   }
 
-  return { event, update, reset, dispose, setQuality }
+  return { event, update, reset, dispose, setQuality, setArmy }
 }
