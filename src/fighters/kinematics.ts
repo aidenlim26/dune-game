@@ -94,12 +94,12 @@ export function chain(
 
 export function armRoot(rig: Rig, sign: number, target: Vector3) {
   const { chest } = rig.joint
-  return target.set(sign * 0.203, 0.408, -0.006).applyQuaternion(chest.quaternion).add(chest.position)
+  return target.set(sign * 0.183, 0.408, -0.006).applyQuaternion(chest.quaternion).add(chest.position)
 }
 
 export function hipRoot(rig: Rig, sign: number, target: Vector3) {
   const { hips } = rig.joint
-  return target.set(sign * 0.098, 0, 0).applyQuaternion(hips.quaternion).add(hips.position)
+  return target.set(sign * 0.091, 0, 0).applyQuaternion(hips.quaternion).add(hips.position)
 }
 
 export function copyGrip(rig: Rig) {

@@ -10,7 +10,10 @@ import {
   type MeshStandardMaterial,
 } from 'three'
 
-export type Finish = readonly [colour: number, roughness: number, metal: number]
+export type Finish = readonly [colour: number, roughness: number, metal: number, pattern?: number]
+export const grain = { reeds: 1, rings: 2, mesh: 3, file: 4, bellows: 5, score: 6, ribs: 7, shield: 8 } as const
+export const incise = (mat: Finish, id: typeof grain[keyof typeof grain]): Finish =>
+  [mat[0], mat[1], mat[2], id]
 export type Point = [x: number, y: number, z: number]
 export type Section = [y: number, width: number, depth: number, x?: number, z?: number, light?: number]
 export type Part =
@@ -66,6 +69,7 @@ export class Tailor {
   private readonly colour: number[] = []
   private readonly uv: number[] = []
   private readonly finish: number[] = []
+  private readonly pattern: number[] = []
   private readonly indices: number[] = []
   private readonly arms: number[] = []
   private readonly skin: number[] = []
@@ -74,7 +78,16 @@ export class Tailor {
   private readonly tint = new Color()
   private joint: Part = 'hips'
 
-  at(joint: Part) { this.joint = joint }
+  private across = 1
+  private depth = 1
+
+  // Fit all layers of one sleeve or boot together before computing normals.
+  // The Y axis remains in joint metres, including the soles and hand anchors.
+  at(joint: Part, across = 1, depth = across) {
+    this.joint = joint
+    this.across = across
+    this.depth = depth
+  }
 
   // Parameterised panels, clockwise looking down from above.
   panel(
@@ -97,9 +110,10 @@ export class Tailor {
         const index = parts.indexOf(vertex.joint ?? this.joint)
         const blend = vertex.blend ?? 0
         if (pivot) this.position.push(x - pivot[0], y - pivot[1], z - pivot[2])
-        else this.position.push(x, y, z)
+        else this.position.push(x * this.across, y, z * this.depth)
         this.colour.push(this.tint.r * light, this.tint.g * light, this.tint.b * light)
         this.finish.push(mat[1], mat[2], Math.max(0, light - 1) * 1.57, dust)
+        this.pattern.push(mat[3] ?? 0)
         this.skin.push(index, blend > 0 ? index + 1 : 0, 0, 0)
         this.weight.push(1 - blend, blend, 0, 0)
         this.uv.push(u * width * 3.8, (1 - v) * length * 3.8)
@@ -205,6 +219,7 @@ export class Tailor {
     g.setAttribute('color', new Float32BufferAttribute(this.colour, 3))
     g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2))
     g.setAttribute('finish', new Float32BufferAttribute(this.finish, 4))
+    g.setAttribute('pattern', new BufferAttribute(new Uint8Array(this.pattern), 1))
     g.setAttribute('skinIndex', new BufferAttribute(new Uint8Array(this.skin), 4))
     g.setAttribute('skinWeight', new Float32BufferAttribute(this.weight, 4))
     g.setIndex(this.indices)

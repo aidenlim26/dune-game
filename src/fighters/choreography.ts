@@ -68,6 +68,9 @@ export class Pose {
 function ready(kind: Kind) {
   const p = new Pose()
   p.neutral = 1
+  // Rest over the balls of the feet. With the shallow front shell the
+  // weight is forward of the ankle midpoint, especially in a high guard.
+  p.hips.z = kind === 'rider' ? -0.054 : kind === 'guard' ? -0.039 : -0.022
   if (kind === 'guard') {
     p.hips.y = 0.925
     p.torso.set(6, -22, -2)
@@ -203,6 +206,14 @@ function swing(p: Pose, attack: Arc, t: number) {
     p.hips.set(mix(0.095, -0.134, lead) - 0.048 * pulse,
       0.778 - 0.064 * drive + 0.024 * u, 0.045 - 0.118 * drive)
     p.check.set(-0.222 - 0.174 * pulse, 1.389 - 0.234 * lead, -0.486 + 0.598 * lead)
+    // Uncoil as the edge leaves the lead hip. Counter-rotate the rear
+    // shoulder out from the ribs while the head stays under the counter.
+    const unwind = ease(.53, .925, t)
+    p.hips.x += .013 * unwind
+    p.hips.z += .086 * unwind
+    p.hips.y += .054 * unwind
+    p.torso.z -= 3 * unwind
+    p.check.z += .19 * unwind
     p.pivot += drive * 8
   } else if (attack === 'collar') {
     // A short, level line across the high armour. Rise on the driving leg,
@@ -229,7 +240,7 @@ function swing(p: Pose, attack: Arc, t: number) {
     if (heavy || rise) {
       const carry = ease(0.686, 0.984, t)
       p.hips.x -= 0.036 * carry
-      if (heavy) p.hips.y -= 0.012 * carry
+      if (heavy) p.hips.y -= 0.021 * carry
     }
     if (!rise) p.hips.y -= 0.042 * (1 - u)
     if (rise) {
