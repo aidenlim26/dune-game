@@ -1,6 +1,7 @@
 // Fixed-step local capture fixture. E dives, Q rolls, W walks, Shift+W sprints.
 // Step with Right (1 tick), Space (0.1 s) or Down (1 s). R restarts the match.
 // 1–5 switch between chase, eyes, three-quarter, footprints and wide views.
+// ?rush starts Breakthrough with two wing riders. E dives on the first tick.
 import * as THREE from 'three'
 import { createMatch } from '../../src/combat/index.ts'
 import { createFighter } from '../../src/fighters/index.ts'
@@ -9,11 +10,12 @@ import { CameraRig } from '../../src/play/camera.ts'
 import { createGrounding } from '../../src/play/grounding.ts'
 import { defaultSettings, type Preferences } from '../../src/play/preferences.ts'
 import { createSand } from '../../src/sand/index.ts'
-import { STEP } from '../../src/shared.ts'
+import { companion, STEP } from '../../src/shared.ts'
 import type { Input } from '../../src/shared.ts'
 import { createWorld } from '../../src/world/index.ts'
 
 const query = new URLSearchParams(location.search)
+const mode = query.has('rush') ? 'rush' : 'battle'
 const quality = query.has('low') ? 'low' : query.has('medium') ? 'medium' : 'high'
 const settings: Preferences = { ...defaultSettings, quality }
 const rig = new CameraRig(settings)
@@ -39,7 +41,7 @@ const input: Input = {
   forward: 0, right: 0, yaw: 0, sprint: false, evade: false, burrow: false,
   guard: false, cut: false, holdCut: false, thrust: false, kick: false, overhead: false,
 }
-let match = createMatch('battle', 'veteran')
+let match = createMatch(mode, 'veteran')
 let view = 1
 
 function pose(dt: number) {
@@ -53,7 +55,7 @@ function pose(dt: number) {
   for (const a of match.actors) {
     let model = models.get(a.id)
     if (!model) {
-      model = createFighter(a.kind)
+      model = createFighter(a.kind, companion(a) ? { ally: a.id === 1 ? -1 : 1 } : {})
       scene.add(model.root)
       if (model.viewModel) {
         camera.add(model.viewModel)
@@ -108,7 +110,7 @@ function draw() {
     return mesh.geometry.instanceCount
   })
   const { player, wave, time, kills, waveTime } = match
-  document.body.dataset.state = JSON.stringify({ time, wave, waveTime, kills, view, layers,
+  document.body.dataset.state = JSON.stringify({ mode, time, wave, waveTime, kills, view, layers,
     action: player.action, attack: player.attack, programs: renderer.info.programs?.length, calls: renderer.info.render.calls })
 }
 
@@ -117,7 +119,7 @@ function handleKey(e: KeyboardEvent) {
     sand.reset()
     for (const model of models.values()) model.dispose()
     models.clear()
-    match = createMatch('battle', 'veteran')
+    match = createMatch(mode, 'veteran')
     rig.reset()
     pose(0)
   } else if (/^[1-5]$/.test(e.key)) {

@@ -7,6 +7,15 @@ import { grains, impressions, plumes } from './shaders.ts'
 const BOOT = 0, SCUFF = 1, FURROW = 2, BREACH = 3
 const SEED = 0x178a42
 
+// One pair of jets per furrow segment. With a team on the field keep the
+// two banks, but give each segment one low drifting cloud between them.
+const banks = {
+  roll: { sheets: 1, count: 9, radius: 0.072 },
+  solo: { sheets: 2, count: 26, radius: 0.127 },
+  lead: { sheets: 1, count: 17, radius: 0.127 },
+  wing: { sheets: 0, count: 6, radius: 0.107 },
+}
+
 export class Spray {
   private readonly maps = sandPatterns()
   private readonly seconds = { value: 0 }
@@ -99,7 +108,10 @@ export class Spray {
   }
 
   /** Lay these at distance intervals. The same pattern works along any yaw. */
-  trail(x: number, z: number, yaw: number, t: number, buried: boolean) {
+  trail(x: number, z: number, yaw: number, t: number, style: keyof typeof banks) {
+    const { sheets, count, radius } = banks[style]
+    const buried = style !== 'roll'
+    const shared = style === 'lead' || style === 'wing'
     const c = Math.cos(yaw), s = Math.sin(yaw)
     const breadth = 1 + this.signed() * 0.14
     if (buried) {
@@ -115,12 +127,17 @@ export class Spray {
       const forward = buried ? 0.92 : -0.87
       const vx = lateral * c - s * forward, vz = -lateral * s - c * forward
       const up = (buried ? 3.55 : 1.47) * (1 + this.signed() * 0.28)
-      this.jet(ox, oz, t, vx, up, vz, 0.88, buried ? 0.127 : 0.072, buried ? 2 : 1, buried ? 26 : 9)
-      this.cloud(ox, oz, t, vx, up * 0.64, vz, buried ? 0.58 : 0.37, 0.49, buried ? 1.1 : 0.69)
+      this.jet(ox, oz, t, vx, up, vz, 0.88, radius, sheets, count)
+      if (!shared) this.cloud(ox, oz, t, vx, up * 0.64, vz, buried ? 0.58 : 0.37, 0.49, buried ? 1.1 : 0.69)
     }
-    if (buried) {
+    if (shared) {
+      this.cloud(x - s * 0.45, z - c * 0.45, t, -s * 1.1, 1.68, -c * 1.1,
+        style === 'wing' ? 0.43 : 0.54, 0.42, 0.69)
+    }
+    if (style === 'solo' || style === 'lead') {
       const lead = 0.93 + this.random() * 0.23
-      this.jet(x - s * lead, z - c * lead, t, -s * 2.92, 3.13, -c * 2.92, 1.61, 0.149, 2, 17)
+      this.jet(x - s * lead, z - c * lead, t, -s * 2.92, 3.13, -c * 2.92, 1.61, 0.149,
+        style === 'solo' ? 2 : 0, style === 'solo' ? 17 : 9)
     }
   }
 
@@ -133,10 +150,10 @@ export class Spray {
 
   /** Off-axis fingers leave space in front of the blade. Shallow rear jets
    * brush past the camera while the forward fans climb above the rider. */
-  breach(x: number, z: number, yaw: number, t: number, rising: boolean) {
+  breach(x: number, z: number, yaw: number, t: number, rising: boolean, wing: boolean) {
     const size = rising ? 2.26 : 1.56
     this.stamp(BREACH, x, z, yaw, t, size, size * 1.08, 0.94, 12)
-    const pairs = rising ? 8 : 5
+    const pairs = wing ? (rising ? 4 : 3) : (rising ? 8 : 5)
     for (let i = 0; i < pairs; ++i) {
       for (let side = -1; side <= 1; side += 2) {
         const u = (i + this.random() * 0.64) / pairs
@@ -151,6 +168,13 @@ export class Spray {
         const sweep = rising ? 1.43 : -0.66
         const vx = speed * dx - Math.sin(yaw) * sweep
         const vz = speed * dz - Math.cos(yaw) * sweep
+        if (wing) {
+          // Retain full-height ballistic crests on both sides, with a
+          // narrower veil so the adjacent duel stays visible through it.
+          this.jet(ox, oz, launch, vx, up, vz, 0.91, 0.125, rising ? 1 : 0, rising ? 24 : 10)
+          this.cloud(ox, oz, launch, vx, up * 0.32, vz, rising ? 0.56 : 0.42, 0.41, 0.98)
+          continue
+        }
         this.jet(ox, oz, launch, vx, up, vz, rising ? 1.14 : 0.8,
           rising ? 0.156 : 0.107, rising ? 7 : 3, rising ? 108 : 29)
         this.cloud(ox, oz, launch, vx * 1.3, up * 0.32, vz * 1.3,
