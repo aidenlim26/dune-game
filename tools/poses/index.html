@@ -34,6 +34,7 @@
       <div class="caption">
         <h2 id="name"></h2>
         <span id="phase"></span>
+        <span id="command" hidden></span>
       </div>
       <div class="overlay row">
         <button id="cutaway" title="Show poses below the floor" aria-pressed="true" hidden>Cutaway</button>
@@ -89,7 +90,7 @@
         <div id="needle"></div>
         <input id="scrub" type="range" aria-label="Pose frame" min="0" step="1" value="0">
       </div>
-      <div id="metrics" title="Gap measures the horizontal distance from blade tip to combat ray endpoint." hidden>
+      <div id="metrics" title="Dots show the tip each tick. The faint path follows the guard. The diamond marks the contact cue. Gap measures horizontal distance from the tip to the combat ray endpoint." hidden>
         <span class="tip">Blade tip</span><span id="blade"></span>
         <span class="ray">Combat ray</span><span id="reach"></span>
       </div>

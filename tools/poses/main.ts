@@ -2,7 +2,7 @@ import { Timer } from 'three'
 import { STEP } from '../../src/shared.ts'
 import { createStage, views } from './stage.ts'
 import type { Light, View } from './stage.ts'
-import { directionLabel, directions, groups, kinds, matchFrame, record, titles } from './timeline.ts'
+import { commands, directionLabel, directions, groups, kinds, matchFrame, record, reviewFrame, strikes, titles } from './timeline.ts'
 import type { Clip, Direction, Take } from './timeline.ts'
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -39,6 +39,7 @@ function init() {
   let remainder = 0
   let selectedKind = kind
   let take: Take
+  let windows: ReturnType<typeof strikes>
 
   function playback(on: boolean) {
     if (on && stage.index === take.frames.length - 1) seek(0)
@@ -57,9 +58,15 @@ function init() {
     for (const [j, span] of [...spans.children].entries()) span.classList.toggle('current', j === part)
     const label = take.spans[part].label
     name.textContent = label
+    const strike = windows.find(s => i >= s.start && i < s.end)
+    const charging = strike?.charge !== undefined && i >= strike.charge && i < strike.active
+    const cue = take.contacts.includes(i)
+    const command = selectedKind === 'rider' && strike ? commands[strike.attack] : undefined
+    get('command').textContent = command ? 'In game · ' + command : ''
+    get('command').hidden = !command
     phase.textContent = actor.phase === 'none'
       ? actor.progress ? Math.round(actor.progress * 100) + '%  ·  ' + ms(i) + ' ms' : ms(i) + ' ms'
-      : actor.phase + '  ·  ' + Math.round(actor.phaseT * 100) + '%'
+      : (charging ? 'charge' : actor.phase) + '  ·  ' + Math.round(actor.phaseT * 100) + '%' + (cue ? '  ◆ Contact' : '')
     get('frame').textContent = 'F ' + String(i).padStart(3, '0')
     get('clock').textContent = ms(i) + ' / ' + ms(last) + ' ms'
     get('needle').style.left = 100 * i / last + '%'
@@ -99,6 +106,8 @@ function init() {
   function load(id: Clip, next = selectedKind, start?: number) {
     const previous = take
     take = record(next, id, direction.value as Direction)
+    windows = strikes(take)
+    if (!previous) start = reviewFrame(take, parameter)
     const focus = previous && next !== selectedKind ? matchFrame(previous, stage.index, take) : take.focus
     selectedKind = next
     const modelHasArms = stage.load(take)
@@ -119,13 +128,17 @@ function init() {
     spans.replaceChildren()
     for (const s of take.spans) {
       const node = document.createElement('span')
-      const charge = id === 'heavy' && s.phase === 'windup' && s.start > 0
+      const charge = windows.some(strike => strike.charge === s.start)
       const part = charge ? 'Charge' : s.phase === 'none' ? s.label : s.phase === 'recover' ? 'Recovery' : s.phase
       const last = take.frames.length - 1
       const fraction = (Math.min(last, s.end - 0.5) - Math.max(0, s.start - 0.5)) / last
       node.className = s.phase
       node.style.width = 100 * fraction + '%'
-      node.textContent = part[0].toUpperCase() + (fraction < 0.1 ? '' : part.slice(1))
+      node.textContent = part[0].toUpperCase()
+      const rest = document.createElement('span')
+      rest.textContent = part.slice(1)
+      node.append(rest)
+      node.title = s.label + ' · ' + part + ' · F ' + s.start + '–' + (s.end - 1)
       spans.append(node)
     }
     get('cues').replaceChildren(...take.contacts.map(i => {
@@ -176,6 +189,7 @@ function init() {
   guides.onclick = () => {
     showBlade = !showBlade
     cameraControls()
+    if (stage.preset) stage.view(stage.preset)
   }
   get('prev').onclick = () => frame(stage.index - 1)
   get('next').onclick = () => frame(stage.index + 1)
@@ -212,11 +226,12 @@ function init() {
   })
 
   const facing = parameter.get('direction'), style = parameter.get('light')
+  const rate = [...speed.options].find(o => Number(o.value) === Number(parameter.get('speed')))
+  if (rate) speed.value = rate.value
   if (facing && Object.hasOwn(directions, facing)) direction.value = facing
   if (style && [...light.options].some(o => o.value === style)) light.value = style
   stage.lighting(light.value as Light)
-  const tick = Number(parameter.get('frame') ?? NaN)
-  load(initial, kind, Number.isFinite(tick) ? tick : undefined)
+  load(initial, kind)
   playback(playing)
   camera(views.find(v => v === parameter.get('view')) ?? 'angle')
   if (parameter.get('view') === 'first') first.click()
@@ -247,7 +262,7 @@ if (!import.meta.env.DEV) throw new Error('Run the pose lab on the Vite dev serv
 try {
   if (parameter.has('sheet')) {
     const { sheet } = await import('./sheet.ts')
-    sheet(canvas, kind)
+    sheet(canvas, kind, parameter.get('clip') ?? undefined)
   } else init()
 } catch (error) {
   get('status').textContent = 'Pose lab failed to initialize. ' + String(error)

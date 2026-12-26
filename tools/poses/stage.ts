@@ -2,9 +2,8 @@ import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { createFighter } from '../../src/fighters/index.ts'
-import type { Actor } from '../../src/shared.ts'
 import { bake } from './bake.ts'
-import type { Take } from './timeline.ts'
+import { strikes, type Take } from './timeline.ts'
 
 export const views = ['angle', 'front', 'side', 'back', 'top', 'armor'] as const
 export type View = (typeof views)[number]
@@ -64,33 +63,41 @@ function guides() {
   const tip = marker(cyan, 0.025), base = marker(cyan, 0.015), contact = marker(amber, 0.035)
   const ray = new T.Mesh(new T.CylinderGeometry(0.009, 0.009, 1, 8), contact.material)
   ray.geometry.rotateX(Math.PI / 2).translate(0, 0, -0.5)
-  const path = new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({
+  const path = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial({
     color: cyan, toneMapped: false, transparent: true, opacity: 0.92,
   }))
+  const ticks = new T.Points(path.geometry, new T.PointsMaterial({
+    color: cyan, toneMapped: false, size: 3, sizeAttenuation: false,
+  }))
+  const grip = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial({
+    color: cyan, toneMapped: false, transparent: true, opacity: 0.46,
+  }))
+  const cue = new T.Mesh(new T.RingGeometry(0.036, 0.052, 4), contact.material)
   const stem = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]),
     new T.LineDashedMaterial({ color: cyan, gapSize: 0.024, dashSize: 0.038, toneMapped: false }))
   stem.frustumCulled = false
   stem.computeLineDistances()
-  group.add(ray, stem, path)
+  group.add(ray, stem, path, ticks, grip, cue)
 
-  const arcs = new Map<Actor['attack'], [number, number]>()
-  function trace(take: Take, tips: T.Vector3[]) {
-    arcs.clear()
-    const points: T.Vector3[] = []
-    for (const span of take.spans) {
-      if (span.phase !== 'active' || take.frames[span.start].attack === 'kick') continue
-      arcs.set(take.frames[span.start].attack, [points.length, 2 * (span.end - span.start - 1)])
-      for (let i = span.start + 1; i < span.end; i++) points.push(tips[i - 1], tips[i])
-    }
+  let arcs: ReturnType<typeof strikes>
+  function trace(take: Take, motion: ReturnType<typeof bake>) {
+    arcs = strikes(take).filter(s => s.attack !== 'kick')
     path.geometry.dispose()
-    path.geometry = new T.BufferGeometry().setFromPoints(points)
+    grip.geometry.dispose()
+    ticks.geometry = path.geometry = new T.BufferGeometry().setFromPoints(motion.tips)
+    grip.geometry = new T.BufferGeometry().setFromPoints(motion.bases)
   }
-  function update(actor: Actor, point: T.Vector3, hilt: T.Vector3, sweep: Take['rays'][number]) {
-    const arc = arcs.get(actor.attack)
-    path.visible = !!arc
-    if (arc) path.geometry.setDrawRange(...arc)
+  function update(take: Take, motion: ReturnType<typeof bake>, i: number) {
+    const actor = take.frames[i], point = motion.tips[i], sweep = take.rays[i]
+    const arc = arcs.find(s => i >= s.start && i < s.end)
+    path.visible = ticks.visible = grip.visible = cue.visible = !!arc
+    if (arc) {
+      path.geometry.setDrawRange(arc.active, arc.recover - arc.active)
+      grip.geometry.setDrawRange(arc.active, arc.recover - arc.active)
+      cue.position.copy(motion.tips[arc.contact])
+    }
     tip.position.copy(point)
-    base.position.copy(hilt)
+    base.position.copy(motion.bases[i])
     const attr = stem.geometry.attributes.position
     attr.setXYZ(0, point.x, point.y, point.z)
     attr.setXYZ(1, point.x, 0.01, point.z)
@@ -105,7 +112,7 @@ function guides() {
     ray.scale.z = sweep.reach
     contact.position.set(actor.x + sweep.x, 0.018, actor.z + sweep.z)
   }
-  return { group, trace, update }
+  return { group, trace, update, cue, get arcs() { return arcs } }
 }
 
 export function createStage(canvas: HTMLCanvasElement) {
@@ -213,7 +220,7 @@ export function createStage(canvas: HTMLCanvasElement) {
       container.traverse(o => { if (o instanceof T.Mesh) materials.set(o, o.material) })
     }
     motion = bake(model, take)
-    guide.trace(take, motion.tips)
+    guide.trace(take, motion)
     lighting(light)
     if (activeView) view(activeView)
     firstPerson(first)
@@ -229,7 +236,7 @@ export function createStage(canvas: HTMLCanvasElement) {
     return first
   }
 
-  function view(preset: View) {
+  function view(preset: View, fitPath = guidesOn) {
     activeView = preset
     const detail = preset === 'armor'
     const tall = take.frames.some(f => f.attack === 'overhead')
@@ -261,6 +268,17 @@ export function createStage(canvas: HTMLCanvasElement) {
         const ray = take.rays[i]
         if (ray) include(ray.x, 0, ray.z)
       }
+      // The camera follows the root but the traced release stays in world
+      // space. Fit the full path from both ends of the committed stride.
+      if (fitPath) for (const s of guide.arcs) {
+        for (const root of [take.frames[s.start], take.frames[s.end - 1]]) {
+          for (let i = s.active; i < s.recover; i++) {
+            const tip = motion.tips[i], base = motion.bases[i]
+            include(tip.x - root.x, tip.y, tip.z - root.z)
+            include(base.x - root.x, base.y, base.z - root.z)
+          }
+        }
+      }
     }
     camera.position.setLength(distance).add(controls.target)
     controls.update()
@@ -279,13 +297,9 @@ export function createStage(canvas: HTMLCanvasElement) {
     dial.rotation.y = a.yaw
     eye.position.set(a.x, 1.61, a.z)
     eye.rotation.set(-0.1, a.yaw, 0, 'YXZ')
-    const tip = motion.tips[i]
-    const ray = take.rays[i]
-    if (guide.group.visible) guide.update(a, tip, motion.bases[i], ray)
+    if (guide.group.visible) guide.update(take, motion, i)
     dirty = true
-    const x = tip.x - a.x, z = tip.z - a.z
-    const gap = ray && a.attack !== 'kick' ? Math.hypot(x - ray.x, z - ray.z) : null
-    return { tipY: tip.y, reach: Math.hypot(x, z), gap }
+    return motion.measure(i)
   }
 
   function resize() {
@@ -306,6 +320,7 @@ export function createStage(canvas: HTMLCanvasElement) {
 
   function draw() {
     if (!dirty || !model) return
+    if (guide.group.visible) guide.cue.quaternion.copy(camera.quaternion)
     renderer.render(scene, first ? eye : camera)
     dirty = false
   }
@@ -318,6 +333,7 @@ export function createStage(canvas: HTMLCanvasElement) {
         o.geometry.dispose()
         o.material.dispose()
       }
+      if (o instanceof T.Points) o.material.dispose() // Geometry shared with the tip path.
     })
     key.dispose()
     silhouette.dispose()
@@ -352,7 +368,7 @@ export function createStage(canvas: HTMLCanvasElement) {
       guidesOn = on
       guide.group.visible = on && !first
       if (guide.group.visible && take.frames[index]) {
-        guide.update(take.frames[index], motion.tips[index], motion.bases[index], take.rays[index])
+        guide.update(take, motion, index)
       }
       dirty = true
     },
