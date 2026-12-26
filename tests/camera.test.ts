@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { createMatch } from '../src/combat/index.ts'
 import { CameraRig } from '../src/play/camera.ts'
-import { defaultSettings } from '../src/play/preferences.ts'
+import { defaultSettings, validateSettings } from '../src/play/preferences.ts'
 
 function scene() {
   const prefs = { ...defaultSettings }
@@ -86,14 +86,11 @@ test('free look orbits without steering movement, then eases out without a snap'
   assert.equal(rig.yaw, 0)
 })
 
-test('alternate view pulls back from the same axis and eye view has no chase lag', () => {
-  const { rig, player, prefs, frames, project } = scene()
+test('retired wide preferences fall back to chase and first person remains available', () => {
+  const { rig, player, prefs, frames } = scene()
+  assert.equal(validateSettings({ view: 'wide' }).view, 'chase')
+  assert.equal(validateSettings({ view: 'eyes' }).view, 'eyes')
   frames(35)
-  const z = rig.camera.position.z
-  prefs.view = 'wide'
-  frames(45)
-  assert.ok(rig.camera.position.z - z > .84)
-  assert.ok(Math.abs(project(1.8).x - 0.5) < .001 && project(1.8).y < .38)
   prefs.view = 'eyes'
   frames()
   assert.ok(rig.camera.position.z < player.z)
@@ -118,7 +115,7 @@ test('feedback can be disabled entirely, and never changes melee aim', () => {
 })
 
 test('blade follow-through moves the lens along the aiming line without steering it', () => {
-  for (const view of ['chase','wide','eyes'] as const) {
+  for (const view of ['chase','eyes'] as const) {
     const { rig, player, prefs, frames } = scene()
     prefs.view = view
     prefs.shake = 100

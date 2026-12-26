@@ -8,7 +8,7 @@ import { browse } from './browse.mjs'
 // request a microphone, desktop capture, or access to an existing profile.
 const take = process.argv[2] ?? 'ambush'
 const army = ['guard', 'heavy', 'captain'].includes(take)
-assert.ok(army || ['ambush', 'duel', 'battle', 'eyes', 'wide', 'footwork', 'rush'].includes(take))
+assert.ok(army || ['ambush', 'duel', 'battle', 'eyes', 'footwork', 'rush'].includes(take))
 const label = 'record-' + take
 const early = (take === 'ambush' || take === 'footwork')
 const duelist = take === 'duel' || take === 'eyes'
@@ -85,8 +85,8 @@ await browse(label, async ({ page, state, click, press, screen, until, output, j
   if (process.argv.includes('--recruit')) await click('easier')
   if (process.argv.includes('--master')) await click('harder')
   await click('settings')
-  if (take === 'wide' || take === 'eyes' || take === 'footwork') {
-    await page.selectOption('#pref-view', take === 'eyes' ? 'eyes' : 'wide')
+  if (take === 'eyes') {
+    await page.selectOption('#pref-view', 'eyes')
   }
   await page.locator('#pref-sharpness').fill('73')
   await page.locator('#pref-hints').uncheck()

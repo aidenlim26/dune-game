@@ -21,7 +21,6 @@ async function boot() {
   const prefs = loadSettings()
   const flow = new Flow()
   const rig = new CameraRig(prefs)
-  let thirdView: 'wide' | 'chase' = prefs.view === 'wide' ? 'wide' : 'chase'
   const clock = new BattleClock()
   const hud = new Hud(prefs)
   const stage = createStage(canvas, rig, prefs)
@@ -39,7 +38,6 @@ async function boot() {
   const menu = new Menu(flow, prefs, {
     run, resume, watch, menu: toTitle,
     changed(key) {
-      if (key === 'view' && prefs.view !== 'eyes') thirdView = prefs.view
       if (key === 'volume') audio.setVolume(prefs.volume / 100)
       if (key === 'quality' || key === 'reducedFlash' || key === 'blood' || key === 'sharpness') {
         stage.configure()
@@ -56,13 +54,8 @@ async function boot() {
     look: (dx, dy) => rig.move(dx, dy),
     mute: () => menu.mute(),
     orbit: on => rig.orbit(on),
-    distance() {
-      thirdView = prefs.view === 'wide' ? 'chase' : 'wide'
-      prefs.view = thirdView
-      saveSettings(prefs)
-    },
     switchView() {
-      prefs.view = rig.isFirst ? thirdView : 'eyes'
+      prefs.view = rig.isFirst ? 'chase' : 'eyes'
       saveSettings(prefs)
     },
     hud() {
