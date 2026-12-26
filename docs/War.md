@@ -1,5 +1,7 @@
 # War
 
+These rules describe Quick clash. For the optional two-stage battles, see [V6 objectives](V6.md).
+
 Choose the Ivory Legion on Arrakis, the Ash Guard on Giedi Prime or the Vermilion Court on Enfeil. You lead eleven riders against twelve soldiers of the chosen army. The fight starts at full strength in a 15 m radius arena. You can move or attack immediately. The [world guide](Worlds.md) shows the same choice in a duel.
 
 ## Opening lines

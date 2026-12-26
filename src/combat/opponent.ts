@@ -13,6 +13,8 @@ export class Opponent {
   private lastSight = -1
   private canSee = false
   private noticedAttack = -1
+  private seenLine = -1
+  private chaseMiss = false
   private lastThreat: Attack | null = null
   private lastThreatAt = -Infinity
   private guarding = false
@@ -62,28 +64,47 @@ export class Opponent {
     const angle = signedAngle(heading(f.x - player.x, f.z - player.z) - player.yaw)
     if (Math.abs(angle) > 0.48 + Math.abs(incoming.sweep) * Math.PI / 180 ||
         distance > incoming.reach + incoming.lunge + 0.8) return
-    if (player.elapsed < this.skill.reaction) {
-      this.seeAt = Math.min(this.seeAt, now + this.skill.reaction - player.elapsed + this.random() * 0.025)
+    // The initial cut can draw a reaction after the wrist changes
+    // direction. Only act on it if it actually passed a sight sample.
+    const baited = player.bait > 0 && this.seenLine === player.sequence - 1
+    if (!player.bait) this.seenLine = player.sequence
+    const visible = player.elapsed + (baited ? player.bait : 0)
+    if (visible < this.skill.reaction) {
+      this.seeAt = Math.min(this.seeAt, now + this.skill.reaction - visible + this.random() * 0.025)
+      return
+    }
+    const overhead = player.attack === 'overhead'
+    const line = player.attack === 'backcut' ? 'cut' : player.attack
+    const repeated = this.lastThreat === line && now - this.lastThreatAt < 1.6
+    const learned = repeated && overhead && f.difficulty !== 'recruit'
+    const captain = f.kind === 'captain'
+    const trained = f.difficulty !== 'recruit'
+    const cancel = trained && f.canFeint && !f.counter && (captain || f.kind === 'guard' || learned)
+    if ((!f.ready && !cancel) || now < this.defensiveUntil || this.recovering || f.stamina < 16) {
+      // Allow a trained defender to see the end of the next overhead
+      // as they recover, without rolling a second defense chance.
+      if (!learned || player.phase !== 'windup') this.noticedAttack = player.sequence
+      if (overhead) { this.lastThreat = line; this.lastThreatAt = now }
       return
     }
     this.noticedAttack = player.sequence
-    const line = player.attack === 'backcut' ? 'cut' : player.attack
-    const repeated = this.lastThreat === line && now - this.lastThreatAt < 1.6
     this.lastThreat = line
     this.lastThreatAt = now
-    const captain = f.kind === 'captain'
-    const trained = f.difficulty !== 'recruit'
-    const cancel = trained && f.canFeint && !f.counter && (captain || f.kind === 'guard')
-    if ((!f.ready && !cancel) || now < this.defensiveUntil || this.recovering || f.stamina < 16) return
     const pressure = Math.min(0.16, f.consecutiveHits * 0.08) + (trained && repeated ? 0.11 : 0)
     const chance = this.role.defense * this.skill.defense + pressure
-    if (this.random() >= Math.min(0.88, chance)) return
+    const anticipation = f.difficulty === 'master' ? .81 : .67
+    if (this.random() >= (learned ? anticipation : Math.min(.88, chance))) return
     const strong = player.attack === 'heavy' || player.attack === 'overhead' || player.attack === 'kick'
     this.plan = this.redirect = null
-    if (captain && f.stamina >= ROLL_COST + 12 &&
+    if ((overhead && (!captain || learned || this.random() < .47)) ||
+        (baited && this.random() < (f.difficulty === 'master' ? .52 : .78))) {
+      f.coverHigh(player, trained && this.random() < (learned ? .77 : .36))
+      this.defensiveUntil = now + Math.max(0, player.releaseIn) + incoming.active + .055
+    } else if (captain && f.stamina >= ROLL_COST + 12 &&
         (strong || (player.attack === 'thrust' && this.random() < 0.32))) {
       f.roll(f.yaw + this.side * 1.46)
       this.side *= -1
+      this.chaseMiss = overhead && trained
       this.advanceAfter = now + 0.55
     } else {
       const parry = trained && this.random() < (captain ? 0.43 : 0.15) + pressure
@@ -99,7 +120,8 @@ export class Opponent {
     if (this.target !== player) {
       this.target = player
       this.seeAt = now
-      this.lastSight = this.noticedAttack = -1
+      this.lastSight = this.noticedAttack = this.seenLine = -1
+      this.chaseMiss = false
       this.lastThreat = this.plan = this.redirect = null
     }
     if (now < this.seeAt || f.hp <= 0) return
@@ -149,6 +171,10 @@ export class Opponent {
         f.parrying || d > 1.27 ? 'collar' : 'reverse'
     } else {
       if (this.recovering || now < this.advanceAfter || now < this.defensiveUntil) return Infinity
+      if (this.chaseMiss && this.target.attack === 'overhead' && this.target.phase === 'recover') {
+        this.plan = d > 1.52 ? 'thrust' : 'reverse'
+      }
+      this.chaseMiss = false
       this.plan ??= this.choose(d)
       if (f.stamina < MOVES[this.plan].cost) this.plan = 'cut'
       if (f.stamina < MOVES[this.plan].cost) return Infinity

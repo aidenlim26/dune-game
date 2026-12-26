@@ -74,8 +74,8 @@ export class Controller {
       return
     }
     if (action === 'roll') {
-      const dir = move(input.right, input.forward, input.yaw)
-      const angle = dir.x || dir.z ? heading(dir.x, dir.z) : input.yaw + Math.PI
+      const dir = move(input.right, input.forward, input.travelYaw ?? input.yaw)
+      const angle = dir.x || dir.z ? heading(dir.x, dir.z) : (input.travelYaw ?? input.yaw) + Math.PI
       player.roll(angle)
     } else if (action === 'burrow') {
       dive(player, actors, input)
@@ -123,7 +123,10 @@ export class Controller {
     const next = this.queued
     const stepOut = next === 'roll' || next === 'burrow'
     const feint = stepOut ? player.canFeint : next && next !== 'guard' && player.canRedirect(next)
-    const canAct = player.ready || feint || (recover && player.phaseT >= (stepOut ? 0.4 : 0.46))
+    // Missing the descending cut leaves the arm low. Guard and footwork
+    // stay available even when another attack would be too early.
+    const missed = player.attack === 'overhead' && !player.contacted.size
+    const canAct = player.ready || feint || (recover && player.phaseT >= (stepOut ? 0.4 : missed ? 0.91 : 0.46))
     if (next && next !== 'guard' && canAct) {
       this.execute(player, actors, input, next)
       this.queued = null
@@ -136,7 +139,7 @@ export class Controller {
     }
 
     if (!player.ready && player.action !== 'attack') return
-    const dir = move(input.right, input.forward, input.yaw)
+    const dir = move(input.right, input.forward, input.travelYaw ?? input.yaw)
     const moving = Math.hypot(dir.x, dir.z) > 0.1
     if (player.stamina >= 15 || !input.sprint) this.sprintLocked = false
     if (player.stamina <= 0) this.sprintLocked = true

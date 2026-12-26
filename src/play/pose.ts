@@ -42,6 +42,8 @@ export function copyActor(to: Actor, from: Actor) {
     delete to.fallMotion
   }
   to.sprinting = from.sprinting
+  if (from.highGuard) to.highGuard = true
+  else if (to.highGuard) delete to.highGuard
   to.sandCooldown = from.sandCooldown
   to.riposte = from.riposte
   if (from.bladeClash) {

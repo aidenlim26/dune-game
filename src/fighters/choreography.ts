@@ -391,6 +391,14 @@ function attackPose(p: Pose, a: Actor, end: Pose, length: number) {
       p.knife.y -= 0.16 * pulse
       p.edge.y -= 27 * pulse
       p.check.y += 0.067 * pulse
+    } else if (attack === 'overhead') {
+      // Load the rear foot, open the elbow and lift the free hand before the drop.
+      p.knife.x += .103 * pulse
+      p.knife.y += .064 * pulse
+      p.torso.y -= 13 * pulse
+      p.torso.z -= 6 * pulse
+      p.check.y += .087 * pulse
+      p.hips.z += .041 * pulse
     } else if (attack === 'collar') {
       p.knife.y += 0.066 * pulse
       p.check.z -= 0.068 * pulse
@@ -607,6 +615,16 @@ export class Choreography {
       p.knife.z -= 0.081 * snap
       p.knife.y += 0.044 * snap
       p.edge.x -= 7 * snap
+      if (a.highGuard) {
+        const lift = ease(0, .097, a.elapsed)
+        p.knife.y += .395 * lift
+        p.knife.z += .105 * lift
+        p.edge.x -= 18 * lift
+        p.edge.y -= 29 * lift
+        p.torso.y -= 16 * lift
+        p.check.y += .149 * lift
+        p.hips.y += .045 * lift
+      }
     } else if (a.action === 'stagger') {
       p.blend(recoil, 1 - ease(0.32, 1, a.progress))
     } else if (a.action === 'roll') {

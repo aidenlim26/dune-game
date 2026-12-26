@@ -8,7 +8,7 @@ export type Attack = 'cut' | 'backcut' | 'sweep' | 'reverse' | 'collar' | 'thrus
 export type Action = 'idle' | 'guard' | 'attack' | 'roll' | 'burrow' | 'stagger' | 'dead'
 export type Phase = 'none' | 'windup' | 'active' | 'recover'
 export type Difficulty = 'recruit' | 'veteran' | 'master'
-export type Mode = 'battle' | 'duel' | 'gauntlet' | 'rush' | 'war'
+export type Mode = 'battle' | 'duel' | 'gauntlet' | 'rush' | 'war' | 'objective' | 'training'
 export type Army = Exclude<Kind, 'rider'>
 export type Rank = 0 | 1 | 2
 export interface Actor {
@@ -56,6 +56,7 @@ export interface Actor {
   sandCooldown: number
   /** Interrupted release pose, retained through the deflection and rebound. */
   bladeClash?: { attack: Attack; phaseT: number }
+  highGuard?: boolean
   /** Anticipated blade crossing in defender-local metres for the blocking pose. */
   guardIntercept?: { x: number; y: number; z: number; attack: Attack; timeToImpact: number }
   /** Remaining seconds for a quick retaliation. */
@@ -65,6 +66,8 @@ export interface Input {
   /** +/-1 right and forward respectively. Sim normalizes diagonals. */
   right: number
   forward: number
+  /** Optional movement direction while the camera catches a new target. */
+  travelYaw?: number
   /** Free camera yaw, or exact heading toward locked target. */
   yaw: number
   sprint: boolean
@@ -97,8 +100,28 @@ export interface CombatEvent {
   y?: number
   damage?: number
   riposte?: boolean
+  opening?: boolean
+}
+export interface Objective {
+  army: Army
+  zone: { name: string, x: number, z: number, radius: number, hold: number }
+  phase: 1 | 2
+  progress: number
+  remaining: number
+  reason: string
+  instruction: string
+  squad: number[]
+  escort?: number
+}
+export interface Lesson {
+  stage: 1 | 2 | 3
+  passed: number
+  attempt: number
+  feedback: string
 }
 export interface Match {
+  readonly lesson?: Lesson
+  readonly objective?: Objective
   player: Actor
   /** Includes player and any visible fallen. */
   actors: Actor[]

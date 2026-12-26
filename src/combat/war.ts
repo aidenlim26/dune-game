@@ -1,10 +1,12 @@
 import type { Army, CombatEvent, Difficulty, Input, Kind, Match, Rank } from '../shared.ts'
-import { hostile, STEP } from '../shared.ts'
+import { hostile } from '../shared.ts'
+import { substeps } from './steps.ts'
 import { resolve, separate } from './contact.ts'
 import { Controller } from './controller.ts'
 import { Fighter } from './fighter.ts'
 import { Formation } from './formation.ts'
 import { ROLE, SKILL } from './moves.ts'
+import { Operation } from './objective.ts'
 import { Soldier } from './soldier.ts'
 
 // Front rank first, then supports. Keep the rear riders off the camera axis.
@@ -52,6 +54,7 @@ export class War implements Match {
   readonly player: Fighter
   readonly actors: Fighter[]
   readonly events: CombatEvent[] = []
+  readonly objective?: Operation
   readonly wave = 1
   readonly waves = 1
   time = 0
@@ -63,7 +66,7 @@ export class War implements Match {
   private readonly formation: Formation
   private readonly soldiers: Soldier[]
 
-  constructor(army: Army, difficulty: Difficulty, random: () => number) {
+  constructor(army: Army, difficulty: Difficulty, random: () => number, objective = false) {
     const [x, z, rank] = RIDERS[0]
     this.player = new Fighter(0, 'rider', x, z, 0, difficulty, this.emit,
       { rank, hp: ROLE.rider.hp, force: 1 })
@@ -76,23 +79,26 @@ export class War implements Match {
     }
     deploy('rider', RIDERS.slice(1), 0)
     deploy(army, ARMY, Math.PI)
+    if (objective) this.objective = new Operation(army, this.actors)
     this.formation = new Formation(this.actors, random)
-    this.soldiers = this.actors.slice(1).map(fighter => new Soldier(fighter, random))
+    this.soldiers = this.actors.slice(1).map(fighter =>
+      new Soldier(fighter, random, fighter.z < -6.5))
   }
 
   get waveTime() { return this.time }
 
-  private outcome() {
+  private outcome(dt: number) {
     this.kills = 0
     for (const f of this.actors) if (hostile(f) && f.hp <= 0) this.kills++
-    if (this.player.hp <= 0) this.status = 'defeat'
+    if (this.objective) this.status = this.objective.update(dt, this.actors)
+    else if (this.player.hp <= 0) this.status = 'defeat'
     else if (this.kills === ARMY.length) this.status = 'victory'
-    else return
+    if (this.status === 'playing') return
     const { id, x, z, yaw } = this.player
     this.emit({ type: this.status, source: id, x, z, yaw })
   }
 
-  private tick(dt: number, input: Input) {
+  private readonly tick = (dt: number, input: Input) => {
     if (this.status !== 'playing') {
       // Keep presentation time running for the follow-through and the fall.
       // No controls, new attacks, blade tests, healing or score changes.
@@ -116,26 +122,20 @@ export class War implements Match {
     this.formation.update(dt, this.time)
     for (const soldier of this.soldiers) {
       const { fighter } = soldier
-      if (fighter.hp > 0) soldier.tick(dt, this.time, this.actors, this.formation.order(fighter))
+      if (fighter.hp <= 0) continue
+      const order = this.formation.order(fighter)
+      this.objective?.guide(fighter, this.player, order)
+      soldier.tick(dt, this.time, this.actors, order)
     }
     for (const f of this.actors) f.integrate(dt)
     separate(this.actors)
     for (const f of this.actors) f.measure(dt)
     resolve(this.actors, this.emit)
-    this.outcome()
+    this.outcome(dt)
   }
 
   step(dt: number, input: Input) {
     this.events.length = 0
-    if (!Number.isFinite(dt) || dt <= 0) return
-    const duration = Math.min(dt, 0.25)
-    const steps = Math.ceil(duration / STEP)
-    const substep = duration / steps
-    this.tick(substep, input)
-    if (steps === 1) return
-    // Only held controls survive the first substep of a coarser input sample.
-    const held = { ...input, cut: false, thrust: false, overhead: false, kick: false,
-      sweep: false, reverse: false, collar: false, evade: false, burrow: false }
-    for (let i = 1; i < steps; ++i) this.tick(substep, held)
+    substeps(dt, input, this.tick)
   }
 }

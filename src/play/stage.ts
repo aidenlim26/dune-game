@@ -13,6 +13,7 @@ import { createFighter } from '../fighters/index.ts'
 import { wetSuit } from '../fighters/surface.ts'
 import { destinations } from '../campaign.ts'
 import type { FighterView } from '../fighters/index.ts'
+import { createStandard } from './standard.ts'
 import { createGrounding } from './grounding.ts'
 import type { Actor, Army, CombatEvent, Kind, Match } from '../shared.ts'
 import { companion, hostile } from '../shared.ts'
@@ -51,6 +52,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
   const sand = createSand(scene)
   const field = createBattlefield(scene, groundHeight)
   const contact = createGrounding(scene)
+  const standard = createStandard(scene)
   const shadowOnly = new MeshBasicMaterial({ colorWrite: false, depthWrite: false })
   const actors = new Map<number, Figure>()
   const seeds = new FallSeeds()
@@ -110,6 +112,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     actors.clear()
     if (visiblePortrait) portraits.get(visiblePortrait)!.root.visible = false
     visiblePortrait = null
+    standard.hide()
     field.setVisible(false)
     sand.reset()
     impacts.reset()
@@ -231,6 +234,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     contact.flush()
     world.update(elapsed, cam, rig.focus)
     field.update(elapsed, cam, match.wave)
+    standard.update(match, battleTime)
     sand.update(elapsed, match, cam)
     impacts.update(elapsed, cam)
     film.render(scene, cam, real, focalDepth)
@@ -262,6 +266,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     reset()
     for (const view of portraits.values()) view.dispose()
     shadowOnly.dispose()
+    standard.dispose()
     field.dispose()
     contact.dispose()
     sand.dispose()

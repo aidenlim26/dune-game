@@ -1,4 +1,4 @@
-import { destinations } from '../campaign.ts'
+import { destinations, opposition } from '../campaign.ts'
 import { Inspection } from '../play/inspection.ts'
 import type { Difficulty, Kind, Match, Mode } from '../shared.ts'
 import type { Flow, Screen } from '../play/flow.ts'
@@ -12,7 +12,7 @@ export const node = <T extends HTMLElement = HTMLElement>(id: string): T => {
 }
 
 export type Duelist = Exclude<Kind, 'rider'>
-export const modeName = { battle: 'The Salt Pass', rush: 'Breakthrough', war: 'Army clash', gauntlet: 'Gauntlet', duel: 'Practice duel' } as const
+export const modeName = { battle: 'The Salt Pass', rush: 'Breakthrough', war: 'Army clash', objective: 'Objectives', training: 'Blade drills', gauntlet: 'Gauntlet', duel: 'Practice duel' } as const
 export const titles = { guard: 'Sentinel', heavy: 'Ironclad', captain: 'Blade captain' } as const
 export const armies = { guard: 'Ivory Legion', heavy: 'Ash Guard', captain: 'Vermilion Court' } as const
 const tactics = {
@@ -21,11 +21,17 @@ const tactics = {
   captain: 'These swordsmen circle and counter. Feint a cut, then change to a thrust.',
 }
 
+const briefings = {
+  guard: 'Rally two riders at the ridge, then cross the line and capture the standard.',
+  heavy: 'Take the west relay. Outnumber the defenders at the crossing for nine seconds.',
+  captain: 'Stay with the bearer. Escort the banner across the shallows and raise it on the strand.',
+}
+
 const notes: Record<string, string> = {
-  armies: 'Lead eleven riders against an army of your choice.',
+  armies: 'Lead eleven riders in a quick clash or a battle for territory.',
   battle: 'Break through three waves and defeat the captain.',
   rush: 'Join two riders and take down five defenders.',
-  duel: 'Choose a single opponent and perfect your timing.',
+  duel: 'Choose a free duel or practise three blade drills.',
   gauntlet: 'Survive eight waves against eighteen soldiers.',
   controls: 'Review movement, blade work and camera controls.',
   settings: 'Adjust the camera, graphics, sound and effects.',
@@ -51,6 +57,8 @@ export class Menu {
   private noticeTime = 0
   private oldVolume = 72
   private loaded = false
+  private armyMode: 'war' | 'objective' = 'war'
+  private practiceMode: 'duel' | 'training' = 'duel'
 
   constructor(private flow: Flow, private prefs: Preferences, private handlers: Handlers) {
     this.inspection.bind(node('turntable'))
@@ -148,8 +156,10 @@ export class Menu {
     for (const other of menu.querySelectorAll('button')) other.classList.toggle('chosen', button === other)
     const key = button.dataset.do!
     if (this.flow.screen === 'title') node('mode-note').textContent = notes[key] ?? ''
-    if (this.flow.screen === 'duel') node('opponent-note').textContent = notes[key] ?? ''
-    if (this.flow.screen === 'armies') node('army-note').textContent = tactics[key as Duelist] ?? ''
+    if (this.flow.screen === 'duel') node('opponent-note').textContent = this.practiceMode === 'training'
+      ? 'Practise a parry, a riposte and a feint. Each miss resets the exchange.' : notes[key] ?? ''
+    if (this.flow.screen === 'armies') node('army-note').textContent =
+      (this.armyMode === 'objective' ? briefings : tactics)[key as Duelist] ?? ''
   }
 
   private changeDifficulty(direction: number) {
@@ -179,8 +189,19 @@ export class Menu {
       case 'battle': case 'rush': case 'gauntlet':
         this.handlers.run(key)
         break
+      case 'spar': case 'training': case 'war': case 'objective': {
+        if (key === 'war' || key === 'objective') this.armyMode = key
+        else this.practiceMode = key === 'spar' ? 'duel' : 'training'
+        for (const option of button.parentElement!.querySelectorAll('button')) {
+          option.setAttribute('aria-pressed', String(option === button))
+        }
+        const selected = node(this.flow.screen).querySelector<HTMLButtonElement>('.chosen')
+        selected?.focus({ preventScroll: true })
+        if (selected) this.select(selected)
+        break
+      }
       case 'guard': case 'heavy': case 'captain': {
-        const mode = this.flow.screen === 'armies' ? 'war' : 'duel'
+        const mode = this.flow.screen === 'armies' ? this.armyMode : this.practiceMode
         this.flow.back()
         this.opener = null
         this.handlers.run(mode, key)
@@ -232,8 +253,13 @@ export class Menu {
       this.changeDifficulty(e.code === 'ArrowLeft' ? -1 : 1)
       return
     }
+    if ((screen === 'armies' || screen === 'duel') && ['ArrowLeft', 'ArrowRight'].includes(e.code)) {
+      e.preventDefault()
+      node(screen).querySelectorAll<HTMLButtonElement>('button[aria-pressed]')[e.code === 'ArrowRight' ? 1 : 0]?.click()
+      return
+    }
     if (screen === 'settings' || screen === 'controls') return
-    const buttons = [...document.querySelectorAll<HTMLButtonElement>('.screen:not([hidden]) .menu button')]
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('.screen:not([hidden]) .menu button:not([hidden])')]
     if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
       e.preventDefault()
       const index = buttons.findIndex(btn => btn === document.activeElement)
@@ -258,29 +284,35 @@ export class Menu {
       return
     }
     if (match) {
-      const rival = this.flow.mode === 'war' || this.flow.mode === 'duel'
-        ? match.actors.find(a => a.kind !== 'rider')?.kind as Duelist | undefined : undefined
+      const enemy = match.actors.find(a => a.kind !== 'rider')?.kind
+      const rival = enemy && enemy !== 'rider' ? opposition(this.flow.mode, enemy) : undefined
       const label = modeName[this.flow.mode] + (rival ? '  /  ' + destinations[rival].world + '  /  '
-        + (this.flow.mode === 'duel' ? titles[rival] : armies[rival]) :
+        + (this.flow.mode === 'duel' || match.lesson ? titles[rival] : armies[rival]) :
         match.waves > 1 ? '  /  Wave ' + match.wave + ' of ' + match.waves : '')
       node('pause-wave').textContent = label
       if (result) {
         node('result-detail').textContent = label
-        node('result-heading').textContent = screen === 'victory' ? 'Victory' : 'Defeat'
-        const team = this.flow.mode === 'rush' || this.flow.mode === 'war'
-        node('stat-kills-label').textContent = team ? 'Team kills' : 'Defeated'
+        node('result-heading').textContent = match.lesson ? 'Drills complete' : screen === 'victory' ? 'Victory' : 'Defeat'
+        const team = this.flow.mode === 'rush' || this.flow.mode === 'war' || !!match.objective
+        const cause = match.objective?.reason || match.lesson?.feedback || ''
+        node('result-cause').hidden = !cause
+        node('result-cause').textContent = cause
+        document.querySelector<HTMLButtonElement>('[data-do="replay"]')!.hidden =
+          !!match.lesson || (!!match.objective && match.player.hp > 0)
+        node('stat-kills-label').textContent = match.lesson ? 'Drills' : team ? 'Team kills' : 'Defeated'
         node('own-score').hidden = !team
         node('stat-own').textContent = String(personal)
-        node('stat-kills').textContent = String(match.kills)
+        node('stat-kills').textContent = match.lesson ? match.lesson.passed + ' / 3' : String(match.kills)
         node('stat-parries').textContent = String(parries)
         node('stat-time').textContent = formatTime(match.time)
-        node('retry').textContent = screen === 'defeat' ? 'Try again' : 'Fight again'
+        node('retry').textContent = match.lesson ? 'Repeat drills' : screen === 'defeat' ? 'Try again' : 'Fight again'
       }
     }
     this.syncSettings()
     const el = node(visible)
     el.scrollTop = 0
-    const focus = el.querySelector<HTMLButtonElement>(screen === 'duel' ? '[data-do="captain"]' : 'button,select,input')
+    const focus = el.querySelector<HTMLButtonElement>(screen === 'duel' ? '[data-do="captain"]' :
+      screen === 'armies' ? '[data-do="guard"]' : 'button,select,input')
     if (focus) {
       focus.focus({ preventScroll: true })
       if (focus instanceof HTMLButtonElement) this.select(focus)

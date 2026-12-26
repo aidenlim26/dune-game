@@ -174,3 +174,42 @@ test('allied riders still collide and cannot damage each other at point blank', 
   assert.equal(player.hp, player.maxHp)
   assert.equal(ally.hp, ally.maxHp)
 })
+
+test('first switch stays near the rider, favors the mouse side and can reach distant targets on repeat', () => {
+  for (const side of [-1, 1]) {
+    const { match, rig, add } = field()
+    const current = add('guard', 0, -1.5)
+    const distant = add('heavy', 6.37, 2.19)
+    const left = add('guard', -1.2, -2)
+    const right = add('captain', 1.2, -2)
+    add('rider', 1, -1)
+    rig.toggleLock(match)
+    assert.equal(rig.target(match), current)
+    rig.move(60 * side, 0)
+    rig.cycle(match)
+    assert.equal(rig.target(match), side < 0 ? left : right)
+    rig.cycle(match)
+    assert.equal(rig.target(match), side < 0 ? right : left)
+    rig.cycle(match)
+    assert.equal(rig.target(match), distant)
+    match.time += 2
+    rig.cycle(match)
+    assert.equal(rig.target(match), current)
+  }
+})
+
+test('a wide X handoff changes the blade bearing before the feet and limits camera speed', () => {
+  const { match, rig, add } = field()
+  add('guard', 0, -1.4)
+  add('heavy', 1, 2)
+  rig.toggleLock(match)
+  rig.cycle(match)
+  assert.ok(Math.abs(rig.aim(match)) > 2)
+  assert.equal(rig.travelYaw(rig.aim(match)), 0)
+  for (let i = 0; i < 50; ++i) {
+    const before = rig.yaw
+    rig.update(1 / 60, match)
+    assert.ok(Math.abs(rig.yaw - before) <= 13 / 60 + 1e-6)
+  }
+  assert.ok(Math.abs(rig.aim(match) - rig.travelYaw(rig.aim(match))) < .001)
+})
