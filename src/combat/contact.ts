@@ -1,4 +1,5 @@
 import type { CombatEvent } from '../shared.ts'
+import { opposed } from '../shared.ts'
 import type { Fighter, Notify } from './fighter.ts'
 import { heading, smooth } from './geometry.ts'
 import { inGuardCone, previewGuards, worldContact } from './intercept.ts'
@@ -62,9 +63,9 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
   const attack = source.attack!
   const move = MOVES[attack]
   const yaw = heading(center.x - source.x, center.z - source.z)
-  const player = source.kind === 'rider'
-  const power = ROLE[source.kind].damage * (player ? 1 : SKILL[source.difficulty].damage)
-  const punish = player && attack === 'heavy' && target.leavesOpening
+  const rider = source.kind === 'rider'
+  const power = ROLE[source.kind].damage * (rider ? 1 : SKILL[source.difficulty].damage)
+  const punish = rider && attack === 'heavy' && target.leavesOpening
   const plated = target.kind === 'heavy' || target.kind === 'captain'
   const seam = attack === 'collar' && plated
   const base = move.damage + (source.driving ? 9 : 0) + (seam ? 8 : 0)
@@ -136,8 +137,7 @@ export function resolve(actors: Fighter[], emit: Notify) {
     const reach = bladeReach(source.attack, source.phaseT)
     source.previousBlade = end
     for (const target of actors) {
-      if ((source.kind === 'rider') === (target.kind === 'rider') || target.hp <= 0 ||
-          source.contacted.has(target.id)) continue
+      if (!opposed(source, target) || target.hp <= 0 || source.contacted.has(target.id)) continue
       const center = source.attack === 'kick' ? target : torso(target)
       const dx = center.x - source.x
       const dz = center.z - source.z

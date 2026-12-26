@@ -1,5 +1,5 @@
 import type { Actor, Attack, Kind } from '../shared.ts'
-import { STEP } from '../shared.ts'
+import { opposed, STEP } from '../shared.ts'
 import type { Fighter } from './fighter.ts'
 import { clamp, heading, signedAngle } from './geometry.ts'
 import { bladeReach, bladeYaw, BODY_RADIUS, MOVES, touches } from './moves.ts'
@@ -115,7 +115,7 @@ export function previewGuards(actors: Fighter[]) {
     const recoil = last && last.timeToImpact <= 0 && target.hitAge < horizon
     let best: GuardPoint | undefined
     for (const source of actors) {
-      if ((source.kind === 'rider') === (target.kind === 'rider')) continue
+      if (!opposed(source, target)) continue
       const point = incoming(source, target, best?.timeToImpact ?? horizon)
       if (point && (!best || point.timeToImpact < best.timeToImpact)) best = point
     }
