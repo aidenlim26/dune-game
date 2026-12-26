@@ -4,7 +4,8 @@ import type { Actor } from '../shared'
 import { clamp, ease, rad } from './choreography'
 import type { Pose } from './choreography'
 import type { Rig } from './tailor'
-import { FootLock, Pivot } from './pivot'
+import type { Locomotion } from './locomotion'
+export { Locomotion } from './locomotion'
 
 export const thigh = 0.441
 export const shin = 0.442
@@ -20,7 +21,6 @@ const work = new Matrix4()
 const delta = new Vector3(), bend = new Vector3(), middle = new Vector3()
 const start = new Vector3(), end = new Vector3(), pole = new Vector3(), out = new Vector3()
 const offset = new Vector3()
-const foot = new Vector3(), root = new Vector3()
 const previous = new Vector3(), normal = new Vector3()
 
 /** Transport the previous reference into the new plane before correcting
@@ -57,7 +57,7 @@ export function segment(
 
 /** Two-segment inverse kinematics. The elbow or knee follows a pole direction,
  * preserving bend handedness at full extension and during reversals. */
-function chain(
+export function chain(
   a: Bone, b: Bone, from: Vector3, to: Vector3, guide: Vector3,
   lateral: Vector3, first: number, second: number, twist = Math.PI,
 ) {
@@ -112,12 +112,14 @@ function arms(rig: Rig, pose: Pose, twist: number, actor: Actor) {
   }
   handR.rotation.set(pitch, -yaw, 0, 'YXZ')
   handR.rotateY(pose.edge.z * rad)
+  if (pose.reverse) handR.rotateZ(Math.PI * pose.reverse)
   handL.rotation.set(
-    (-6 - pose.tuck * 24 + pose.protect * 49) * rad,
-    (-13 - pose.protect * 8 + pose.tuck * 26) * rad,
-    (-39 - pose.protect * 27 + pose.tuck * 29) * rad, 'YXZ',
+    (-6 - pose.tuck * 24 + pose.protect * 49 - 18 * pose.checkTurn) * rad,
+    (-13 - pose.protect * 8 + pose.tuck * 26 + 24 * pose.checkTurn) * rad,
+    (-39 - pose.protect * 27 + pose.tuck * 29 + 17 * pose.reach) * rad, 'YXZ',
   )
   solveArms(rig, pose, pose.knife, pose.check, twist)
+  if (pose.reverse) rig.joint.weapon.rotateZ(-Math.PI * pose.reverse)
 }
 
 export function solveArms(
@@ -144,6 +146,13 @@ export function solveArms(
       offset.z += mount.wrist.z
     }
     end.copy(right ? grip : free).add(offset)
+    if (!mount) {
+      // A shoulder blade glides around the cage before the elbow locks.
+      // The shell overlaps the chest through this small extra reach.
+      delta.subVectors(end, start)
+      const span = delta.length()
+      if (span > 0.487) start.addScaledVector(delta, 0.048 * ease(0.487, 0.66, span) / span)
+    }
     // The chest can pull the arm up to its limit. Prevent disconnected wrists
     // on extreme poses, without snapping the hand back when nearly straight.
     const limit = upper + lower + (mount?.extension ?? 0.038)
@@ -158,140 +167,6 @@ export function solveArms(
   copyGrip(rig)
 }
 
-export class Locomotion {
-  gait = 0
-  move = 0
-  run = 0
-  lateral = 0
-  forward = 1
-  speed = 0
-  twist = Math.PI
-  private initialized = false
-  readonly pivot = new Pivot()
-  readonly origin = new Vector3()
-  private readonly leftLock = new FootLock()
-  private readonly rightLock = new FootLock()
-  private yaw = 0
-  private stride = 0.84
-  private travelling = 0
-  private free = false
-  private brace = 0
-  private recover = 0
-
-  get turn() { return this.pivot.turn }
-  get travelYaw() { return this.travelling }
-
-  advance(a: Actor, dt: number) {
-    this.twist = this.initialized ? 19.5 * dt : Math.PI
-    this.initialized = true
-    const speed = Math.hypot(a.vx, a.vz)
-    const walking = a.action === 'idle' || a.action === 'guard' || a.action === 'attack'
-    // Root-motion lunges are authored separately from the travelling gait.
-    const attacking = a.action === 'attack'
-    this.recover = attacking && a.phase === 'recover' ? a.phaseT : 0
-    this.brace = !attacking ? 0 : a.phase === 'windup' ? ease(0.26, 0.563, a.phaseT)
-      : 1 - ease(0.55, 0.941, this.recover)
-    const moving = walking && this.brace < 0.79
-    const goal = moving ? Math.min(a.sprinting ? 8.5 : 4.6, speed) : 0
-    const blend = 1 - Math.exp(-dt * 15)
-    const yaw = a.yaw
-    this.yaw = yaw
-    this.origin.set(a.x, 0, a.z)
-    this.free = a.action === 'idle' || a.action === 'guard'
-    this.pivot.update(a, dt, this.move)
-    this.speed += blend * (goal - this.speed)
-    this.run += blend * ((a.sprinting ? ease(2, 6.3, speed) : 0) - this.run)
-    this.move += blend * (ease(0, 1.71, goal) - this.move)
-    if (goal > 0.12) {
-      const x = (a.vx * Math.cos(yaw) - a.vz * Math.sin(yaw)) / speed
-      const z = -(a.vx * Math.sin(yaw) + a.vz * Math.cos(yaw)) / speed
-      const align = 1 - Math.exp(-dt * 29)
-      this.lateral += align * (x - this.lateral)
-      this.forward += align * (z - this.forward)
-    }
-    const heading = -Math.atan2(this.lateral, Math.max(0.147, Math.abs(this.forward)))
-    const strideYaw = heading * (0.625 + this.run * 0.27) * this.move * (this.free ? 1 : 0.22)
-    this.travelling += (strideYaw - this.travelling) * (1 - Math.exp(-dt * 13))
-    const span = 0.56 + 0.234 * ease(0, 4, this.speed) + 0.176 * this.run
-    this.stride = span
-    const duty = 0.55 - 0.207 * ease(1, 4.3, this.speed) - 0.088 * this.run
-    this.gait = (this.gait + dt * this.speed * twoPi * duty / span) % twoPi
-  }
-
-  legs(rig: Rig, p: Pose) {
-    const { joint: j } = rig
-    const duty = 0.55 - 0.207 * ease(1, 4.3, this.speed) - 0.088 * this.run
-    const weight = this.move * (1 - p.tuck) * (1 - p.kick) * (1 - p.step * 0.86) * (1 - this.brace)
-    const travelYaw = this.travelling * (1 - p.tuck) * (1 - p.kick) * (1 - p.step)
-    for (const s of [-1, 1]) {
-      const right = s === 1
-      const boot = right ? j.footR : j.footL
-      hipRoot(rig, s, root)
-      const phase = (this.gait / twoPi + (right ? 0 : 0.5)) % 1
-      const swing = clamp((phase - duty) / (1 - duty))
-      const lift = Math.sin(swing * Math.PI)
-      const swingZ = phase < duty ? 0.5 - phase / duty : ease(0, 1, swing) - 0.5
-      const travel = this.stride * swingZ * weight
-      // The rear foot holds the lunge, then takes its recovery step before
-      // the front foot lifts. No two-foot hop during a stationary cut.
-      const recover = ease(0.013, 0.296, this.recover)
-      const shift = right ? p.step : p.step * (1 - recover)
-      const advance = right ? -0.497 : 0.363
-      const side = s * (0.187 - 0.054 * weight - 0.062 * p.tuck)
-      const step = right ? Math.sin(Math.PI * shift) : Math.sin(Math.PI * recover) * p.step
-      foot.set(
-        side * Math.cos(travelYaw) + this.lateral * travel * 0.956 - shift * 0.045,
-        ankleY + weight * lift * (0.137 + 0.176 * this.run) * (1.4 - swing)
-          + (right ? 0.081 : 0.038) * step,
-        (s * 0.157 + advance * shift) * (1 - weight) * (1 - p.tuck) - this.forward * travel
-          - side * Math.sin(travelYaw),
-      )
-      let toe = weight * lift * (swing * 1.49 - 1.017) + step * (right ? 0.164 : -0.102)
-      let yaw = -(0.258 - 0.15 * weight) * s + travelYaw
-      yaw += this.pivot.place(foot, right, (1 - weight) * (1 - p.tuck) * (1 - p.step))
-      const support = this.free && phase < duty ? ease(0.31, 0.8, weight) * (1 - ease(0.777, 1, phase / duty))
-        : this.brace * (right ? ease(0.874, 1, p.step) : 1 - recover) * (1 - p.tuck)
-      yaw = (right ? this.rightLock : this.leftLock).fit(foot, yaw, this.origin, this.yaw, support)
-      if (p.kick > 0) {
-        const chamber = ease(0, 0.5, p.kick), extend = ease(0.5, 1, p.kick)
-        if (right) {
-          foot.lerp(end.set(0.057, 0.456 + 0.392 * extend, -0.277 - 0.723 * extend), chamber)
-          toe = chamber * (-0.78 + extend * 1.97)
-          yaw *= 1 - chamber
-        } else {
-          foot.lerp(end.set(-0.166, ankleY, 0.046), chamber)
-          yaw += (0.548 - yaw) * chamber
-        }
-      }
-      if (p.landing > 0) {
-        foot.lerp(right ? end.set(0.247, ankleY, -0.312) : end.set(-0.189, 0.166, 0.497), p.landing)
-        toe -= (right ? 0 : 0.91) * p.landing
-        yaw += (right ? -0.09 : 0.326) * p.landing
-      }
-      if (p.tuck > 0) {
-        foot.y += p.tuck * 0.056
-        foot.z += p.tuck * 0.184
-        toe -= 0.631 * p.tuck
-      }
-      // Restrict the projected step to the distance available from hip height.
-      // This preserves the sole's ground contact when a long stride turns.
-      const dx = foot.x - root.x, dz = foot.z - root.z
-      const span = Math.hypot(dx, dz)
-      const budget = Math.sqrt(Math.max(0.009, 0.899 ** 2 - (foot.y - root.y) ** 2))
-      if (span > budget && p.kick < 0.5) {
-        foot.x = root.x + dx * budget / span
-        foot.z = root.z + dz * budget / span
-      }
-      out.set(1, 0, 0).applyQuaternion(j.hips.quaternion)
-      pole.set(s * (0.278 + 0.28 * p.tuck), 0.03, -1)
-      pole.applyAxisAngle(axisY.set(0, 1, 0), travelYaw + this.pivot.hips * (1 - p.tuck) * (1 - p.step))
-      chain(right ? j.thighR : j.thighL, right ? j.shinR : j.shinL, root, foot, pole, out, thigh, shin)
-      boot.position.copy(foot)
-      boot.rotation.set(toe, yaw, s * 0.052 * lift * weight, 'YXZ')
-    }
-  }
-}
-
 export function animateBody(rig: Rig, p: Pose, gait: Locomotion, a: Actor) {
   const { hips, chest, head } = rig.joint
   const free = a.action === 'idle' || a.action === 'guard'
@@ -301,7 +176,7 @@ export function animateBody(rig: Rig, p: Pose, gait: Locomotion, a: Actor) {
   hips.position.copy(p.hips)
   hips.position.x += gait.pivot.shift * tracking
   hips.position.y -= Math.abs(gait.pivot.shift) * 0.51 * tracking
-  const swivel = p.torso.y * 0.43 - 7 + 14 * Math.cos(gait.gait) * gait.move
+  const swivel = p.torso.y * 0.43 - 7 + p.pivot + 14 * Math.cos(gait.gait) * gait.move
   const hipYaw = swivel * rad + (gait.travelYaw + gait.pivot.hips) * tracking
   hips.rotation.set(-p.torso.x * 0.25 * rad, hipYaw, p.torso.z * 0.23 * rad, 'YXZ')
   chest.position.set(0, 0.131, 0).applyQuaternion(hips.quaternion).add(hips.position)
@@ -310,7 +185,11 @@ export function animateBody(rig: Rig, p: Pose, gait: Locomotion, a: Actor) {
   head.position.set(0, 0.621, -0.026).applyQuaternion(chest.quaternion).add(chest.position)
   const gaze = clamp(p.torso.y * 0.176 + turn * 0.84, -33, 33)
   const look = p.torso.x * 0.32 + 2 + p.tuck * 38
-  head.rotation.set(-look * rad, gaze * rad + gait.pivot.head * tracking, p.torso.z * rad * 0.39 + lean * 0.54, 'YXZ')
+  head.rotation.set(
+    -(look + p.flinch.x) * rad,
+    (gaze + p.flinch.y) * rad + gait.pivot.head * tracking,
+    (p.torso.z * 0.39 + p.flinch.z) * rad + lean * 0.54, 'YXZ',
+  )
   gait.legs(rig, p)
   // Rotate the IK targets with the shoulder line. Undo the transform before
   // evaluating first-person hands in camera coordinates.

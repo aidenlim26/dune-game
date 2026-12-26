@@ -18,6 +18,7 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t
 export class Pose {
   readonly hips = new Vector3(0, 0.89, 0)
   readonly torso = new Vector3(10, -12, 0) // pitch forward, turn left, lean left (degrees)
+  readonly flinch = new Vector3() // independent neck pitch, yaw and roll
   readonly knife = new Vector3(0.34, 1.14, -0.354)
   readonly edge = new Vector3(11, 35, 6) // swing right, elevate, roll (degrees)
   readonly check = new Vector3(-0.23, 1.242, -0.481)
@@ -31,10 +32,14 @@ export class Pose {
   neutral = 0
   landing = 0
   intercept = 0
+  reverse = 0
+  pivot = 0
+  checkTurn = 0
 
   blend(to: Pose, t: number) {
     this.hips.lerp(to.hips, t)
     this.torso.lerp(to.torso, t)
+    this.flinch.lerp(to.flinch, t)
     this.knife.lerp(to.knife, t)
     this.edge.lerp(to.edge, t)
     this.check.lerp(to.check, t)
@@ -48,6 +53,9 @@ export class Pose {
     this.neutral = mix(this.neutral, to.neutral, t)
     this.landing = mix(this.landing, to.landing, t)
     this.intercept = mix(this.intercept, to.intercept, t)
+    this.reverse = mix(this.reverse, to.reverse, t)
+    this.pivot = mix(this.pivot, to.pivot, t)
+    this.checkTurn = mix(this.checkTurn, to.checkTurn, t)
     return this
   }
 }
@@ -111,10 +119,10 @@ dive.edge.set(56, -21, 13)
 dive.check.set(-0.241, 0.078, -0.598)
 
 const recoil = new Pose()
-recoil.hips.set(0.019, 0.818, 0.037)
-recoil.torso.set(-8, 21, 9)
+recoil.hips.set(0, 0.85, 0)
+recoil.torso.set(1, -4, 0)
 recoil.knife.set(0.411, 1.086, -0.214)
-recoil.edge.set(55, 5, 31)
+recoil.edge.set(34, 12, 8)
 recoil.check.set(-0.376, 1.172, -0.181)
 
 const direction = new Vector3(), handle = new Vector3(), edge = new Vector3()
@@ -156,40 +164,101 @@ function intercept(p: Pose, target: NonNullable<Actor['guardIntercept']>, kind: 
   p.intercept = weight
 }
 
-type Arc = Extract<Attack, 'cut' | 'backcut' | 'heavy' | 'rise'>
+type Arc = Exclude<Attack, 'thrust' | 'overhead' | 'kick'>
 
 function swing(p: Pose, attack: Arc, t: number) {
-  const heavy = attack === 'heavy', rise = attack === 'rise', back = attack === 'backcut'
+  const heavy = attack === 'heavy', rise = attack === 'rise'
+  const back = attack === 'backcut' || attack === 'reverse'
   const move = MOVES[attack]
   const u = 0.5 - (p.edge.x / move.sweep) * 0.5
-  const lead = ease(-0.236, 0.98, t)
-  const pulse = Math.sin(u * Math.PI)
-  const twist = back ? mix(76, -43, lead) : mix(heavy ? -62 : -42, 85, lead)
-  p.torso.set(rise ? mix(37, -6, lead) : 11 + (heavy ? 17 : 9) * pulse,
-    twist, rise ? mix(-14, 15, lead) : (back ? -1 : 1) * (12 * lead - 4))
-  p.hips.set((back ? -1 : 1) * mix(0.048, -0.085, lead),
-    rise ? mix(0.493, 0.943, lead) : (heavy ? 0.846 : 0.873) - pulse * 0.027,
-    0.018 - 0.092 * pulse)
-  p.check.set(
-    back ? mix(-0.269, -0.31, lead) : mix(-0.202, -0.26, lead),
-    rise ? 0.503 + 0.75 * lead : 1.34 - 0.262 * pulse - 0.087 * lead,
-    back ? mix(0.108, -0.511, lead) : mix(-0.597, 0.123, lead),
-  )
-  // Cut past one shoulder so the centred camera can see the contact line.
+  // Hips are already turning while the fist is still tucked. The shoulder
+  // follows, the wrist crosses, then the pelvis brakes ahead of the ribs.
+  const lead = ease(-0.594, 1.207, t)
+  const pulse = Math.sin(Math.PI * ease(-0.523, 1.263, t))
   const side = back ? -1 : 1
-  p.hips.x -= side * pulse * 0.06
-  p.torso.z += side * pulse * 11
-  if (!rise) p.hips.y -= 0.042 * (1 - u)
+  const drive = Math.sin(Math.PI * ease(-0.624, 1.129, t))
+  const slip = ease(-0.531, 0.368, t) * (1 - ease(0.482, 1.042, t))
+  p.pivot = side * (17 * drive - 9 * ease(0.518, 1, t))
   p.step = 0.419 + 0.581 * ease(0, 0.394, t)
-  p.reach = pulse
-  if (rise) p.tuck = 1 - lead
+  p.reach = Math.sin(u * Math.PI)
+  p.checkTurn = side * (0.68 * lead + 0.32 * pulse)
+  if (attack === 'reverse') {
+    // The point trails below the fist. Draw out of a crossed high guard and
+    // feed the checking hand through the gap left by the weapon arm.
+    p.reverse = 1
+    p.torso.set(10 + 9 * drive, mix(66, -24, lead) + 15 * drive, 10 - 24 * lead - 7 * pulse)
+    p.hips.set(-0.063 + 0.145 * lead + 0.041 * pulse,
+      0.862 - 0.031 * pulse - 0.021 * lead, 0.011 - 0.138 * drive)
+    p.check.set(-0.116 - 0.191 * lead, 1.027 + 0.276 * lead, -0.186 - 0.425 * lead)
+    p.checkTurn = -0.51 - 0.49 * lead
+  } else if (attack === 'sweep') {
+    // Pass under a high guard. Keep the free hand guarding the cheek while
+    // the weight travels in a wide, low arc over the front boot.
+    p.torso.set(23 + 7 * drive, mix(-56, 95, lead), mix(-14, 17, lead) + 9 * pulse)
+    p.hips.set(mix(0.095, -0.134, lead) - 0.048 * pulse,
+      0.778 - 0.064 * drive + 0.024 * u, 0.045 - 0.118 * drive)
+    p.check.set(-0.222 - 0.174 * pulse, 1.389 - 0.234 * lead, -0.486 + 0.598 * lead)
+    p.pivot += drive * 8
+  } else if (attack === 'collar') {
+    // A short, level line across the high armour. Rise on the driving leg,
+    // leaving the off hand low to clear the passing forearm.
+    p.torso.set(13 - 6 * pulse, mix(-31, 83, lead), mix(-11, 13, lead) + 14 * pulse)
+    p.hips.set(mix(0.056, -0.084, lead) - 0.071 * pulse,
+      0.838 + 0.061 * drive, 0.024 - 0.132 * pulse)
+    p.check.set(-0.177 - 0.164 * pulse, 1.082 - 0.112 * pulse, -0.534 + 0.594 * lead)
+  } else {
+    const twist = back ? mix(77, -32, lead) : mix(heavy ? -65 : -35, heavy ? 93 : 78, lead)
+    p.torso.set(rise ? mix(37, -6, lead) : 11 + (heavy ? 17 : 9) * pulse,
+      twist, rise ? mix(-14, 15, lead) : side * (12 * lead - 4))
+    p.hips.set(side * mix(0.048, -0.085, lead),
+      rise ? mix(0.493, 0.943, lead) : (heavy ? 0.846 : 0.873) - pulse * 0.027,
+      0.018 - 0.092 * pulse)
+    p.check.set(
+      (back ? mix(-0.269, -0.31, lead) : mix(-0.202, -0.26, lead)) - 0.086 * pulse,
+      rise ? 0.503 + 0.75 * lead : 1.34 - 0.262 * pulse - 0.087 * lead,
+      back ? mix(0.108, -0.511, lead) : mix(-0.597, 0.123, lead),
+    )
+    // Cut past one shoulder so the centred camera can see the contact line.
+    p.hips.x -= side * pulse * 0.06
+    p.torso.z += side * pulse * 11
+    if (heavy || rise) {
+      const carry = ease(0.686, 0.984, t)
+      p.hips.x -= 0.036 * carry
+      if (heavy) p.hips.y -= 0.012 * carry
+    }
+    if (!rise) p.hips.y -= 0.042 * (1 - u)
+    if (rise) {
+      // Break the surface low, with the right shoulder already leading the
+      // upward cut. Straighten the legs after the point clears the sand.
+      const coil = 1 - ease(0.045, 0.394, t)
+      p.hips.y -= 0.134 * coil
+      p.hips.x += 0.048 * coil
+      p.torso.x += 9 * coil
+      p.torso.y -= 14 * coil
+      p.torso.z -= 13 * coil
+      p.tuck = 1 - lead
+    } else if (back) {
+      const coil = 1 - ease(0.075, 0.346, t)
+      p.torso.y += 9 * coil
+      p.hips.x -= 0.04 * coil
+      p.hips.y -= 0.032 * coil
+    }
+  }
+  // Move the head off the strike line before the weapon arrives. This
+  // also lets the chase camera see a short draw cut under the lead elbow.
+  const outside = side * slip * (attack === 'collar' ? 0.22 : 1)
+  p.hips.x -= 0.031 * outside
+  p.torso.z += 6.93 * outside
+  p.torso.y += (attack === 'sweep' ? 14 : 7) * outside
 }
 
 function direct(p: Pose, kind: 'kick' | 'overhead' | 'thrust', t: number) {
-  const hit = t < 0.45 ? ease(0, 0.45, t) : ease(1, 0.45, t)
+  const hit = t < 0.45 ? ease(kind === 'kick' ? 0 : -0.213, 0.45, t) : ease(1, 0.45, t)
   const f = ease(0, 1, t)
   p.step = 0.419 + 0.581 * ease(0, 0.376, t)
   p.reach = hit
+  p.pivot = 12 * Math.sin(Math.PI * ease(-0.178, 0.79, t))
+  p.checkTurn = hit
   if (kind === 'thrust') {
     p.hips.set(-0.032 * hit, 0.875 - 0.056 * hit, 0.03 - 0.167 * hit)
     p.torso.set(5 + 22 * hit, -24 + 38 * f + 66 * hit, 2 + 7 * hit)
@@ -240,25 +309,62 @@ function attackPose(p: Pose, a: Actor, end: Pose, length: number) {
     p.sink = -1.34 * (1 - ease(0, 0.98, t))
     return
   }
-  const amount = prep ? ease(0, 0.812, t) : 1 - ease(0.057, 0.974, t)
+  if (prep) {
+    // Continue the torso arc back into the draw. Holding the whole body
+    // still until the blade is released produces an abrupt head movement.
+    const move = MOVES[attack]
+    const before = (t - 1) * move.windup / move.active
+    if (attack === 'thrust' || attack === 'overhead') direct(end, attack, before)
+    else if (attack !== 'kick') swing(end, attack, before)
+  }
+  const back = attack === 'backcut' || attack === 'reverse'
+  const side = back ? -1 : 1
+  const quick = attack === 'cut' || attack === 'backcut' || attack === 'reverse'
+  const amount = prep ? ease(0, quick ? 0.924 : 0.832, t) : 1 - ease(0.071, quick ? 0.847 : 0.942, t)
   p.blend(end, amount)
   if (prep) {
-    p.step = end.step * ease(0.535, 1, t)
+    const progress = attack === 'heavy' ? Math.min(t, a.elapsed / MOVES.heavy.windup) : t
+    p.step = end.step * ease(0.535, 1, progress)
     // Draw the elbow in before the forearm extends into the arc.
-    p.knife.z += 0.083 * pulse
-    p.hips.y -= 0.038 * pulse
-    p.hips.z += 0.041 * pulse
+    p.knife.z += (back ? -0.114 : 0.064) * pulse
+    p.hips.y -= (attack === 'sweep' ? 0.069 : 0.04) * pulse
+    p.hips.z += 0.046 * pulse
     p.edge.y += (attack === 'thrust' ? -13 : 12) * pulse
+    p.pivot -= side * (quick ? 7 : 13) * pulse
     p.torso.x -= 3 * pulse
+    if (attack === 'reverse') {
+      p.reverse = ease(0.131, 0.824, t)
+      p.knife.y += 0.097 * pulse
+      p.knife.x -= 0.036 * pulse
+      p.check.z += 0.081 * pulse
+      p.edge.y -= 17 * pulse
+    } else if (attack === 'sweep') {
+      p.knife.y -= 0.16 * pulse
+      p.edge.y -= 27 * pulse
+      p.check.y += 0.067 * pulse
+    } else if (attack === 'collar') {
+      p.knife.y += 0.066 * pulse
+      p.check.z -= 0.068 * pulse
+    }
   } else {
     p.step = 1 - ease(0.296, 0.867, t)
-    p.knife.z -= 0.101 * pulse
+    p.knife.z += (quick ? 0.049 : 0.011) * pulse
     p.knife.y -= (attack === 'rise' ? -0.039 : 0.095) * pulse
-    p.edge.y += (attack === 'overhead' ? -8 : 21) * pulse
-    const stop = Math.sin(Math.PI * ease(0, 0.506, t))
-    p.hips.y -= 0.051 * stop
-    p.hips.x += (attack === 'backcut' ? 1 : -1) * 0.028 * stop
+    p.edge.y += (attack === 'overhead' ? -8 : 24) * pulse
+    const stop = Math.sin(Math.PI * ease(0, 0.431, t))
+    p.hips.y -= (quick ? 0.039 : 0.062) * stop
+    p.hips.x -= side * 0.028 * stop
     p.torso.x += 3 * pulse + 4 * stop
+    if (MOVES[attack].sweep) {
+      p.edge.x -= side * (attack === 'sweep' ? 13 : 7) * stop
+      p.torso.y += side * 6 * stop
+      p.check.y -= 0.063 * stop
+    }
+    if (attack === 'reverse') {
+      p.reverse = 1 - ease(0.249, 0.791, t)
+      p.knife.x += 0.104 * pulse
+      p.edge.y -= 31 * pulse
+    }
   }
 }
 
@@ -275,7 +381,7 @@ function deflect(p: Pose, actor: Actor, strike: Pose, length: number) {
   release(strike, clash.attack, clash.phaseT, length)
   p.blend(strike, amount)
   const kick = Math.sin(Math.PI * ease(0, parry ? 0.158 : 0.285, age))
-  const side = clash.attack === 'backcut' ? -1 : 1
+  const side = clash.attack === 'backcut' || clash.attack === 'reverse' ? -1 : 1
   p.knife.x += kick * side * 0.126
   p.knife.y += kick * 0.052
   p.knife.z += kick * 0.201
@@ -284,6 +390,58 @@ function deflect(p: Pose, actor: Actor, strike: Pose, length: number) {
   p.torso.x -= kick * 11
   p.torso.y -= kick * 19 * side
   p.hips.z += kick * 0.052
+}
+
+/** The rib cage takes the blow first. The head follows, passes the shoulder
+ * and rebounds as the rear boot catches the weight. During a riposte we
+ * return authority to the attack before the start of the active blade. */
+function react(p: Pose, a: Actor) {
+  const age = a.hitAge
+  const stagger = a.action === 'stagger'
+  if ((!stagger && age >= 0.36) || a.hitPower <= 0 || a.action === 'dead') return
+  const attack = a.hitAttack
+  const high = !a.bladeClash && (attack === 'collar' || attack === 'rise')
+  const low = !a.bladeClash && (attack === 'sweep' || attack === 'kick')
+  const downward = !a.bladeClash && attack === 'overhead'
+  const side = !attack || a.bladeClash ? 0 : Math.sign(MOVES[attack].sweep)
+  const x = -Math.sin(a.hitYaw - a.yaw), z = -Math.cos(a.hitYaw - a.yaw)
+  let strength = a.hitPower
+  if (a.action === 'attack' && !a.bladeClash) {
+    strength *= a.phase === 'windup' ? 1 - ease(0, 0.76, a.phaseT) : 0
+  }
+  const brace = stagger ? ease(0, a.bladeClash ? 0.14 : 0.068, age) * (1 - ease(0.32, 1, a.progress)) : 0
+  const punch = ease(0, 0.054, age) * (1 - ease(0.065, 0.226, age))
+  const settle = Math.sin(Math.PI * ease(0.123, 0.36, age))
+  const shock = strength * (punch - 0.18 * settle)
+  const neck = strength * (ease(0.017, 0.091, age) * (1 - ease(0.104, 0.242, age)) - 0.31 * settle)
+  // A low strike drives the belt back first. A high cut catches the
+  // shoulder instead, turning the chest away as the blade arm drops.
+  const drift = 0.048 * brace + (low ? 0.107 : 0.032) * shock
+  const lean = 11.8 * brace + (low ? -4.6 : 7.7) * shock
+  const drag = (high ? 15 : 10) * side * shock
+  p.hips.x += x * drift
+  p.hips.z += z * drift
+  p.hips.y -= (downward ? 0.117 : low ? 0.074 : 0.039) * shock
+  p.torso.y -= (side * (high ? 34 : 24) + x * 11) * shock
+  // Resolve the impulse in the turned rib cage, so e.g. a side hit does
+  // not accidentally send a fighter backward while winding up a cut.
+  const c = Math.cos(p.torso.y * rad), s = Math.sin(p.torso.y * rad)
+  const dx = x * lean + z * drag, dz = z * lean - x * drag
+  p.torso.x -= s * dx + c * dz
+  p.torso.z += s * dz - c * dx
+  p.flinch.x += ((downward ? 35 : low ? 27 : high ? -21 : -3) - 6 * z) * neck
+  p.flinch.y -= (side * (high ? 29 : 18) + 12 * x) * neck
+  p.flinch.z -= (13 * x + side * 11) * neck
+  const wrist = shock * (1 - p.intercept)
+  p.knife.x += (0.089 * x + 0.143 * side) * wrist
+  p.knife.y += (high ? -0.238 : low ? 0.148 : 0.038) * wrist
+  p.knife.z += 0.146 * z * wrist
+  p.edge.x += (21 + 26 * side) * wrist
+  p.edge.y += (high ? -26 : 8) * wrist
+  p.check.x += (0.096 * x + (low ? 0.358 : high ? 0.224 : 0.094 * side)) * shock
+  p.check.y += (low ? -0.224 : high || downward ? 0.269 : 0.057) * shock
+  p.check.z += (0.073 * z + (low ? 0.061 : -0.095)) * shock
+  p.checkTurn -= 0.71 * shock
 }
 
 function stride(p: Pose, gait: number, move: number, run: number, t: number, kind: Kind) {
@@ -331,6 +489,7 @@ export class Choreography {
   private duration = 0
   private elapsed = 0
   private lastState = ''
+  private lastElapsed = 0
   private readonly length: number
   private readonly portrait: boolean
   private rechamber = false
@@ -343,29 +502,52 @@ export class Choreography {
   update(a: Actor, dt: number, time: number, gait: number, move: number, run: number) {
     const state = a.attack ?? a.action
     const p = this.pose
-    if (state !== this.lastState) {
+    if (state !== this.lastState || a.elapsed < this.lastElapsed) {
       this.previous.blend(p, 1)
       // A full shoulder roll lands upright. Blend any interruption out over
       // the shorter arc so returning to stance cannot rewind the somersault.
       if (this.previous.roll > 0.5) this.previous.roll -= 1
       this.elapsed = 0
       this.rechamber = this.lastState === 'backcut' && state === 'heavy'
-      this.duration = this.rechamber ? 0.227 : this.lastState ?
+      this.duration = this.rechamber ? 0.209 : this.lastState ?
         (a.action === 'guard' || a.action === 'stagger' ? 0.068 : 0.097) : 0
       this.lastState = state
     }
-    this.elapsed += dt
+    this.lastElapsed = a.elapsed
+    this.elapsed = a.action === 'stagger' ? a.elapsed : this.elapsed + dt
     p.blend(stances[a.kind], 1)
-    if (a.kind === 'rider') {
-      if (this.portrait) {
-        p.knife.set(0.28, 1.066, -0.309)
-        p.edge.set(-9, 23, 7)
-      } else {
-        p.knife.set(0.412, 1.173, -0.297)
-        p.edge.set(36, 34, -46)
-      }
+    if (a.kind === 'rider' && !this.portrait) {
+      p.knife.set(0.412, 1.173, -0.297)
+      p.edge.set(36, 34, -46)
     }
     stride(p, gait, move, run, time + a.id * 1.74, a.kind)
+    if (this.portrait) {
+      const breathe = Math.sin(time * 1.63)
+      const shift = Math.sin(time * 1.273 + 0.54)
+      if (a.kind === 'rider') {
+        p.knife.set(0.267, 1.066, -0.29)
+        p.edge.set(-11, 23, -42)
+      } else if (a.kind === 'captain') {
+        p.knife.set(0.165, 1.15, -0.357)
+        p.edge.set(-15, 36, -62)
+      } else if (a.kind === 'heavy') {
+        p.knife.set(0.307, 1.157, -0.226)
+        p.edge.set(-3, 52, -39)
+      } else {
+        p.knife.set(0.274, 1.075, -0.258)
+        p.edge.set(-5, 49, -42)
+      }
+      p.knife.x += 0.008 * shift
+      p.knife.y += 0.017 * breathe
+      p.knife.z -= 0.013 * shift
+      p.edge.y += 1.5 * breathe
+      p.edge.x += 1.8 * shift
+      p.edge.z += 4 * shift
+    }
+    // Start a chained draw at the actual preceding wrist, even when a quick
+    // riposte or feint starts before the old recovery has finished.
+    const drawing = a.action === 'attack' && !this.rechamber && a.attack !== 'heavy'
+    if (drawing && a.phase === 'windup' && this.duration) p.blend(this.previous, 1 - ease(0.24, 0.859, a.phaseT))
     if (a.action === 'attack' && a.attack && !a.bladeClash) attackPose(p, a, this.helper, this.length)
     else if (a.action === 'guard') {
       p.blend(cover, 0.92)
@@ -385,7 +567,7 @@ export class Choreography {
       p.blend(dive, ease(0, 0.29, a.progress))
       p.sink = -1.34 * ease(0.045, 0.49, a.progress)
     }
-    if (this.elapsed < this.duration) {
+    if (!drawing && a.phase !== 'active' && this.elapsed < this.duration) {
       const progress = ease(0, this.duration, this.elapsed)
       p.blend(this.previous, 1 - progress)
       if (this.rechamber) {
@@ -399,21 +581,7 @@ export class Choreography {
     }
     if (a.action === 'guard' && a.guardIntercept) intercept(p, a.guardIntercept, a.kind)
     if (a.bladeClash) deflect(p, a, this.helper, this.length)
-    // Impact is an impulse layered over any current action, including a parry.
-    if (a.hitAge < 0.344 && a.action !== 'dead') {
-      const t = a.hitAge / 0.344
-      const x = -Math.sin(a.hitYaw - a.yaw), z = -Math.cos(a.hitYaw - a.yaw)
-      const shock = a.hitPower * (1 - Math.exp(-t * 26)) * (1 - ease(0.12, 1, t))
-      p.torso.x -= z * 20 * shock
-      p.torso.z -= x * 22 * shock
-      p.torso.y += (x * 15 - z * 13) * shock
-      p.hips.x += 0.058 * shock * x
-      p.hips.y -= 0.062 * shock
-      p.hips.z += 0.065 * shock * z
-      p.knife.z += 0.142 * shock * z
-      p.check.z += 0.172 * shock * z
-      p.edge.x += 23 * shock
-    }
+    react(p, a)
     return p
   }
 }
