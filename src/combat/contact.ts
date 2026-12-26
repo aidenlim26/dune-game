@@ -115,7 +115,7 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
   target.consecutiveHits++
   emit({ ...event, damage })
   if (target.hp === 0) {
-    target.die()
+    target.die(attack)
     emit({ ...event, type: 'death', damage })
   } else if (guarded) {
     target.stagger(0.67)

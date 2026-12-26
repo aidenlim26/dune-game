@@ -36,6 +36,7 @@ export class Fighter implements Actor {
   hitYaw = 0
   hitAge = 10
   hitPower = 0
+  fallMotion?: Actor['fallMotion']
   sprinting = false
   sandCooldown = 0
   riposte = 0
@@ -220,7 +221,8 @@ export class Fighter implements Actor {
     this.regenDelay = duration + 0.12
   }
 
-  die() {
+  die(attack?: Attack) {
+    if (attack) this.fallMotion = { vx: this.vx, vz: this.vz, attack }
     this.enter('dead', 1.18)
     this.hp = 0
   }
