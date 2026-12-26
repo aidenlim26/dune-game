@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { createFilm } from '../../src/film/index.ts'
 import { createBattlefield } from '../../src/battlefield/index.ts'
 import { createWorld, groundHeight, SUN_DIR } from '../../src/world/index.ts'
+import type { Army } from '../../src/shared.ts'
 
 const params = new URLSearchParams(location.search)
 const scene = new THREE.Scene()
@@ -33,6 +34,9 @@ if (world) {
 
 if (params.has('benchmark')) scene.fog = new THREE.FogExp2(0xf6c492, 0.0085)
 const battlefield = createBattlefield(scene, groundHeight)
+const armies: (Army | undefined)[] = [undefined, 'guard', 'heavy', 'captain']
+let army = armies.find(a => a === params.get('army'))
+battlefield.setArmy(army)
 const figures = scene.getObjectByName('The flanking companies') as THREE.Mesh<THREE.InstancedBufferGeometry>
 const views = [
   [0, 2.13, 6.8, 0, -6, 59],
@@ -75,7 +79,7 @@ function draw(dt: number) {
 
 function stats() {
   return { ...renderer.info.render, actors: figures.geometry.instanceCount, visible: figures.parent?.visible,
-    quality, wave, updateTime, yaw, gpu }
+    quality, wave, army, updateTime, yaw, gpu }
 }
 view(Number(params.get('view') ?? 0))
 draw(Number(params.get('t') ?? 0))
@@ -86,6 +90,10 @@ window.addEventListener('keydown', ({ key }) => {
   if (key === ' ') paused = !paused
   if (key === 'v') battlefield.setVisible(active = !active)
   if (key === 'w') wave = (wave + 1) % 5
+  if (key === 'a') {
+    army = armies[(armies.indexOf(army) + 1) % armies.length]
+    battlefield.setArmy(army)
+  }
   if (key === 'q') {
     quality = quality === 'high' ? 'low' : quality === 'low' ? 'medium' : 'high'
     battlefield.setQuality(quality)

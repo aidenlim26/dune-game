@@ -94,16 +94,31 @@ export class Poses {
     const guardX = side * (0.177 + 0.029 * w.guard)
     const shift = ((side < 0 ? 0.274 : 0.355) * cut - 0.23 * flinch - 0.54 * w.lunge * Number(side > 0)) / scale
     const guardZ = -side * 0.257 + shift + (side < 0 ? 0.28 * flinch : 0)
-    const x = blend(guardX + offset * (w.stepX - w.pivot * guardZ), side * 0.104, run)
-    const z = blend(guardZ + offset * (w.stepZ + w.pivot * guardX), runningZ, run)
+    let x = blend(blend(guardX + offset * (w.stepX - w.pivot * guardZ), side * 0.104, run),
+      side * (0.253 + 0.05 * w.guard), w.fall)
+    let z = blend(blend(guardZ + offset * (w.stepZ + w.pivot * guardX), runningZ, run),
+      -0.765 + 0.049 * side * w.guard, w.fall)
     const groundX = w.x + (-w.fz * x - w.fx * z) * scale
     const groundZ = w.z + (w.fx * x - w.fz * z) * scale
-    const terrain = (this.height(groundX, groundZ) - ground) / scale
+    let terrain = (this.height(groundX, groundZ) - ground) / scale
+    if (w.fall > 0) {
+      // A boot sliding down the steep eastern dune runs out of leg before
+      // it reaches its flat-ground target. Project it back along that slope.
+      const hip = side * 0.098 * w.breadth
+      const projected = (x - hip) ** 2 + z * z + (terrain - 0.09) ** 2
+      if (projected > 0.863 ** 2) {
+        const k = 0.848 / Math.sqrt(projected)
+        x = hip + (x - hip) * k
+        z *= k
+        terrain = (this.height(w.x - (w.fz * x + w.fx * z) * scale, w.z + (w.fx * x - w.fz * z) * scale) - ground) / scale
+      }
+    }
     const stepHeight = 0.22 * air * (1 - air) * (1 - cut - flinch)
     const push = side < 0 ? cut * 0.143 + flinch * (1 - flinch) * 0.27 : 0.34 * w.lunge * (1 - w.lunge)
-    const y = 0.073 + terrain * (1 - lift * run) + blend(stepHeight + push, 0.46 * heel + 0.077 * lift, run)
+    const y = 0.073 + terrain * (1 - lift * run)
+      + (1 - w.fall) * blend(stepHeight + push, 0.46 * heel + 0.077 * lift, run)
     foot.set(x, y, z)
-    const angle = blend(side < 0 ? -0.765 * cut : 0, -1.5 * heel, run)
+    const angle = blend(blend(side < 0 ? -0.765 * cut : 0, -1.5 * heel, run), 0.92, w.fall)
     this.frame(id + boot, foot, this.x.set(1, 0, 0), this.y.set(0, Math.cos(angle), Math.sin(angle)))
     // Lower the hips on a falling slope instead of stretching the downhill leg.
     return y + Math.sqrt(0.879 ** 2 - z * z - (x - side * 0.098 * w.breadth) ** 2)
@@ -113,7 +128,7 @@ export class Poses {
     this.root.copy(this.hips)
     this.root.x += side * 0.098 * w.breadth
     this.end.copy(foot)
-    this.limb(id + thigh, 0.441, side * 0.18, 0, -1)
+    this.limb(id + thigh, 0.441, side * (0.18 + 0.22 * w.fall), w.fall, w.fall - 1)
   }
 
   private arm(w: Warrior, time: number, side: number, id: number, contactY: number) {
@@ -123,6 +138,7 @@ export class Poses {
     const swing = Math.cos(w.stride + 0.67) * side
     const sway = Math.sin(time * 3.16 + w.seed)
     const ready = 1 - windup - cut - parry
+    const rank = w.troop === 'guard', court = w.troop === 'captain', ash = w.troop === 'heavy'
     let x: number, y: number, z: number
     if (side > 0) {
       x = (0.315 + 0.078 * sway) * ready + (sweep ? 0.757 : 0.361) * windup
@@ -131,33 +147,50 @@ export class Poses {
         + (thrust ? 1.263 : 1.207) * cut + 1.125 * parry - 0.17 * flinch
       z = (-0.405 + 0.065 * w.guard) * ready + (thrust ? -0.09 : 0.061) * windup
         - 0.787 * cut - 0.559 * parry + 0.063 * flinch
+      if (rank) {
+        x -= 0.14 * ready
+        z -= 0.15 * ready
+      } else if (court || ash) {
+        y += (court ? 0.36 : 0.22) * ready
+        z += (court ? 0.17 : 0.13) * ready
+      }
     } else {
       // The free arm counterbalances a cut and comes up behind a block.
       x = -0.27 - 0.238 * cut + 0.16 * parry - 0.15 * flinch
       y = 1.19 + 0.09 * sway + 0.155 * w.guard * ready + 0.14 * windup - 0.263 * cut - 0.24 * flinch
       z = -0.345 - 0.203 * windup + 0.45 * cut - 0.134 * parry
     }
-    end.set(blend(x, side * 0.312, run),
-      blend(y, 1.02 - 0.23 * swing, run),
-      blend(z, -0.257 + 0.435 * swing, run))
+    const pump = side < 0 ? run : run * (rank || court ? 0.19 : ash ? 0.52 : 1)
+    end.set(blend(x, side * 0.312, pump),
+      blend(y, 1.02 - 0.23 * swing, pump),
+      blend(z, -0.257 + 0.435 * swing, pump))
+    if (w.fall > 0) {
+      end.x = blend(end.x, side * (0.51 + 0.055 * w.guard), w.fall)
+      end.y = blend(end.y, 0.11, w.fall)
+      end.z = blend(end.z, 0.17 - 0.17 * side, w.fall)
+    }
     // Limit reach on transitional poses and for smaller builds.
     const reach = root.distanceTo(end)
     if (reach > 0.66) end.lerp(root, 1 - 0.66 / reach)
     this.limb(id + sleeve, 0.335, 0.46 * side, -1, 0.39)
     if (side < 0) return
 
-    const guard = 0.51 + 0.151 * sway + 0.63 * w.guard
+    const guard = rank ? 0.023 + 0.035 * sway : court ? 1.43 + 0.085 * sway
+      : ash ? 0.97 + 0.24 * sway : 0.51 + 0.151 * sway + 0.63 * w.guard
     const angle = blend(guard * ready + (thrust ? 0.25 : sweep ? 0.1 : 2.42) * windup
       + (thrust ? 0.025 : 0.36) * cut + 1.058 * parry + 0.45 * flinch,
-      0.69 - 0.68 * swing + 0.5 * Math.sin(w.seed), run)
-    const yaw = blend(-0.095 + (sweep ? 1.72 : 0.43) * windup - 0.124 * parry + 0.62 * flinch, 0.35, run)
-    const forward = Math.cos(angle)
-    this.y.set(Math.sin(yaw) * forward, Math.sin(angle), -Math.cos(yaw) * forward)
+      0.69 - 0.68 * swing + 0.5 * Math.sin(w.seed), pump)
+    const yaw = blend(blend(-0.095 + (sweep ? 1.72 : 0.43) * windup - 0.124 * parry + 0.62 * flinch,
+      0.35, pump), 1.37 + 0.41 * w.guard, w.fall)
+    const pitch = blend(angle, -0.085, w.fall)
+    const forward = Math.cos(pitch)
+    this.y.set(Math.sin(yaw) * forward, Math.sin(pitch), -Math.cos(yaw) * forward)
     // Aim the blades at a shared point 1.835 m across the closed stance.
     // The terrain on each side can place the two wrists at different heights.
-    const meet = Math.max(cut, parry)
+    const meet = Math.max(cut, parry) * (1 - w.fall)
     if (meet > 0) {
-      this.contact.set(0, contactY, -(cut > 0 ? 1.104 : 0.731) / w.scale).sub(end).normalize()
+      const reach = cut > 0 ? 1.104 + 0.46 * w.finish : 0.731
+      this.contact.set(0, contactY - 0.12 * w.finish, -reach / w.scale).sub(end).normalize()
       this.y.lerp(this.contact, meet ** 2).normalize()
     }
     this.x.set(1, 0, 0).addScaledVector(this.y, -this.y.x).normalize()
@@ -168,21 +201,29 @@ export class Poses {
     this.row = slot * 12 * joint.count
     const { run, windup, cut, parry, flinch } = w
     const breath = Math.sin(3.37 * time + w.seed)
-    const stance = 0.855 + 0.027 * breath - 0.033 * w.guard - 0.125 * cut - 0.052 * parry - 0.153 * flinch
+    const posture = w.troop === 'guard' ? -0.067 : w.troop === 'captain' ? 0.025 : w.troop === 'rider' ? -0.053 : 0
+    const stance = 0.855 + posture + 0.027 * breath - 0.033 * w.guard - 0.125 * cut - 0.052 * parry - 0.153 * flinch
     const bounce = 0.887 - 0.051 * Math.cos(2 * (w.stride - 0.85))
     const left = this.plant(w, ground, -1, joint.left, this.leftFoot, time)
     const right = this.plant(w, ground, 1, joint.right, this.rightFoot, time)
-    this.hips.set(0, Math.min(left, right, blend(stance, bounce, run)), 0)
-    const lean = blend(0.121 - 0.24 * windup + 0.265 * cut - 0.28 * flinch, 0.335, run)
+    const raised = Math.min(left, right, blend(stance, bounce + posture, run))
+    this.hips.set(0, Math.min(left, right, blend(raised, 0.163, w.fall)), 0)
+    const pressure = w.troop === 'heavy' ? 0.078 : w.troop === 'captain' ? -0.071 : 0
+    let lean = blend(0.121 + pressure - 0.24 * windup + 0.265 * cut - 0.28 * flinch, 0.335, run)
+    if (w.fall > 0) {
+      // Buckle at the knees, then roll the shoulders back onto the local slope.
+      const back = this.height(w.x - w.fx * 0.68 * w.scale, w.z - w.fz * 0.68 * w.scale)
+      lean = blend(lean, -1.55 + Math.atan2(back - ground, 0.68 * w.scale), w.fall ** 1.36)
+    }
     const twist = blend(0.119 + 0.109 * breath - 0.67 * windup + 0.56 * cut + 0.32 * parry,
-      -0.32 * Math.cos(w.stride + 0.67), run)
+      -0.32 * Math.cos(w.stride + 0.67), run) * (1 - w.fall)
     const c = Math.cos(lean), s = Math.sin(lean), turn = Math.sin(twist)
     this.chestX.set(Math.cos(twist), -s * turn, -c * turn)
     this.chestY.set(0, c, -s)
     this.frame(joint.body, this.hips, this.chestX, this.chestY, w.breadth)
     this.neck.copy(this.hips).addScaledVector(this.chestY, 0.567)
     this.neck.z -= 0.051
-    const nod = 0.063 + 0.37 * lean + 0.18 * flinch
+    const nod = blend(0.063 + 0.37 * lean + 0.18 * flinch, lean + 0.11, w.fall)
     this.frame(joint.head, this.neck, this.x.set(1, 0, 0), this.y.set(0, Math.cos(nod), -Math.sin(nod)))
     this.leg(w, -1, joint.left, this.leftFoot)
     this.leg(w, 1, joint.right, this.rightFoot)
