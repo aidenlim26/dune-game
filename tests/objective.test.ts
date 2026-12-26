@@ -102,3 +102,43 @@ test('an isolated bearer waits for the player and a fallen runner receives a rep
   ridge.step(STEP, idle)
   assert.equal(ridge.status, 'defeat')
 })
+
+test('trained Legion reserves protect the second position during the opening clash', () => {
+  for (const difficulty of ['veteran', 'master'] as const) {
+    const m = createMatch('objective', difficulty, 17419, 'guard')
+    for (let i = 0; i < 16; ++i) m.step(.25, idle)
+    const reserves = m.actors.filter(a => a.kind === 'guard' && a.hp > 0 &&
+      Math.hypot(a.x - 2.4, a.z + 10.2) <= 3)
+    assert.ok(reserves.length >= 2, difficulty + ' left the standard without its guard')
+  }
+})
+
+test('the same Master ridge can be won with active defense but resists a straight run', () => {
+  function play(fight: boolean) {
+    const m = createMatch('objective', 'master', 17419, 'guard')
+    const player = m.player, goal = m.objective!
+    const distance = (a: { x: number, z: number }) => Math.hypot(a.x - player.x, a.z - player.z)
+    const face = (a: { x: number, z: number }) => Math.atan2(player.x - a.x, player.z - a.z)
+    for (let i = 0; i < 30 * 91 && m.status === 'playing'; i++) {
+      const input = { ...idle, yaw: face(goal.zone) }
+      const line = m.actors.filter(a => a.kind !== 'rider' && a.hp > 0)
+        .sort((a, b) => distance(a) - distance(b))
+      const foe = line[0]
+      const threat = line.find(a => distance(a) < 2.65 && (a.phase === 'active' || a.phase === 'windup'))
+      if (fight && threat && !player.riposte) {
+        input.yaw = face(threat)
+        if (threat.attack === 'kick') input.evade = threat.phaseT > .55
+        else input.guard = threat.phase === 'active' || threat.phaseT > .81
+      } else if (fight && foe && distance(foe) < 2.32 && (player.action === 'idle' ||
+          player.action === 'guard' || (player.phase === 'recover' && player.phaseT > .53))) {
+        input.yaw = face(foe)
+        if (distance(foe) > 1.55) input.thrust = true
+        else input.cut = true
+      } else input.forward = Number(distance(goal.zone) > 1.35)
+      m.step(STEP * 4, input)
+    }
+    return m.status
+  }
+  assert.equal(play(false), 'defeat')
+  assert.equal(play(true), 'victory')
+})

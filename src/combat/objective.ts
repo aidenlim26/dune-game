@@ -31,8 +31,15 @@ export class Operation implements Objective {
   escort?: number
   readonly squad: number[] = []
   private secured = 0
+  private readonly watch: number[] = []
 
   constructor(readonly army: Army, actors: Fighter[]) {
+    if (army === 'guard' && actors[0].difficulty !== 'recruit') {
+      // Pull from the rear file. These are members of the original twelve.
+      const count = actors[0].difficulty === 'master' ? 3 : 2
+      this.watch.push(...actors.filter(a => hostile(a) && a.z < -6)
+        .sort((a, b) => gap(a, zones.guard[1]) - gap(b, zones.guard[1])).slice(0, count).map(a => a.id))
+    }
     if (army === 'captain') {
       this.escort = actors.find(f => companion(f) && f.rank === 2)!.id
       this.squad.push(this.escort)
@@ -48,6 +55,21 @@ export class Operation implements Objective {
   /** Route the detail outside a duel. Soldiers retain their normal attack
    * permissions at close quarters. Let the bearer wait for their escort. */
   guide(f: Fighter, player: Fighter, order: Order) {
+    const post = this.watch.indexOf(f.id)
+    if (post >= 0) {
+      const flag = zones.guard[1]
+      if (order.target && (gap(order.target, flag) < 4 || gap(order.target, f) < 2.35)) return
+      const x = flag.x + [1.3, -1.3, 0][post]
+      const z = flag.z + (post === 2 ? -.95 : .8)
+      const stationed = Math.hypot(x - f.x, z - f.z) < .32
+      order.mayAttack = order.flank = false
+      order.target = null
+      order.advancing = true
+      order.speed = stationed ? 0 : 3
+      order.x = stationed ? player.x : x
+      order.z = stationed ? player.z : z
+      return
+    }
     const slot = this.squad.indexOf(f.id)
     const bearer = f.id === this.escort
     const station = this.zone
