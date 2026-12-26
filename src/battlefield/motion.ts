@@ -1,4 +1,5 @@
 import { canStage } from '../world/index.ts'
+import type { Kind } from '../shared.ts'
 
 /** One engagement occupies a strip between two rally points. On long strips
  * one side breaks away and the other pursues. They exchange roles on the return.
@@ -33,14 +34,15 @@ const fronts: Strip[][] = [
 
 const tau = 2 * Math.PI
 const smooth = (x: number) => x * x * (3 - 2 * x)
-function ramp(a: number, b: number, x: number) {
+export function ramp(a: number, b: number, x: number) {
   return smooth(Math.min(1, Math.max(0, (x - a) / (b - a))))
 }
 
-function recruit(seed: number, pale: boolean) {
+export function recruit(seed: number, pale: boolean, troop?: Kind) {
   const pick = (n: number) => 0.5 + 0.5 * Math.sin(n * seed)
   return {
-    pale, seed, scale: 0.946 + 0.11 * pick(8.2), breadth: 0.90 + 0.20 * pick(4.8),
+    pale, seed, troop, fall: 0, finish: 0, presence: 1, plume: 0,
+    scale: 0.946 + 0.11 * pick(8.2), breadth: 0.90 + 0.20 * pick(4.8),
     cape: (pale ? 0.54 : 0.73) + 0.35 * pick(9.1), tint: 0.73 + 0.38 * pick(5.9),
     guard: Math.sin(seed * 2.73), reach: 0.88 + 0.15 * pick(7.35),
     x: 0, z: 0, fx: 1, fz: 0,

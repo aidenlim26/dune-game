@@ -7,12 +7,12 @@ import { chromium } from 'playwright'
 const output = resolve('tools/battlefield/.playtest')
 await mkdir(output, { recursive: true })
 const server = await createServer({
-  server: { host: '127.0.0.1', port: 53887, hmr: false }, cacheDir: output + '/vite',
+  server: { host: '127.0.0.1', port: 0, hmr: false, watch: null }, cacheDir: output + '/vite',
   configFile: false, optimizeDeps: { entries: ['tools/battlefield/index.html'] },
 })
 await server.listen()
 const base = server.resolvedUrls.local[0] + 'tools/battlefield/?paused'
-const browser = await chromium.launch({ channel: 'chrome', headless: true })
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-gpu'] })
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
 const events = [], samples = []
 page.on('pageerror', e => events.push(e.message))
@@ -36,7 +36,7 @@ async function load(world) {
   await page.goto(base + (world ? '&world' : ''))
   await page.waitForFunction(() => Boolean(window.study), null, { timeout: 15000 })
 }
-try {
+async function skirmishes() {
   await load(false)
   const high = await snap('front')
   assert.ok(high.visible && high.actors > 0)
@@ -119,8 +119,36 @@ try {
     assert.equal(clip.width, 1920)
     assert.equal(clip.height, 1080)
   }
+}
+async function armies() {
+  await load(true)
+  const baseline = await stats()
+  for (const army of ['guard', 'heavy', 'captain']) {
+    await press('a')
+    await press('0')
+    await page.evaluate(() => window.study.draw(0.54))
+    const front = await snap('army-' + army)
+    assert.equal(front.army, army)
+    assert.ok(front.actors > baseline.actors)
+    await press('4')
+    await snap('army-' + army + '-near')
+    await press('6')
+    await page.evaluate(() => window.study.draw(3.26))
+    await snap('army-' + army + '-breach')
+  }
+  await press('7')
+  const overview = await snap('army-above')
+  assert.ok(overview.actors >= 190)
+  await press('a')
+  await press('0')
+  assert.equal((await stats()).actors, baseline.actors)
+}
+try {
+  const army = process.argv.includes('--army')
+  if (army) await armies()
+  else await skirmishes()
   if (process.argv.includes('--bench')) {
-    await page.goto(base + '&benchmark')
+    await page.goto(base + '&benchmark' + (army ? '&army=guard' : ''))
     await page.waitForFunction(() => Boolean(window.study))
     const benchmark = await page.evaluate(() => window.study.benchmark())
     console.log(benchmark)

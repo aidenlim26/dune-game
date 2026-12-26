@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
 import { createBattlefield } from '../src/battlefield/index.ts'
+import { arrangeArmy, maximum, moveFile } from '../src/battlefield/army.ts'
 import { joint } from '../src/battlefield/figure.ts'
 import { arrangeFronts, movePair, type Warrior } from '../src/battlefield/motion.ts'
 import { Poses } from '../src/battlefield/pose.ts'
@@ -147,4 +148,136 @@ test('disposal releases both batches and pose texture once, preserving other sce
   field.update(1, camera, 1)
   assert.equal(releases, resources.length)
   assert.deepEqual(scene.children, [unrelated])
+})
+
+const armies = ['guard', 'heavy', 'captain'] as const
+
+test('changing armies replaces the company, repeated selection preserves the clock, and solo play restores the skirmishes', () => {
+  const { field, camera, figures, dust, poses, samples } = fixture()
+  field.update(0, camera, 1)
+  const front = figures.geometry.instanceCount
+  const original = poses.image.data!.slice(0, front * joint.count * 12)
+  const company = figures.material.uniforms.company
+  for (const army of armies) {
+    field.setArmy(army)
+    assert.equal(company.value, armies.indexOf(army) + 1)
+    assert.equal(figures.geometry.instanceCount + dust.geometry.instanceCount, 0)
+    const densities = []
+    for (const quality of ['low', 'medium', 'high'] as const) {
+      field.setQuality(quality)
+      for (let i = 0; i < 4; i++) {
+        camera.rotation.y = i * Math.PI / 2
+        field.update(0, camera, 1)
+        assert.ok(figures.geometry.instanceCount >= 8, 'a whole approach was deserted')
+        if (!i) densities.push(figures.geometry.instanceCount)
+      }
+    }
+    assert.ok(densities[0] < densities[1] && densities[1] < densities[2])
+    assert.ok(densities[2] > 2 * front, 'the high setting should visibly outnumber the usual skirmishes')
+    camera.rotation.y = 0
+    field.update(0.69, camera, 1)
+    const frozen = poses.image.data!.slice()
+    field.setArmy(army)
+    field.update(0, camera, 2)
+    assert.deepEqual(poses.image.data, frozen)
+    field.setVisible(false)
+    const n = samples()
+    field.update(50, camera, 1)
+    assert.equal(samples(), n)
+    field.setVisible(true)
+  }
+  field.setArmy(undefined)
+  field.update(0, camera, 1)
+  assert.equal(company.value, 0)
+  assert.equal(figures.geometry.instanceCount, front)
+  assert.deepEqual(poses.image.data!.slice(0, original.length), original)
+  field.dispose()
+})
+
+test('the entire width of each formation clears the playable ring and scenery', () => {
+  const files = arrangeArmy('guard')
+  assert.ok(files.length * 4 >= 200)
+  assert.equal(maximum, files.length * 5)
+  for (const f of files) {
+    const steps = Math.ceil(8 * f.length)
+    for (let i = 0; i <= steps; i++) {
+      const d = (2 * i / steps - 1) * f.length
+      for (const side of [-0.73, 0, 0.73]) {
+        const x = f.x + f.dx * d - f.dz * side
+        const z = f.z + f.dz * d + f.dx * side
+        assert.ok(Math.hypot(x, z) > 22 && canStage(x, z), `blocked route ${f.block}/${f.column} at ${x},${z}`)
+      }
+    }
+  }
+})
+
+test('the three enemies carry different guard stances and target the same blade contact as their opponent', () => {
+  const rig = new Poses(1, groundHeight)
+  const raised = []
+  for (const army of armies) {
+    const f = arrangeArmy(army)[0]
+    const a = f.allies[0], b = f.enemies[0]
+    moveFile(f, 0)
+    const rear = f.enemies[1]
+    const y = groundHeight(rear.x, rear.z)
+    rig.write(0, rear, y, y, 0)
+    raised.push(rig.data[joint.blade * 12 + 5] / rear.reach)
+    const t = f.tempo * 0.5 - f.offset
+    moveFile(f, t)
+    assert.equal(b.cut, 1)
+    assert.equal(b.thrust, army === 'guard')
+    assert.equal(b.sweep, army === 'captain')
+    assert.equal(a.parry, 1)
+    const ay = groundHeight(a.x, a.z), by = groundHeight(b.x, b.z)
+    rig.write(0, a, ay, by, t)
+    const crossing = meetPoint(a, ay, rig.data)
+    rig.write(0, b, by, ay, t)
+    assert.ok(crossing.distanceTo(meetPoint(b, by, rig.data)) < 0.001)
+  }
+  assert.ok(Math.abs(raised[0]) < 0.07 && raised[1] > 0.55 && raised[2] > 0.95)
+})
+
+test('both sides can break through and relieve casualties without crossing terrain or stretching a fallen limb', () => {
+  const rig = new Poses(1, groundHeight)
+  for (const army of armies) {
+    const files = arrangeArmy(army)
+    for (const f of files) {
+      const period = f.impact + f.advance
+      const fallen = new Set<string>()
+      for (let i = 0; i < 132; i++) {
+        const t = 2 * period * i / 132
+        moveFile(f, t)
+        assert.ok(f.count === 4 || f.count === 5)
+        for (let j = 0; j < f.count; j++) {
+          const w = f.line[j]
+          assert.equal(w.troop, w.pale ? army : 'rider')
+          assert.ok(Math.hypot(w.x, w.z) > 22 && canStage(w.x, w.z))
+          assert.ok(Math.abs(Math.hypot(w.fx, w.fz) - 1) < 1e-6)
+          if (w.fall === 1) fallen.add(w.troop!)
+          if (!w.fall || i % 3 !== 0) continue
+          const y = groundHeight(w.x, w.z)
+          rig.write(0, w, y, y, t)
+          assert.ok(rig.data.every(Number.isFinite))
+          for (const start of [joint.left, joint.right]) {
+            for (let k = start; k < start + 5; k++) {
+              const n = 12 * k + 1
+              const length = Math.hypot(rig.data[n], rig.data[n + 4], rig.data[n + 8])
+              assert.ok(Math.abs(length - 1) < 0.01, 'boot sliding down a dune overextended the knee')
+            }
+          }
+        }
+      }
+      assert.deepEqual(fallen, new Set([army, 'rider']))
+      // The reserve that crosses the gap becomes the lead without a visible jump.
+      const boundary = Math.ceil((f.offset + 0.1) / period) * period - f.offset
+      moveFile(f, boundary - 0.0001)
+      const before = f.line.slice(0, f.count).filter(w => w.presence > 0.99).map(w => ({ w, x: w.x, z: w.z }))
+      moveFile(f, boundary + 0.0001)
+      assert.equal(before.length, 4)
+      for (const { w, x, z } of before) {
+        assert.ok(f.line.slice(0, f.count).includes(w))
+        assert.ok(Math.hypot(w.x - x, w.z - z) < 0.001)
+      }
+    }
+  }
 })
