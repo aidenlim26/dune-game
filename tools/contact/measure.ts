@@ -9,6 +9,7 @@
  * --positions adds the event, nearest target sample, blade root and tip in
  * defender space. --summary groups actual contacts by attack and defence.
  */
+import { pathToFileURL } from 'node:url'
 import { Vector3 } from 'three'
 import type { Attack, CombatEvent, Kind } from '../../src/shared.ts'
 import { STEP } from '../../src/shared.ts'
@@ -61,7 +62,7 @@ function pair(c: Case) {
   return { source, actor, target, victim, advance, dispose() { actor.dispose(); victim.dispose() } }
 }
 
-function probe(c: Case) {
+export function probe(c: Case, positions = false) {
   const real = pair(c)
   const ghost = pair(c)
   let eventFrame = -1
@@ -141,39 +142,8 @@ function probe(c: Case) {
 
 const kinds: Kind[] = ['rider', 'guard', 'heavy', 'captain']
 const moves: Attack[] = ['cut', 'backcut', 'sweep', 'reverse', 'collar', 'heavy', 'thrust', 'overhead', 'rise']
-const full = process.argv.includes('--full')
-const positions = process.argv.includes('--positions')
-const selected = process.argv.find(x => x.startsWith('--moves='))?.slice(8).split(',')
-if (selected?.some(x => !moves.includes(x as Attack))) throw Error('Unknown move. Use ' + moves.join(', '))
-const results: ReturnType<typeof probe>[] = []
-// Keep the wardrobe geometry alive between trials. Each trial gets fresh
-// bone transforms, animation history, stamina and hit records.
-const wardrobe = kinds.map(kind => createFighter(kind))
-try {
-  for (const attacker of full ? kinds : kinds.slice(0, 2)) {
-    const defender = attacker === 'rider' ? 'guard' : 'rider'
-    for (const move of moves) {
-      if (selected && !selected.includes(move)) continue
-      if (move === 'rise' && attacker !== 'rider') continue
-      const data = MOVES[move]
-      const limit = data.reach + data.lunge + targetProfile(move).depth
-      const normal = move === 'reverse' ? 1.30 : 1.70
-      const ranges = full ? [1.1, 1.45, normal, limit - 0.035, limit + 0.051] : [normal]
-      for (const range of ranges) {
-        const angles = full && data.sweep && range === 1.45 ? [-0.45, 0, 0.45] : [0]
-        for (const angle of angles) {
-          for (const defense of ['open', 'guard', 'parry'] as const) {
-            if (move === 'rise' && defense !== 'open') continue
-            results.push(probe({ attacker, defender, move, defense, range, angle }))
-          }
-        }
-      }
-    }
-  }
-} finally {
-  for (const rig of wardrobe) rig.dispose()
-}
-function summary() {
+
+function summary(results: ReturnType<typeof probe>[]) {
   const groups = []
   for (const attack of ['all', ...moves]) {
     for (const defended of [false, true]) {
@@ -197,6 +167,40 @@ function summary() {
   return groups
 }
 
-const report = process.argv.includes('--summary') ? summary() : results
-if (process.argv.includes('--json')) console.log(JSON.stringify(report))
-else console.table(report)
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const full = process.argv.includes('--full')
+  const positions = process.argv.includes('--positions')
+  const selected = process.argv.find(x => x.startsWith('--moves='))?.slice(8).split(',')
+  if (selected?.some(x => !moves.includes(x as Attack))) throw Error('Unknown move. Use ' + moves.join(', '))
+  const results: ReturnType<typeof probe>[] = []
+  // Keep the wardrobe geometry alive between trials. Each trial gets fresh
+  // bone transforms, animation history, stamina and hit records.
+  const wardrobe = kinds.map(kind => createFighter(kind))
+  try {
+    for (const attacker of full ? kinds : kinds.slice(0, 2)) {
+      const defender = attacker === 'rider' ? 'guard' : 'rider'
+      for (const move of moves) {
+        if (selected && !selected.includes(move)) continue
+        if (move === 'rise' && attacker !== 'rider') continue
+        const data = MOVES[move]
+        const limit = data.reach + data.lunge + targetProfile(move).depth
+        const normal = move === 'reverse' ? 1.30 : 1.70
+        const ranges = full ? [1.1, 1.45, normal, limit - 0.035, limit + 0.051] : [normal]
+        for (const range of ranges) {
+          const angles = full && data.sweep && range === 1.45 ? [-0.45, 0, 0.45] : [0]
+          for (const angle of angles) {
+            for (const defense of ['open', 'guard', 'parry'] as const) {
+              if (move === 'rise' && defense !== 'open') continue
+              results.push(probe({ attacker, defender, move, defense, range, angle }, positions))
+            }
+          }
+        }
+      }
+    }
+  } finally {
+    for (const rig of wardrobe) rig.dispose()
+  }
+  const report = process.argv.includes('--summary') ? summary(results) : results
+  if (process.argv.includes('--json')) console.log(JSON.stringify(report))
+  else console.table(report)
+}
