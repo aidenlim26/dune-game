@@ -4,7 +4,7 @@ A single-player melee game on three worlds. Lead eleven riders across sunlit dun
 
 ![Windscar main menu and the rider in the Salt Pass](media/Windscar.jpg)
 
-## Play V5
+## Play V6
 
 Use a desktop browser with graphics acceleration, a keyboard and a mouse. On macOS, double-click **Play Windscar.command**. For a fresh checkout, install Node.js 22.12 or newer, then run the following in the repository.
 
@@ -14,6 +14,8 @@ npm run play
 ```
 
 Open the address printed in Terminal, normally [127.0.0.1:4173](http://127.0.0.1:4173/). The launcher serves only a snapshot of the packaged files on this computer. Press Control-C in the terminal to stop it. For development use `npm run dev`.
+
+Start with **Army clash → Objectives → Ivory Legion** to rally at the ridge and take the standard. **Quick clash** remains the default. Choose **Practice duel → Blade drills** for a short parry, riposte and feint lesson. Read the [V6 controls, objectives and balance checks](docs/V6.md).
 
 Choose **Army clash** and hover over an army to see its battlefield. In **Practice duel**, the same choice gives you one opponent on that world. Drag a model to turn it or adjust the height of the view. Scroll to zoom and double-click to reset. The keyboard equivalents are **[** and **]** to turn, **−** and **+** to zoom and **Home** to reset.
 
@@ -43,7 +45,7 @@ Open **Controls → Armory** or visit [the Armory on the default local server](h
 | --- | --- |
 | ![Ash Guard advancing under a black sun](media/Foundry.jpg) | ![Vermilion Court on the rain-soaked shore](media/Enfeil.jpg) |
 
-The [battle rules](docs/War.md) cover all 24 active fighters. Line soldiers, veterans and champions have different strength, timing and tactics. Watch for decorated shoulders on higher ranks. Riders and defenders can fall permanently. Your team must defeat all twelve defenders while you survive. The more distant companies show how the battle is going beyond the playable area.
+The [battle rules](docs/War.md) cover all 24 active fighters. Line soldiers, veterans and champions have different strength, timing and tactics. Watch for decorated shoulders on higher ranks. Riders and defenders can fall permanently. In Quick clash, your team must defeat all twelve defenders while you survive. Objectives has two stages on each world, with a 90-second limit. The more distant companies show how the battle is going beyond the playable area.
 
 ## Controls
 
@@ -58,10 +60,10 @@ The [battle rules](docs/War.md) cover all 24 active fighters. Line soldiers, vet
 | Guard, timed parry, riposte | Hold right, tap right before impact, attack after a block |
 | Thrust, running lunge | Q or wheel up, sprint forward into Q |
 | Overhead, break a guard | Wheel down or middle click, F |
-| Redirect an early windup | Begin a cut, then press Q |
+| Redirect an early windup | Begin a cut or overhead, then press Q |
 | Roll, backward roll | Direction + Space, Space alone |
 | Ambush from sand, ash or the wet shore | Z. Use A or D for a close sidestep |
-| Lock or release, cycle targets | Tab, X |
+| Lock or release, switch to a nearby threat | Tab, X. Tap X again to cycle |
 | First or third person, close or wide framing | V, C |
 | Pause, mute, hide the display | Escape or P, M, H |
 | Retry from the result | R |
@@ -70,7 +72,7 @@ Choose **Controls → Move viewer** to study the sweep, reverse grip and high cu
 
 **Practice duel** lets you face a sentinel, ironclad or blade captain. **The Salt Pass** has three waves and five opponents. **Gauntlet** has eight waves and eighteen opponents. The arrows beside Difficulty change the next encounter.
 
-Select **Watch last exchange** on the result screen for a cinematic replay. Drag to orbit, scroll to zoom, press Space to pause, or press the right arrow to advance one simulation tick. The diamond marks the lethal contact. Replay controls include quarter, half and normal speed. H hides the overlay. Escape returns to the result.
+After a lethal finish, select **Watch last exchange** on the result screen for a cinematic replay. Drag to orbit, scroll to zoom, press Space to pause, or press the right arrow to advance one simulation tick. The diamond marks the lethal contact. Replay controls include quarter, half and normal speed. H hides the overlay. Escape returns to the result.
 
 | Sand ambush | First-person guard |
 | --- | --- |
@@ -100,7 +102,7 @@ A basic cut takes 170 ms to reach the active phase, down from 235 ms. The whole 
 
 Veteran is the default. Guards can work around the player's sides. Ironclads brace, and the captain can feint or counter repeated attacks. Recruit gives more time to react. Master shortens the warning.
 
-Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3), [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4) or [V4 and V5](https://github.com/aidenlim26/dune-game/compare/V4...V5).
+Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3), [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4) [V4 and V5](https://github.com/aidenlim26/dune-game/compare/V4...V5) or [V5 and V6](https://github.com/aidenlim26/dune-game/compare/V5...V6).
 
 ## Inside the build
 
@@ -120,6 +122,7 @@ Windscar uses hand-built geometry, original movement and three custom arenas. Th
 ```sh
 npm run check
 npm run test:browser
+npm run test:v6
 node tools/qa/worlds.mjs low
 node tools/qa/armies.mjs --profile
 node tools/qa/front.mjs captain veteran

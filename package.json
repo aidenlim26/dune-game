@@ -1,6 +1,6 @@
 {
   "name": "windscar",
-  "version": "5.0.0",
+  "version": "6.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,7 +15,8 @@
     "lint": "oxlint src tests tools --ignore-pattern '**/*.py'",
     "check": "npm run lint && npm test && npm run build",
     "play": "npm run build && node tools/launch.mjs",
-    "test:browser": "node tools/qa/routes.mjs && node tools/qa/replay.mjs && node tools/qa/blades.mjs && node tools/qa/layout.mjs && node tools/qa/breakthrough.mjs && node tools/qa/armies.mjs && node tools/qa/worlds.mjs high"
+    "test:browser": "node tools/qa/routes.mjs && node tools/qa/replay.mjs && node tools/qa/blades.mjs && node tools/qa/layout.mjs && node tools/qa/breakthrough.mjs && node tools/qa/armies.mjs && node tools/qa/worlds.mjs high",
+    "test:v6": "node tools/qa/v6.mjs"
   },
   "dependencies": {
     "@fontsource/barlow-semi-condensed": "^6.0.0",

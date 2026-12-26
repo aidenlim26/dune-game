@@ -94,6 +94,24 @@ try {
       await screen('title')
       await until(() => document.querySelector('#view').dataset.world === 'Arrakis')
     }
+    // Check the public build with no development state or automation hooks.
+    for (const [panel, mode, rival, mission] of [
+      ['armies', 'objective', 'guard', 'Rally two riders at the ridge'],
+      ['duel', 'training', 'captain', 'Parry the overhead'],
+    ]) {
+      await click(panel)
+      await click(mode)
+      await click(rival)
+      await screen('playing')
+      await until(text => document.pointerLockElement && document.querySelector('#mission').textContent === text, mission)
+      assert.ok(await page.isVisible('#task-cue'))
+      assert.equal(await state(), undefined)
+      await shot(mode + '-release')
+      await press('p')
+      await screen('paused')
+      await click('title')
+      await screen('title')
+    }
     await page.reload()
     await screen('title')
     await click('settings')
