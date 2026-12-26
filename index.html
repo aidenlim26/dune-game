@@ -25,6 +25,7 @@
     </div>
     <nav class="menu" aria-label="Main menu">
       <button data-do="battle" id="begin">Enter battle</button>
+      <button data-do="rush">Breakthrough <span class="formation">3 v 5</span></button>
       <button data-do="duel">Practice duel</button>
       <button data-do="gauntlet">Gauntlet</button>
       <button data-do="controls">Controls</button>
@@ -69,7 +70,7 @@
     <div class="kicker" id="result-detail"></div>
     <h2 id="result-heading" aria-live="polite"></h2>
     <dl class="score">
-      <div><dt>Defeated</dt><dd id="stat-kills"></dd></div>
+      <div><dt id="stat-kills-label">Defeated</dt><dd id="stat-kills"></dd></div>
       <div><dt>Parries</dt><dd id="stat-parries"></dd></div>
       <div><dt>Time</dt><dd id="stat-time"></dd></div>
     </dl>

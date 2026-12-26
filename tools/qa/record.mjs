@@ -6,7 +6,7 @@ import { browse } from './browse.mjs'
 // Capture the game canvas and the game's own Web Audio mix. This does not
 // request a microphone, desktop capture, or access to an existing profile.
 const take = process.argv[2] ?? 'ambush'
-assert.ok(['ambush', 'duel', 'battle', 'eyes', 'wide', 'footwork'].includes(take))
+assert.ok(['ambush', 'duel', 'battle', 'eyes', 'wide', 'footwork', 'rush'].includes(take))
 const label = 'record-' + take
 const early = (take === 'ambush' || take === 'footwork')
 const duelist = take === 'duel' || take === 'eyes'
@@ -92,7 +92,7 @@ await browse(label, async ({ page, state, click, press, screen, until, output, j
   if (duelist || take === 'ambush') {
     await click('duel')
     await click(take === 'ambush' ? 'guard' : 'captain')
-  } else await click('battle')
+  } else await click(take === 'rush' ? 'rush' : 'battle')
   await until(() => window.windscar().time > .15 && window.windscar().lockedPointer && !!window.filmMix)
   await press('Tab')
   const info = await start(page)
@@ -150,7 +150,7 @@ await browse(label, async ({ page, state, click, press, screen, until, output, j
     const gap = distance(s.player, enemy)
     const incoming = enemy.phase === 'windup' && gap < 2.65
     const counter = s.player.riposte > 0
-    const wait = !s.parries && s.waveTime < 3.6 && (duelist || s.wave === 2)
+    const wait = !s.parries && s.waveTime < 3.6 && (duelist || s.wave === 2 || take === 'rush')
     await block(!counter && ((incoming && enemy.phaseT > .81) || guard && enemy.phase === 'active'))
     if (guard || wait || s.player.stamina < 14) {
       await advance(false)

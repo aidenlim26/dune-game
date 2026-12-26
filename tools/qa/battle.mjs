@@ -3,7 +3,8 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { browse } from './browse.mjs'
 
-const mode = process.argv.includes('--gauntlet') ? 'gauntlet' : 'battle'
+const rush = process.argv.includes('--rush')
+const mode = rush ? 'rush' : process.argv.includes('--gauntlet') ? 'gauntlet' : 'battle'
 const difficulty = process.argv.includes('--veteran') ? 'veteran' : 'recruit'
 const metricsOnly = process.argv.includes('--profile')
 const name = mode + '-' + difficulty + (metricsOnly ? '-performance' : '')
@@ -65,6 +66,16 @@ await browse(name, async ({ press, click, page, state, until, shot, output, jour
     const events = s.events.filter(e => e.at > (ledger.at(-1)?.at ?? -1))
     ledger.push(...events)
     if (s.screen !== 'playing') break
+    if (rush) {
+      assert.equal(s.allies.length, 2)
+      assert.equal(s.enemies.length, 5)
+      if (s.target !== undefined) assert.ok(s.enemies.some(enemy => enemy.id === s.target))
+      for (const event of events) {
+        if (event.target === undefined) continue
+        const enemy = id => s.enemies.some(other => other.id === id)
+        assert.notEqual(enemy(event.source), enemy(event.target), 'No friendly contact')
+      }
+    }
     if (s.wave !== wave) {
       wave = s.wave
       console.log('wave', wave, 'hp', p.hp, 'kills', s.kills, now.toFixed(2))
@@ -80,7 +91,7 @@ await browse(name, async ({ press, click, page, state, until, shot, output, jour
     }
     const gap = distance(p, enemy)
     const incoming = enemy.phase === 'windup' && gap < 2.7
-    const waiting = s.wave === 2 && !s.parries && s.waveTime < 3.4
+    const waiting = (s.wave === 2 || rush) && !s.parries && s.waveTime < 3.4
     const risk = p.stamina < 16
     const ready = p.action === 'idle' || p.action === 'guard' || (p.phase === 'recover' && p.phaseT > .44)
     if (s.parries && !shotParry) {
@@ -107,7 +118,15 @@ await browse(name, async ({ press, click, page, state, until, shot, output, jour
     } else if (gap < 2.26 && (p.riposte || gap > 1.67)) {
       await press('q')
     } else if (gap < 1.9) {
-      if (combo++ % 3 === 2 && enemy.kind !== 'captain') await page.mouse.wheel(0, 50)
+      if (rush) {
+        const attack = ['r', 'z', 'sweep'][combo++ % 3]
+        if (attack === 'sweep') {
+          await page.keyboard.down('Shift')
+          await page.mouse.down()
+          await page.mouse.up()
+          await page.keyboard.up('Shift')
+        } else await press(attack)
+      } else if (combo++ % 3 === 2 && enemy.kind !== 'captain') await page.mouse.wheel(0, 50)
       else {
         await page.mouse.down()
         await page.mouse.up()
@@ -140,7 +159,25 @@ await browse(name, async ({ press, click, page, state, until, shot, output, jour
   await shot('result', true)
   assert.equal(result.screen, 'victory')
   assert.equal(result.kills, mode === 'gauntlet' ? 18 : 5)
-  assert.equal(result.wave, mode === 'gauntlet' ? 8 : 3)
+  assert.equal(result.wave, rush ? 1 : mode === 'gauntlet' ? 8 : 3)
+  if (rush) {
+    assert.equal(await page.innerText('#stat-kills-label').then(s => s.toLowerCase()), 'team kills')
+    assert.equal(await page.textContent('#stat-kills'), '5')
+    await click('replay')
+    await until(() => window.windscar().replay?.time > .1)
+    const replay = (await state()).replay
+    assert.ok(result.enemies.some(e => e.id === replay.victim))
+    assert.ok([0, 1, 2].includes(replay.attacker))
+    await until(() => {
+      const clip = window.windscar().replay
+      return clip.time >= clip.impact - .09
+    }, undefined, 16000)
+    await press('Space')
+    await shot('replay-contact')
+    await press('Escape')
+    await until(() => window.windscar().screen === 'victory')
+    assert.equal((await state()).kills, 5)
+  }
 }, {
   width: 1920, height: 1080,
   args: process.argv.includes('--uncapped') ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : [],

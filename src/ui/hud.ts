@@ -2,7 +2,8 @@ import { Vector3 } from 'three'
 import type { CameraRig } from '../play/camera.ts'
 import type { Preferences } from '../play/preferences.ts'
 import type { Actor, CombatEvent, Match, Mode } from '../shared.ts'
-import { SAND_COOLDOWN } from '../shared.ts'
+import { companion, hostile, SAND_COOLDOWN } from '../shared.ts'
+import { MOVES } from '../combat/moves.ts'
 import { clamp, signedAngle, heading } from '../combat/geometry.ts'
 import { node, titles } from './menu.ts'
 
@@ -20,10 +21,20 @@ function meter(el: HTMLElement, amount: number) {
 function objective(match: Match, mode: Mode) {
   if (match.waveTime < 0) return 'Reinforcements approaching'
   if (mode === 'duel') return 'Defeat the ' + titles[match.actors[1].kind as keyof typeof titles].toLowerCase()
+  const left = match.actors.reduce((n, a) => n + Number(hostile(a) && a.hp > 0), 0)
+  if (mode === 'rush') return left === 1 ? 'One defender left' : left + ' defenders left'
   if (match.wave === 1) return 'Ambush the sentry'
   if (mode === 'battle' && match.wave === match.waves) return 'Defeat the captain'
-  const left = match.actors.reduce((n, a) => n + Number(a !== match.player && a.hp > 0), 0)
   return left === 1 ? 'One enemy remains' : left + ' enemies remain'
+}
+
+function stageName(match: Match, mode: Mode) {
+  if (mode === 'duel') return 'Practice duel'
+  if (mode === 'rush') {
+    const riders = match.actors.reduce((n, a) => n + Number(companion(a) && a.hp > 0), 0)
+    return 'Breakthrough  ·  ' + ['Alone', '1 ally', '2 allies'][riders]
+  }
+  return (mode === 'gauntlet' ? 'Gauntlet' : 'Wave') + '   ' + match.wave + ' / ' + match.waves
 }
 
 export class Hud {
@@ -86,6 +97,7 @@ export class Hud {
   onEvent(e: CombatEvent, match: Match) {
     const own = e.source === match.player.id
     const toPlayer = e.target === match.player.id
+    if (!own && !toPlayer) return
     if (e.type === 'burrow' && own) this.usedSand = true
     if (e.type === 'swing' && own) this.engaged = true
     if (e.type === 'exhausted' && own) this.message('Exhausted')
@@ -134,8 +146,7 @@ export class Hud {
     meter(this.hurt, r)
     meter(this.stamina, p.stamina / p.maxStamina)
     text(this.hp, String(Math.ceil(p.hp)))
-    text(this.stage, this.mode === 'duel' ? 'Practice duel' :
-      (this.mode === 'gauntlet' ? 'Gauntlet' : 'Wave') + '   ' + match.wave + ' / ' + match.waves)
+    text(this.stage, stageName(match, this.mode))
     text(this.mission, objective(match, this.mode))
     const cooldown = p.sandCooldown
     this.ability.classList.toggle('cooling', cooldown > 0)
@@ -158,6 +169,28 @@ export class Hud {
     return { x: (.5 + point.x * .5) * this.width, y: (.5 - point.y * .5) * this.height }
   }
 
+  private ally(a: Actor, rig: CameraRig) {
+    if (a.hp <= 0 || a.action === 'burrow') return
+    const anchor = this.project(aimPoint.set(a.x, a.action === 'roll' ? 1.37 : 2, a.z), rig)
+    if (!anchor || (this.prefs.crosshair &&
+      Math.hypot(anchor.x - this.width / 2, anchor.y - this.height / 2) < 24 * this.unit)) return
+    // A single two-tone notch echoes the turquoise wrap. Leave the shoulder
+    // line clear so the adjacent defender's blade stays readable.
+    const c = this.ctx
+    c.save()
+    c.translate(anchor.x, anchor.y)
+    c.scale(this.unit, this.unit)
+    c.beginPath()
+    c.moveTo(-7, -4); c.lineTo(0, 0); c.lineTo(7, -4)
+    c.lineWidth = 4.8
+    c.strokeStyle = '#0c2928d9'
+    c.stroke()
+    c.lineWidth = 2.35
+    c.strokeStyle = '#98ffec'
+    c.stroke()
+    c.restore()
+  }
+
   private enemy(a: Actor, match: Match, rig: CameraRig, focus: Actor | null) {
     if (a === match.player || a.hp <= 0 || a.kind === 'rider') return
     const dx = a.x - match.player.x
@@ -165,7 +198,9 @@ export class Hud {
     const range = Math.hypot(dx, dz)
     const locked = a === focus
     const c = this.ctx
-    const danger = a.phase === 'windup' && range < 3.5
+    const danger = a.phase === 'windup' && range < 3.5 && (this.mode !== 'rush' ||
+      (a.attack && Math.abs(signedAngle(heading(-dx, -dz) - a.yaw)) <
+        Math.abs(MOVES[a.attack].sweep) * Math.PI / 180 + .47))
     const center = this.project(aimPoint.set(a.x, rig.isFirst ? 1.3 : 1.49, a.z), rig)
     if (!center) {
       if (!danger && !locked && range > 4.2) return
@@ -337,7 +372,10 @@ export class Hud {
     this.indicators(match, rig)
     this.ctx.clearRect(0, 0, this.width, this.height)
     const foe = rig.target(match)
-    for (const actor of match.actors) this.enemy(actor, match, rig, foe)
+    for (const actor of match.actors) {
+      if (companion(actor)) this.ally(actor, rig)
+      else this.enemy(actor, match, rig, foe)
+    }
     this.drawImpact(rig)
     this.sight(match.player)
   }

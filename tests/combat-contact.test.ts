@@ -261,5 +261,5 @@ test('a chained backcut can still charge before release without a second attack 
   assert.equal(player.attack, 'backcut')
   for (let i = 0; i < 120; ++i) step(true)
   assert.deepEqual(events.filter(e => e.type === 'swing').map(e => e.attack), ['cut', 'heavy'])
-  assert.equal(player.stamina, 100 - MOVES.cut.cost - MOVES.heavy.cost)
+  assert.equal(player.stamina, player.maxStamina - MOVES.cut.cost - MOVES.heavy.cost)
 })

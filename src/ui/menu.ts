@@ -10,11 +10,12 @@ export const node = <T extends HTMLElement = HTMLElement>(id: string): T => {
 }
 
 export type Duelist = Exclude<Kind, 'rider'>
-export const modeName = { battle: 'The Salt Pass', gauntlet: 'Gauntlet', duel: 'Practice duel' } as const
+export const modeName = { battle: 'The Salt Pass', rush: 'Breakthrough', gauntlet: 'Gauntlet', duel: 'Practice duel' } as const
 export const titles = { guard: 'Sentinel', heavy: 'Ironclad', captain: 'Blade captain' } as const
 
 const notes: Record<string, string> = {
   battle: 'Break through three waves and defeat the captain.',
+  rush: 'Join two riders and take down five defenders.',
   duel: 'Choose a single opponent and perfect your timing.',
   gauntlet: 'Survive eight waves against eighteen soldiers.',
   controls: 'Review movement, blade work and camera controls.',
@@ -157,7 +158,7 @@ export class Menu {
           this.show()
         }
         break
-      case 'battle': case 'gauntlet':
+      case 'battle': case 'rush': case 'gauntlet':
         this.handlers.run(key)
         break
       case 'guard': case 'heavy': case 'captain':
@@ -232,6 +233,7 @@ export class Menu {
       if (result) {
         node('result-detail').textContent = label
         node('result-heading').textContent = screen === 'victory' ? 'Victory' : 'Defeat'
+        node('stat-kills-label').textContent = this.flow.mode === 'rush' ? 'Team kills' : 'Defeated'
         node('stat-kills').textContent = String(match.kills)
         node('stat-parries').textContent = String(parries)
         node('stat-time').textContent = formatTime(match.time)

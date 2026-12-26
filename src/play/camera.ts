@@ -1,5 +1,6 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import type { Actor, Attack, CombatEvent, Match } from '../shared.ts'
+import { hostile } from '../shared.ts'
 import type { Preferences } from './preferences.ts'
 import { clamp, heading, signedAngle, smooth } from '../combat/geometry.ts'
 
@@ -9,6 +10,7 @@ const blend = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 const stand = -0.204
 const first = -0.10
 const distance = (a: Actor, b: Actor) => Math.hypot(a.x - b.x, a.z - b.z)
+const liveOpponent = (a: Actor) => hostile(a) && a.hp > 0
 const bearing = (a: Actor, b: Actor) => heading(b.x - a.x, b.z - a.z)
 
 // Transfer weight along the optical axis, with a small bank towards the
@@ -24,7 +26,7 @@ export function pickOpponent(match: Match, yaw: number, skip = -1) {
   let best: Actor | null = null
   let cost = Infinity
   for (const a of match.actors) {
-    if (a === match.player || a.hp <= 0 || a.id === skip) continue
+    if (!liveOpponent(a) || a.id === skip) continue
     const d = distance(match.player, a)
     const rel = Math.abs(signedAngle(bearing(match.player, a) - yaw))
     const score = d + rel * 3 + (rel > Math.PI / 2 ? 5 : 0)
@@ -107,7 +109,7 @@ export class CameraRig {
 
   target(match: Match): Actor | null {
     if (!this.locked) return null
-    return match.actors.find(a => a.id === this.lockId && a.hp > 0) ?? null
+    return match.actors.find(a => a.id === this.lockId && liveOpponent(a)) ?? null
   }
 
   toggleLock(match: Match) {
@@ -117,7 +119,7 @@ export class CameraRig {
 
   cycle(match: Match) {
     if (!this.locked) return this.toggleLock(match)
-    const living = match.actors.filter(a => a !== match.player && a.hp > 0)
+    const living = match.actors.filter(liveOpponent)
     const current = living.findIndex(a => a.id === this.lockId)
     this.lockId = living.length ? living[(current + 1) % living.length].id : -1
     return this.locked
@@ -139,6 +141,7 @@ export class CameraRig {
   onEvent(e: CombatEvent, playerId: number) {
     if (e.type === 'wave' && this.locked) this.lockId = e.source
     const incoming = e.target === playerId
+    if (!incoming && e.source !== playerId) return
     const amount = e.type === 'death' ? 0.68 :
       e.type === 'parry' ? 0.53 : e.type === 'block' ? 0.28 :
       e.type === 'break' ? 0.64 : e.type === 'hit' ?
@@ -222,7 +225,7 @@ export class CameraRig {
     // on a shallow arc as opponents close, to see their hands over the hood.
     let nearest = 4.2
     for (const a of match.actors) {
-      if (a.id === player.id || a.hp <= 0) continue
+      if (!liveOpponent(a)) continue
       const d = distance(a, player)
       if (d < nearest && Math.abs(signedAngle(bearing(player, a) - yaw)) < 1.25) nearest = d
     }

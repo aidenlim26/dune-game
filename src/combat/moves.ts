@@ -32,14 +32,17 @@ export interface Move {
   sweep: number
 }
 
+// At 120 Hz a straight cut must still have a sample over the sternum at
+// full extension. Move 11 ms from recovery into the forward arc, keeping
+// its 549 ms cycle and reach. The return cut has its own earlier windup.
 const cut: Move = {
-  windup: 0.17, active: 0.119, recover: 0.26, reach: 1.21, lunge: 0.40,
+  windup: 0.17, active: 0.130, recover: 0.249, reach: 1.21, lunge: 0.40,
   damage: 35, cost: 10, pressure: 22, sweep: 74,
 }
 
 export const MOVES: Record<Attack, Move> = {
   cut,
-  backcut: { ...cut, windup: 0.155, recover: 0.245, damage: 36, sweep: -74 },
+  backcut: { ...cut, windup: 0.155, active: 0.119, recover: 0.245, damage: 36, sweep: -74 },
   sweep: {
     windup: 0.235, active: 0.177, recover: 0.34, reach: 1.23, lunge: 0.61,
     damage: 39, cost: 17, pressure: 29, sweep: 94,

@@ -1,8 +1,9 @@
 import type { CombatEvent } from '../shared.ts'
+import { opposed } from '../shared.ts'
 import type { Fighter, Notify } from './fighter.ts'
-import { heading, smooth } from './geometry.ts'
-import { inGuardCone, previewGuards, worldContact } from './intercept.ts'
-import { bladeReach, bladeYaw, BODY_RADIUS, MOVES, ROLE, SKILL, TARGET_DEPTH, touches } from './moves.ts'
+import { arcTouches, heading, smooth } from './geometry.ts'
+import { inGuardCone, previewGuards, riseLegHeight, worldContact } from './intercept.ts'
+import { bladeReach, bladeYaw, BODY_RADIUS, MOVES, ROLE, SKILL, TARGET_DEPTH, targetProfile, touches } from './moves.ts'
 
 /** Project penetrations out of both bodies. Recheck the arena after every
  * correction so a roll into a group at the rim cannot push anyone outside. */
@@ -58,13 +59,13 @@ function torso(target: Fighter) {
   }
 }
 
-function impact(source: Fighter, target: Fighter, center: { x: number, z: number }, emit: Notify) {
+function impact(source: Fighter, target: Fighter, center: { x: number, z: number }, emit: Notify, legHeight?: number) {
   const attack = source.attack!
   const move = MOVES[attack]
   const yaw = heading(center.x - source.x, center.z - source.z)
-  const player = source.kind === 'rider'
-  const power = ROLE[source.kind].damage * (player ? 1 : SKILL[source.difficulty].damage)
-  const punish = player && attack === 'heavy' && target.leavesOpening
+  const rider = source.kind === 'rider'
+  const power = ROLE[source.kind].damage * (rider ? 1 : SKILL[source.difficulty].damage)
+  const punish = rider && attack === 'heavy' && target.leavesOpening
   const plated = target.kind === 'heavy' || target.kind === 'captain'
   const seam = attack === 'collar' && plated
   const base = move.damage + (source.driving ? 9 : 0) + (seam ? 8 : 0)
@@ -75,7 +76,10 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
   const point = attack === 'kick' ? {
     x: target.x + Math.sin(yaw) * TARGET_DEPTH,
     z: target.z + Math.cos(yaw) * TARGET_DEPTH,
-  } : worldContact(source, target, attack, defended, center)
+  } : worldContact(source, target, attack, defended, center, legHeight)
+  // A low upswing can pass between the feet before catching the next leg.
+  if (!point) return false
+  source.contacted.add(target.id)
   const event: CombatEvent = {
     type: 'hit', source: source.id, target: target.id, attack, yaw,
     ...point, riposte: source.counter,
@@ -89,7 +93,7 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
     source.impulse(yaw + Math.PI, 2.8, 0.62, attack)
     source.bladeClash = { attack, phaseT }
     emit({ ...event, type: 'parry' })
-    return
+    return true
   }
 
   if (guarded) {
@@ -101,7 +105,7 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
       source.deflected = true
       source.bladeClash = { attack, phaseT: source.phaseT }
       emit({ ...event, type: 'block' })
-      return
+      return true
     }
     event.type = 'break'
   }
@@ -122,6 +126,7 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
   } else if (!kick || target.ready) {
     target.stagger(kick ? 0.12 : forceful ? 0.37 : 0.24)
   }
+  return true
 }
 
 /** Each target can be contacted once per committed swing. A successful
@@ -136,17 +141,24 @@ export function resolve(actors: Fighter[], emit: Notify) {
     const reach = bladeReach(source.attack, source.phaseT)
     source.previousBlade = end
     for (const target of actors) {
-      if ((source.kind === 'rider') === (target.kind === 'rider') || target.hp <= 0 ||
-          source.contacted.has(target.id)) continue
-      const center = source.attack === 'kick' ? target : torso(target)
+      if (!opposed(source, target) || target.hp <= 0 || source.contacted.has(target.id)) continue
+      const legHeight = source.attack === 'rise' && !target.evading ? riseLegHeight(source, target) : undefined
+      const center = source.attack === 'kick' || legHeight !== undefined ? target : torso(target)
       const dx = center.x - source.x
       const dz = center.z - source.z
-      if (!touches(source.attack, dx, dz, target.yaw, start, end, reach)) continue
-      source.contacted.add(target.id)
+      // A planted shin can extend past the chest. Keep the same outer
+      // radius and let the narrow leg test select the actual contact.
+      const close = legHeight !== undefined
+        ? arcTouches(dx, dz, start, end, reach, targetProfile(source.attack).width)
+        : touches(source.attack, dx, dz, target.yaw, start, end, reach)
+      if (!close) continue
       // The edge has passed, even if the defender rolled under it. Don't
       // award a second contact as the same swing retracts.
-      if (target.evading) continue
-      impact(source, target, center, emit)
+      if (target.evading) {
+        source.contacted.add(target.id)
+        continue
+      }
+      if (!impact(source, target, center, emit, legHeight)) continue
       if (source.phase !== 'active' || source.deflected || move.sweep === 0 || source.attack === 'reverse') {
         source.deflected = true
         break

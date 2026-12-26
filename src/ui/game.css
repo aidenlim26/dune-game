@@ -70,7 +70,7 @@ body:is([data-screen=controls],[data-screen=settings]) #shade {
   padding: 4vh var(--inset); overflow-y: auto; text-shadow: 0 2px 14px #120d08a1;
 }
 #title { padding-top: 5vh }
-.nameplate { width: min(47vw, 86vh); margin: -3vh 0 10.3vh -.15vw }
+.nameplate { width: min(47vw, 86vh); margin: -3vh 0 7.2vh -.15vw }
 .location, .kicker {
   font-weight: 600; font-size: clamp(13px,1.85vh,22px); color: var(--gold);
   letter-spacing: .32em; text-transform: uppercase;
@@ -91,6 +91,7 @@ h2 {
   letter-spacing: .145em; color: #e6ddcf; padding: 0 1em 0 var(--a);
   height: clamp(39px, 6.45vh, 86px); transition: color .12s, padding .18s;
 }
+.formation { margin-left: .82em; font-size: .65em; vertical-align: .12em; letter-spacing: .1em; color: #efc487; white-space: nowrap }
 .menu button::after {
   content: ''; position: absolute; width: .245em; height: .245em; top: 50%; left: .28em;
   background: #d0b992; transform: translateY(-50%) rotate(45deg); opacity: .52;
@@ -222,6 +223,7 @@ h2 {
   .difficulty { margin-top: 3vh }
 }
 @media (max-width: 670px) {
+  .formation { display: none }
   .manual { grid-template-columns: 1fr }
   .panel { padding-right: 4vw }
   .tip { max-width: none }
@@ -236,6 +238,7 @@ h2 {
   .mode-note { max-width: 80vw }
 }
 @media (max-height: 560px) {
+  .formation { display: none }
   .side { justify-content: flex-start; padding-block: 5vh }
   .nameplate { margin-bottom: 3vh; width: 65vh }
   .menu button { height: 8vh; min-height: 28px; font-size: 15px }

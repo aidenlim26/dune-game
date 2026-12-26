@@ -1,7 +1,7 @@
 import type { Actor, Attack, Kind } from '../shared.ts'
-import { STEP } from '../shared.ts'
+import { opposed, STEP } from '../shared.ts'
 import type { Fighter } from './fighter.ts'
-import { clamp, heading, signedAngle } from './geometry.ts'
+import { clamp, heading, signedAngle, smooth } from './geometry.ts'
 import { bladeReach, bladeYaw, BODY_RADIUS, MOVES, touches } from './moves.ts'
 import { BLADE, BLADE_ROOT, bladePose } from './path.ts'
 
@@ -20,6 +20,7 @@ export function inGuardCone(yaw: number, targetYaw: number) {
 function projection(
   kind: Kind, attack: Steel, phase: number, yaw: number,
   dx: number, dz: number, facing: number, timeToImpact?: number,
+  limb?: { x: number, y: number, z: number },
 ): GuardPoint {
   const { length, bend, point } = BLADE[kind]
   const pose = bladePose(attack, phase, length)
@@ -43,9 +44,9 @@ function projection(
   const depth = surface / Math.max(0.001, Math.hypot(dx, dz))
   const targetHeight = attack === 'overhead' || attack === 'collar' ? 1.53 :
     attack === 'sweep' ? 0.95 : attack === 'rise' || attack === 'reverse' ? 1.08 : 1.26
-  const ax = (raised ? 0.04 : sx * depth) - gx
-  const ay = (raised ? 1.35 : targetHeight) - pose.y
-  const az = (raised ? -0.65 : sz * depth) - gz
+  const ax = (limb?.x ?? (raised ? 0.04 : sx * depth)) - gx
+  const ay = (limb?.y ?? (raised ? 1.35 : targetHeight)) - pose.y
+  const az = (limb?.z ?? (raised ? -0.65 : sz * depth)) - gz
   const along = ax * ux + ay * uy + az * uz
   const height = ax * vx + ay * vy + az * vz
   const span = length - BLADE_ROOT
@@ -67,13 +68,55 @@ function projection(
   }
 }
 
+/** Use a leg profile only until the rising edge reaches the hips. */
+export function riseLegHeight(source: Fighter, target: Fighter) {
+  const { length } = BLADE[source.kind]
+  const pose = bladePose('rise', source.phaseT, length)
+  const radius = Math.hypot(target.x - source.x, target.z - source.z) - Math.hypot(pose.x, pose.z)
+  const elevation = pose.elevation * rad
+  const y = pose.y + Math.sin(elevation) * clamp(radius / Math.cos(elevation), BLADE_ROOT, length)
+  return y < 0.74 ? y : undefined
+}
+
+/** Check each leg at the edge's height. Keep the actual point on the
+ * steel, so a wound cannot appear at the hilt. */
+function risingEdge(source: Fighter, target: Fighter, y: number) {
+  // Interpolate the guard stance from ankle to knee to hip. At speed the
+  // feet exchange the lead and move closer to the centre of the stride.
+  const knee = clamp((y - 0.089) / 0.42), thigh = clamp((y - 0.51) / 0.41)
+  const stride = smooth(Math.hypot(target.vx, target.vz) / 3)
+  const spread = 0.187 - 0.014 * knee - 0.079 * thigh - 0.045 * stride
+  // The greave stands about 2 cm proud of the bone and is deeper than
+  // it is wide. Include the width of the curved cutting edge.
+  const width = 0.11 + 0.075 * thigh + 0.045 * stride
+  const depth = width + 0.03
+  let closest = 1
+  let point: GuardPoint | undefined
+  for (let side = -1; side <= 1; side += 2) {
+    const x = side * spread
+    const shin = side * 0.157 - (0.118 + side * 0.066) * knee - 0.02
+    const z = (shin * (1 - thigh) + side * 0.027 * thigh) * (1 - stride)
+    const p = projection(source.kind, 'rise', source.phaseT, source.yaw,
+      target.x - source.x, target.z - source.z, target.yaw, undefined, { x, y, z })
+    const distance = ((p.x - x) / width) ** 2 + ((p.z - z) / depth) ** 2
+    if (distance <= closest) {
+      closest = distance
+      point = p
+    }
+  }
+  return point
+}
+
 /** Blade-local spark and wound positions must follow the same edge as the
  * blocking pose. Emit world coordinates before either actor recoils. */
 export function worldContact(
   source: Fighter, target: Fighter, attack: Steel, defended: boolean, center: { x: number, z: number },
+  legHeight?: number,
 ) {
-  const p = projection(source.kind, attack, source.phaseT, source.yaw,
-    center.x - source.x, center.z - source.z, target.yaw, defended ? 0 : undefined)
+  const p = legHeight !== undefined && !defended ? risingEdge(source, target, legHeight) :
+    projection(source.kind, attack, source.phaseT, source.yaw,
+      center.x - source.x, center.z - source.z, target.yaw, defended ? 0 : undefined)
+  if (!p) return
   if (defended) target.guardIntercept = p
   const c = Math.cos(target.yaw), s = Math.sin(target.yaw)
   return { x: center.x + c * p.x + s * p.z, y: p.y, z: center.z + c * p.z - s * p.x }
@@ -115,7 +158,7 @@ export function previewGuards(actors: Fighter[]) {
     const recoil = last && last.timeToImpact <= 0 && target.hitAge < horizon
     let best: GuardPoint | undefined
     for (const source of actors) {
-      if ((source.kind === 'rider') === (target.kind === 'rider')) continue
+      if (!opposed(source, target)) continue
       const point = incoming(source, target, best?.timeToImpact ?? horizon)
       if (point && (!best || point.timeToImpact < best.timeToImpact)) best = point
     }
