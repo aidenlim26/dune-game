@@ -20,8 +20,8 @@ const zones = {
 type Point = Pick<Actor, 'x' | 'z'>
 const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 
-/** Two objectives in a continuous battle. A wipe clears the way but only a
- * living rider in the circle can secure it. No respawns or scripted kills. */
+/** Win by completing both stages or by eliminating every defender.
+ * A fallen player or bearer cannot claim victory on a simultaneous hit. */
 export class Operation implements Objective {
   phase: 1 | 2 = 1
   progress = 0
@@ -36,7 +36,7 @@ export class Operation implements Objective {
   constructor(readonly army: Army, actors: Fighter[]) {
     if (army === 'guard' && actors[0].difficulty !== 'recruit') {
       // Pull from the rear file. These are members of the original twelve.
-      const count = actors[0].difficulty === 'master' ? 3 : 2
+      const count = actors[0].difficulty === 'veteran' ? 2 : 3
       this.watch.push(...actors.filter(a => hostile(a) && a.z < -6)
         .sort((a, b) => gap(a, zones.guard[1]) - gap(b, zones.guard[1])).slice(0, count).map(a => a.id))
     }
@@ -90,13 +90,16 @@ export class Operation implements Objective {
     order.speed = bearer ? (gap(player, f) > 5.5 ? 0 : 1.68) : 3.25
   }
 
-  update(dt: number, actors: Fighter[]): Match['status'] {
+  update(dt: number, actors: Fighter[], eliminated: boolean): Match['status'] {
     const p = actors[0], zone = this.zone
     this.remaining = Math.max(0, this.remaining - dt)
     const bearer = this.escort === undefined ? undefined : actors[this.escort]
     if (p.hp <= 0) this.reason = 'You fell in battle'
     else if (bearer && bearer.hp <= 0) this.reason = 'The standard bearer fell'
-    else if (!this.remaining) this.reason = 'Time ran out'
+    else if (eliminated) {
+      this.reason = 'All defenders defeated'
+      return 'victory'
+    } else if (!this.remaining) this.reason = 'Time ran out'
     if (this.reason) return 'defeat'
 
     let defenders = 0, riders = 0, companions = 0

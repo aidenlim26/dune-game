@@ -90,7 +90,7 @@ export class War implements Match {
   private outcome(dt: number) {
     this.kills = 0
     for (const f of this.actors) if (hostile(f) && f.hp <= 0) this.kills++
-    if (this.objective) this.status = this.objective.update(dt, this.actors)
+    if (this.objective) this.status = this.objective.update(dt, this.actors, this.kills === ARMY.length)
     else if (this.player.hp <= 0) this.status = 'defeat'
     else if (this.kills === ARMY.length) this.status = 'victory'
     if (this.status === 'playing') return
