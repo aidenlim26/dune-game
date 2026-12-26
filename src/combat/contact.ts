@@ -81,12 +81,12 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
     ...point, riposte: source.counter,
   }
   if (parry) {
-    target.impulse(yaw, 0.45, 0.12)
+    target.impulse(yaw, 0.45, 0.12, attack)
     target.riposte = 0.58
     target.stamina = Math.min(target.maxStamina, target.stamina + 13)
     const phaseT = source.phaseT
     source.stagger(0.49)
-    source.impulse(yaw + Math.PI, 2.8, 0.62)
+    source.impulse(yaw + Math.PI, 2.8, 0.62, attack)
     source.bladeClash = { attack, phaseT }
     emit({ ...event, type: 'parry' })
     return
@@ -96,8 +96,8 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
     target.spend(move.pressure, 0.32)
     if (target.stamina > 0) {
       target.riposte = 0.35
-      target.impulse(yaw, 1.3 + move.pressure * 0.032, 0.31)
-      source.impulse(yaw + Math.PI, 0.9, 0.23)
+      target.impulse(yaw, 1.3 + move.pressure * 0.032, 0.31, attack)
+      source.impulse(yaw + Math.PI, 0.9, 0.23, attack)
       source.deflected = true
       source.bladeClash = { attack, phaseT: source.phaseT }
       emit({ ...event, type: 'block' })
@@ -111,7 +111,7 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
   // A kick punishes an established guard but loses to a committed blade.
   const push = guarded ? 4.1 : kick ? 2.5 : forceful ? 5.35 : 2.85
   target.hp = Math.max(0, target.hp - damage)
-  target.impulse(yaw, target.hp === 0 ? push * 1.45 : push, forceful || guarded ? 1 : 0.72)
+  target.impulse(yaw, target.hp === 0 ? push * 1.45 : push, forceful || guarded ? 1 : 0.72, attack)
   target.consecutiveHits++
   emit({ ...event, damage })
   if (target.hp === 0) {

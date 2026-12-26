@@ -36,6 +36,7 @@ export class Fighter implements Actor {
   hitYaw = 0
   hitAge = 10
   hitPower = 0
+  hitAttack?: Attack
   fallMotion?: Actor['fallMotion']
   sprinting = false
   sandCooldown = 0
@@ -346,7 +347,8 @@ export class Fighter implements Actor {
     this.wishZ = z
   }
 
-  impulse(yaw: number, speed: number, power: number) {
+  impulse(yaw: number, speed: number, power: number, attack?: Attack) {
+    this.hitAttack = attack
     this.bladeClash = undefined
     this.hitYaw = yaw
     this.hitAge = 0
