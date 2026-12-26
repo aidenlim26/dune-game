@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { Fighter } from '../src/combat/fighter.ts'
 import { createMatch } from '../src/combat/index.ts'
 import { heading } from '../src/combat/geometry.ts'
 import { MOVES, SKILL } from '../src/combat/moves.ts'
@@ -34,14 +35,28 @@ test('a held block checks the wrist and buffers a paid, normal cut. A parry earn
   }
 })
 
+test('returning to a held guard after attacking cannot renew the parry window', () => {
+  for (const fresh of [false, true]) {
+    const m = createMatch('duel', 'master')
+    const p = m.player
+    assert.ok(p instanceof Fighter)
+    for (let t = 0; t < 90; t++) {
+      m.step(STEP, { ...idle, guard: !fresh || t >= 54, cut: t === 0 })
+      if (p.action === 'guard') break
+    }
+    assert.equal(p.action, 'guard')
+    assert.equal(p.parrying, fresh)
+  }
+})
+
 test('two reverse cuts need a grip reset but changing from reverse to slash still chains', () => {
-  for (const repeat of [true, false]) {
+  for (const guard of [false, true]) for (const repeat of [true, false]) {
     const m = createMatch('duel', 'veteran')
     let trigger = false
     for (let t = 0; t < 90; ++t) {
       const next: boolean = !trigger && m.player.phase === 'recover' && m.player.phaseT >= .35
       trigger ||= next
-      m.step(STEP, { ...idle, reverse: t === 0 || (next && repeat), cut: next && !repeat })
+      m.step(STEP, { ...idle, guard, reverse: t === 0 || (next && repeat), cut: next && !repeat })
       if (t && m.events.some(e => e.source === 0 && e.type === 'windup')) break
     }
     assert.equal(m.player.phase, 'windup')

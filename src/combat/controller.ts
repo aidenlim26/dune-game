@@ -123,6 +123,7 @@ export class Controller {
     const recover = player.phase === 'recover'
     const next = this.queued
     const stepOut = next === 'roll' || next === 'burrow'
+    const guardTap = next === 'guard'
     const feint = stepOut ? player.canFeint : next && next !== 'guard' && player.canRedirect(next)
     // Missing the descending cut leaves the arm low. Guard and footwork
     // stay available even when another attack would be too early.
@@ -135,12 +136,12 @@ export class Controller {
     if (next && next !== 'guard' && canAct) {
       this.execute(player, actors, input, next)
       this.queued = null
-    } else if (player.ready || ((input.guard || next === 'guard') && recover && player.phaseT >= 0.64) ||
-        (next === 'guard' && player.canFeint)) {
-      // A tap protects for the parry beat even if the physical release was
-      // between two simulation ticks. A fresh attack still overrides it.
-      player.guard(input.guard || player.parrying || next === 'guard')
-      if (next === 'guard') this.queued = null
+    } else if (player.ready || (guardTap && player.canFeint) ||
+        (recover && player.phaseT >= .64 && (guardTap || (input.guard && player.attack !== 'reverse')))) {
+      // A held button restores ordinary guard. Only a new tap can start
+      // a parry or interrupt the reverse grip reset to defend early.
+      player.guard(input.guard || player.parrying || guardTap, guardTap)
+      if (guardTap) this.queued = null
     }
 
     if (!player.ready && player.action !== 'attack') return
