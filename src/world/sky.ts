@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { SUN_DIR, sequence } from './field.ts'
+import { crestDrift } from './desert-dunes.ts'
 import { type Palette, air, output } from './materials.ts'
 
 /** A small, linear high-range probe for armour, from the same sun as the sky. */
@@ -58,22 +59,30 @@ export function skyDome(p: Palette) {
         float h = max(v.y,0.);
         float cosine = dot(v,sun);
         float spread = max(1.-cosine,0.);
-        vec3 zenith = vec3(0.037,0.111,0.176);
-        vec3 mid = vec3(0.365,0.392,0.385);
-        vec3 sky = mix(zenith,mid,exp(-3.32*h));
-        sky = mix(sky,horizon(cosine),exp(-10.*h));
-        // Thin high streamers, stretched with the wind rather than painted to the camera.
-        vec2 sheet = v.xz / (0.19 + h);
-        vec2 cloud = sheet*vec2(0.084,0.51) + vec2(0.00046*t,0.);
-        vec4 band = texture2D(noiseTex, sheet*0.124);
-        cloud.y += 0.23*band.g + sheet.x*0.034;
+        // A shallow, warm layer of airborne dust against cooler upper air.
+        vec3 zenith = vec3(.021,.078,.151);
+        vec3 mid = vec3(.257,.358,.423);
+        vec3 sky = mix(zenith,mid,exp(-3.11*h));
+        sky = mix(sky,horizon(cosine),exp(-6.35*h));
+        // Crossed currents of cirrus. Both layers are projected in world
+        // space so their vanishing point stays fixed through a camera orbit.
+        vec2 sheet = v.xz / (.16+h);
+        vec2 flow = mat2(.952,.305,-.305,.952)*sheet;
+        vec4 band = texture2D(noiseTex,flow*.123+vec2(.00029*t,0.));
+        vec2 cloud = flow*vec2(.097,.357) + vec2(.00054*t,.001*t);
+        cloud.y += .18*band.g + flow.x*.017;
         vec4 a = texture2D(noiseTex,cloud);
-        float wisps = texture2D(noiseTex,cloud*vec2(2.1,1.75)+0.37*a.g).r;
-        float vapor = smoothstep(0.45,0.76,0.35*a.r+0.23*a.g+0.22*wisps+0.20*band.g);
-        float heightMask = smoothstep(0.06,0.27,h)*(1.-0.73*smoothstep(0.46,0.97,h));
-        sky += heightMask * vapor * vec3(0.305,0.218,0.135);
-        sky += vec3(1.0,0.644,0.305) * (0.194*exp(-spread*6.)+0.49*exp(-spread*38.));
-        sky += vec3(1.0,0.67,0.35) * 0.0017 / (spread + 0.00022);
+        float wisps = texture2D(noiseTex,cloud*vec2(1.97,2.81)+.31*a.g).r;
+        float vapor = smoothstep(.441,.718,.29*a.r+.32*a.g+.24*wisps+.15*band.g);
+        float heightMask = smoothstep(.045,.245,h)*(1.-.63*smoothstep(.43,.97,h));
+        float glare = exp(-spread*5.);
+        vec3 silver = vec3(.254,.206,.149) + glare*vec3(.36,.266,.17);
+        sky += heightMask * vapor * silver;
+        // Keep the aureole compact. Dust close to the sun is much brighter
+        // than the same layer viewed away from the light.
+        float dust = .79 + .39*band.r + .18*vapor;
+        sky += vec3(1.,.611,.286) * (.177*glare+.49*exp(-spread*36.))*dust;
+        sky += vec3(1.,.706,.399) * .00153 / (spread + .000186);
         float r = length(v-sun);
         float bright = 1.0-smoothstep(0.0165,0.0195,r);
         sky += vec3(20.,15.,8.) * bright;
@@ -159,13 +168,14 @@ export function drift(p: Palette) {
     const k = 4 * i
     indices.push(k, k + 1, k + 2, k + 2, k + 1, k + 3)
   }
+  crestDrift(points, attributes, indices)
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
   geometry.setAttribute('attr', new THREE.Float32BufferAttribute(attributes, 4))
   geometry.setIndex(indices)
   const material = new THREE.ShaderMaterial({
     uniforms: p.uniforms, depthWrite: false, transparent: true,
-    name: 'Drifting sand',
+    name: 'Drifting sand', side: THREE.DoubleSide, forceSinglePass: true,
     vertexShader: /* glsl */`
       uniform float t;
       attribute vec4 attr;
@@ -173,8 +183,15 @@ export function drift(p: Palette) {
       varying vec3 pos;
       varying vec2 kind;
       void main() {
-        st = sign(attr.xy);
         kind = attr.zw;
+        if (attr.w > 1.5) {
+          st = attr.xy;
+          pos = position;
+          pos.x -= st.y * .68 * sin(t*.81+kind.x);
+          gl_Position = projectionMatrix * viewMatrix * vec4(pos,1.);
+          return;
+        }
+        st = sign(attr.xy);
         vec3 right = normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0]));
         pos = position + right * attr.x + vec3(0.,attr.y,0.);
         float a = sin(attr.z+t*mix(0.86,0.23,attr.w));
@@ -190,6 +207,17 @@ export function drift(p: Palette) {
       varying vec3 pos;
       void main() {
         vec3 v = pos-cameraPosition;
+        if (kind.y > 1.5) {
+          vec2 wind = pos.xz*vec2(.016,.045)+vec2(.032*t,.1*st.y);
+          vec4 dust = texture2D(noiseTex,wind);
+          float mass = smoothstep(.24,.75,.55*dust.r+.45*dust.g);
+          float fade = 1.-smoothstep(.04,.94,st.y+.61*(dust.g-.5));
+          float edge = (1.-smoothstep(.43,.9,abs(st.x))) * smoothstep(11.,18.,pos.y);
+          float glow = pow(max(dot(normalize(v),sun),0.),6.);
+          gl_FragColor = vec4(vec3(.89,.54,.26)*(1.+glow),mass*fade*edge*(.17+.23*glow));
+          ${output}
+          return;
+        }
         float falloff = max(0.,1.-dot(st,st));
         vec2 uv = pos.xz * vec2(0.028,0.044) + vec2(t*0.065,0.032*pos.y) + kind.x;
         uv.y += 0.11*st.y;
@@ -198,7 +226,8 @@ export function drift(p: Palette) {
         float nearFade = smoothstep(1.,7.,length(v))*smoothstep(0.,0.2,pos.y);
         float edge = max(dot(normalize(v),sun),0.);
         vec3 col = vec3(1.28,0.66,0.27) + vec3(1.4,0.92,0.47)*pow(edge,6.);
-        gl_FragColor = vec4(col,veil * nearFade * mix(0.102,0.23,kind.y));
+        float openSky = 1. - .58*shadeTerrain(pos).x;
+        gl_FragColor = vec4(col*openSky,veil * nearFade * mix(.097,.229,kind.y));
         ${output}
       }
     `,

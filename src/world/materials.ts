@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { occlusion } from './horizon.ts'
-import { makeNoise, SUN_DIR } from './field.ts'
+import { makeNoise, ramp, SUN_DIR } from './field.ts'
 
 export type Palette = ReturnType<typeof palette>
 
@@ -71,17 +71,20 @@ export const air = /* glsl */`
   uniform float detail;
   vec3 horizon(float cosA) {
     float glow = pow(max(cosA, 0.0), 5.0);
-    return vec3(0.77,0.445,0.243) + vec3(0.60,0.365,0.178) * glow;
+    return vec3(0.705,0.395,0.205) + vec3(0.59,0.349,0.152) * glow;
   }
   vec3 dustHaze(vec3 radiance, vec3 pos) {
     vec3 v = pos - cameraPosition;
     float range = max(length(v),0.01);
     float y = max(pos.y,0.0);
-    float rise = 0.42 + 0.58 * exp(-y * 0.11);
+    // Ground dust falls off quickly above the battle. The second, longer
+    // column separates the high ridges without veiling the gate and cliffs.
+    float rise = 0.29 + 0.71 * exp(-y * 0.168);
     float start = max(range-8.0,0.0);
-    float column = (start*0.0053 + start*start*0.000013) * rise;
+    float farRange = max(start-63.,0.);
+    float column = start * .0056 * rise + farRange * farRange * .000015;
     float forward = dot(v/range, sun);
-    vec3 light = mix(horizon(forward),vec3(0.57,0.50,0.43),smoothstep(0.02,0.65,v.y/range));
+    vec3 light = mix(horizon(forward),vec3(0.54,0.455,0.396),smoothstep(0.015,0.49,v.y/range));
     return mix(light,radiance,exp(-column));
   }
 `
@@ -99,6 +102,13 @@ export const shadowFragment = /* glsl */`
   #include <shadowmask_pars_fragment>
 `
 
+// Keep the distant rock foundations and the sand under the crescents on
+// the same profile. All routes stop at 48 metres, inside this transition.
+const startBed = 52, endBed = 91, drop = .76
+export function sandBedScale(radius: number) {
+  return 1 - drop * ramp(startBed, endBed, radius)
+}
+
 export function groundMaterial(p: Palette) {
   const material = new THREE.ShaderMaterial({
     name: 'Wind-scoured sand',
@@ -111,12 +121,13 @@ export function groundMaterial(p: Palette) {
       varying vec3 pos;
       varying vec3 surface;
       void main() {
-        vec4 worldPosition = modelMatrix * vec4(position, 1.);
+        float bed = 1. - ${drop} * smoothstep(${startBed}.0,${endBed}.0,length(position.xz));
+        vec4 worldPosition = modelMatrix * vec4(position.x,position.y*bed,position.z,1.);
         vec4 mvPosition = viewMatrix * worldPosition;
         vec3 transformedNormal = normalMatrix * normal;
         pos = worldPosition.xyz;
-        surface = normal;
-        sunVisibility = visibility;
+        surface = normalize(vec3(normal.x*bed,normal.y,normal.z*bed));
+        sunVisibility = mix(1.,visibility,bed);
         gl_Position = projectionMatrix * mvPosition;
         #include <shadowmap_vertex>
       }
@@ -135,9 +146,12 @@ export function groundMaterial(p: Palette) {
         vec2 xz = pos.xz;
         vec4 wear = texture2D(noiseTex, xz/42.0);
         vec4 colour = texture2D(noiseTex, xz/12.0);
-        // Warp the ripple field on a larger scale than its ridges.
-        vec2 uv = vec2(0.888*xz.x + 0.46*xz.y, 0.46*xz.x - 0.888*xz.y) / 4.85;
-        uv += 0.34 * (wear.gr - 0.5);
+        // Long downwind streaks interrupt the ripples. Use only the
+        // smooth channels to bend the normal map, keeping its grain intact.
+        vec2 wind = vec2(.888*xz.x + .46*xz.y, .46*xz.x - .888*xz.y);
+        vec4 stream = texture2D(noiseTex,wind * vec2(.022,.087)+.09*wear.g);
+        vec2 uv = wind / 4.75 + vec2(.29*wear.g,.16*stream.g+.22*wear.g);
+        float scoured = smoothstep(.435,.68,.56*wear.g+.44*stream.r);
         vec3 sand = vec3(0.535,0.346,0.176);
         vec2 n = vec2(0.);
         if (mapsReady > 0.5) {
@@ -145,7 +159,7 @@ export function groundMaterial(p: Palette) {
           n = texture2D(groundNormal, uv).rg * 2. - 1.;
         }
         vec2 slope = vec2(0.888*n.x + 0.46*n.y, 0.46*n.x - 0.888*n.y);
-        float ridge = mix(0.09,0.82,smoothstep(0.34,0.73,wear.g+colour.r*0.57-0.28));
+        float ridge = mix(.095,.76,smoothstep(.29,.69,wear.g+colour.r*.52-.19)) * (1.-scoured*.91);
         slope *= ridge * (1.0-smoothstep(8.,49.,dist));
         float fleck = 0.;
         if (detail > 0. && dist < 22.) {
@@ -158,12 +172,14 @@ export function groundMaterial(p: Palette) {
         float lit = max(dot(N,sun), 0.);
         vec2 mask = shadeTerrain(pos);
         float shade = getShadowMask() * sunVisibility * (1.0 - 0.95 * mask.x);
-        float mineral = 0.88 + 0.24*wear.r + 0.18*(colour.a-0.5) + 0.18*fleck;
-        sand *= vec3(1.09,0.805,0.63) * mineral;
-        vec3 shadeSky = vec3(0.278,0.316,0.407) * (0.65 + 0.35*N.y);
+        float mineral = .81 + .31*wear.r + .19*(colour.a-.5) + .32*fleck;
+        float wash = clamp(.51*colour.g + .42*stream.g + scoured*.31,0.,1.);
+        sand *= mix(vec3(1.02,.66,.46),vec3(1.19,.95,.79),wash) * mineral;
+        vec3 shadeSky = vec3(0.25,0.297,0.408) * (0.65 + 0.35*N.y);
         vec3 key = vec3(2.08,1.59,1.02) * lit * shade;
         float sheen = pow(max(1. - max(dot(N,normalize(toEye)),0.),0.),3.);
-        vec3 bounce = vec3(0.047,0.028,0.012) * sheen * (0.4+0.6*shade);
+        float scatter = pow(max(0.,dot(-normalize(toEye),sun)),8.);
+        vec3 bounce = vec3(.047,.028,.012) * sheen * (.4+.6*shade+1.53*scatter*lit);
         vec3 result = sand * (shadeSky + key) + bounce;
         result *= 1. - min(0.58, 0.74 * mask.y);
         gl_FragColor = vec4(dustHaze(result,pos),1.);
