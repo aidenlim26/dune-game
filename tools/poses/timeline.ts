@@ -20,7 +20,7 @@ export const titles = {
 export type Clip = keyof typeof titles
 
 export const commands: Partial<Record<Clip, string>> = {
-  sweep: 'Shift + left click', reverse: 'R', collar: 'Z', heavy: 'Hold left click',
+  sweep: 'Shift + left click', reverse: 'R', collar: 'E', heavy: 'Hold left click',
 }
 
 export const groups: Record<string, Clip[]> = {

@@ -28,7 +28,7 @@ Open [Pose lab](http://127.0.0.1:5319/tools/poses/index.html). The development s
 | --- | --- | --- |
 | [Sweep from above](http://127.0.0.1:5319/tools/poses/index.html?clip=sweep&view=top&guides=1) | Shift + left click | Follow the broad low arc as the lead foot advances. |
 | [Reverse from the side](http://127.0.0.1:5319/tools/poses/index.html?clip=reverse&view=side&guides=1) | R | The blade tip passes below the grip. Switch to Top to see the opposite direction of travel. |
-| [Collar from the front](http://127.0.0.1:5319/tools/poses/index.html?clip=collar&view=front&guides=1) | Z | Check the height and level finish of the short slash. |
+| [Collar from the front](http://127.0.0.1:5319/tools/poses/index.html?clip=collar&view=front&guides=1) | E | Check the height and level finish of the short slash. |
 
 Two original studies test the transitions. [Sweep → Reverse → Collar](http://127.0.0.1:5319/tools/poses/index.html?clip=flurry&impact=2&view=angle&guides=1&speed=0.25) opens at the grip change's contact cue. [Sweep → Heavy → Sweep](http://127.0.0.1:5319/tools/poses/index.html?clip=charge&impact=2&view=side&guides=1) shows a held follow-up. The rider starts a backcut and converts it to a heavy during windup. The charge percentage follows the fighter's continuous windup clock. Other fighters start a heavy directly. Press **C** to compare the repeated sweeps at their own positions.
 

@@ -1,8 +1,8 @@
 import type { Input } from '../shared.ts'
 
 const attackCodes = {
-  KeyQ: 'thrust', KeyE: 'burrow', KeyF: 'kick', Space: 'evade',
-  KeyR: 'reverse', KeyZ: 'collar', Mouse0: 'cut', Mouse1: 'overhead',
+  KeyQ: 'thrust', KeyZ: 'burrow', KeyF: 'kick', Space: 'evade',
+  KeyR: 'reverse', KeyE: 'collar', Mouse0: 'cut', Mouse1: 'overhead',
   Mouse3: 'reverse', Mouse4: 'collar',
 } as const
 
