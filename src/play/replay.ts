@@ -1,5 +1,5 @@
 import { copyActor } from './pose.ts'
-import { STEP } from '../shared.ts'
+import { hostile, STEP } from '../shared.ts'
 import type { Actor, CombatEvent, Match } from '../shared.ts'
 
 const BEFORE = Math.round(3.6 / STEP)
@@ -76,7 +76,10 @@ export class ReplayBuffer {
     const frames = this.frames
     const final = frames[hit % CAPACITY]
     // Combat resolves all contacts, then declares the result on the same tick.
-    const death = final.events.findLast(e => e.type === 'death')
+    // An ally can fall in the same tick. Follow the contact that decided the fight.
+    const death = final.events.findLast(e => e.type === 'death' && (final.status === 'defeat'
+      ? e.target === final.player.id
+      : final.actors.some(a => a.id === e.target && hostile(a))))
     if (death?.target === undefined) return null
 
     let start = hit
