@@ -88,7 +88,7 @@ export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: 
   const motion = new Choreography(kind, options.portrait)
   const viewMotion = hands ? new ViewMotion() : undefined
   const gait = new Locomotion()
-  const fabric = kind === 'rider' || kind === 'captain' ? new DrapeMotion() : null
+  const fabric = kind === 'rider' || kind === 'heavy' ? new DrapeMotion(kind) : null
   // Offset the gusts and blinks only. Combat timing stays on the actor clock.
   const offset = (ally ?? 0) * 0.31
   let disposed = false
