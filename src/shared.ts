@@ -8,7 +8,7 @@ export type Attack = 'cut' | 'backcut' | 'sweep' | 'reverse' | 'collar' | 'thrus
 export type Action = 'idle' | 'guard' | 'attack' | 'roll' | 'burrow' | 'stagger' | 'dead'
 export type Phase = 'none' | 'windup' | 'active' | 'recover'
 export type Difficulty = 'recruit' | 'veteran' | 'master'
-export type Mode = 'battle' | 'duel' | 'gauntlet'
+export type Mode = 'battle' | 'duel' | 'gauntlet' | 'rush'
 export interface Actor {
   id: number
   kind: Kind
@@ -108,3 +108,9 @@ export interface Match {
 export const STEP = 1 / 120
 export const RADIUS = 15
 export const SAND_COOLDOWN = 8
+
+/** Every playable formation has one local rider, id 0. The other riders
+ * fight alongside the player. Armor, position and array order don't decide sides. */
+export const companion = (a: Pick<Actor, 'id' | 'kind'>) => a.kind === 'rider' && a.id !== 0
+export const hostile = (a: Pick<Actor, 'kind'>) => a.kind !== 'rider'
+export const opposed = (a: Pick<Actor, 'kind'>, b: Pick<Actor, 'kind'>) => hostile(a) !== hostile(b)
