@@ -4,7 +4,7 @@ import { arrangeArmy, maximum, moveFile } from './army.ts'
 import { createDust } from './dust.ts'
 import { joint, makeFigure } from './figure.ts'
 import { selectCompany, warriorMaterial } from './material.ts'
-import { arrangeFronts, movePair, type Warrior } from './motion.ts'
+import { arrangeFronts, closeDistance, movePair, type Warrior } from './motion.ts'
 import { Poses, type Height } from './pose.ts'
 
 const levels = { low: 1, medium: 2, high: 3 }
@@ -32,7 +32,8 @@ export function createBattlefield(scene: THREE.Scene, height: Height) {
   const figures = new THREE.Mesh(geometry, warriorMaterial(bones))
   figures.name = 'The flanking companies'
   figures.frustumCulled = false
-  const dust = createDust(capacity, height)
+  // The same uniform changes the light on the soldiers and on their trail.
+  const dust = createDust(capacity, height, figures.material.uniforms.company)
   const group = new THREE.Group()
   group.name = 'Distant battlefield'
   group.visible = false
@@ -59,13 +60,13 @@ export function createBattlefield(scene: THREE.Scene, height: Height) {
   function add(w: Warrior, ground: number, otherGround: number) {
     bounds.center.set(w.x, ground + 0.93, w.z)
     if (!frustum.intersectsSphere(bounds)) return
-    dust.add(w, ground, time, level)
-    if (w.presence <= 0) return
+    const feet = w.presence > 0 ? poses.write(count, w, ground, otherGround, time) : undefined
+    dust.add(w, ground, time, level, feet)
+    if (!feet) return
     anchor.setXYZW(count, w.x, ground, w.z, w.scale)
     facing.setXYZW(count, w.fx, w.fz, Number(w.pale), w.tint)
     cloth.setXYZW(count, w.seed, w.cape, w.run, Math.max(w.cut, w.parry))
     state.setXYZW(count, w.fall, w.presence, Number(w.seed % 2 > 1), 0)
-    poses.write(count, w, ground, otherGround, time)
     count++
   }
 
@@ -90,7 +91,7 @@ export function createBattlefield(scene: THREE.Scene, height: Height) {
         const w = file.line[j]
         if (w.presence <= 0 && !w.plume) continue
         const ground = height(w.x, w.z)
-        const other = w.cut || w.parry ? height(w.x + 1.835 * w.fx, w.z + 1.835 * w.fz) : ground
+        const other = w.cut || w.parry ? height(w.x + closeDistance * w.fx, w.z + closeDistance * w.fz) : ground
         add(w, ground, other)
       }
     }

@@ -6,41 +6,29 @@ export const joint = { body: 0, head: 1, left: 2, right: 7, blade: 12, count: 13
 export const thigh = 0, boot = 2, sleeve = 3
 const shin = 1, bracer = 4
 
-// Night company, bone company, specular strength.
-type Dye = [number, number, number]
-const coat: Dye = [0x302b2c, 0x807464, 0]
-const plate: Dye = [0x413d3b, 0xcfc5b1, 0.13]
-const trim: Dye = [0x745544, 0xa08b73, 0.18]
-const glove: Dye = [0x2b2424, 0x463c35, 0]
-const hood: Dye = [0x252328, 0xb5a997, 0]
-const shadow: Dye = [0x101018, 0x191819, 0]
-const sash: Dye = [0x703f2f, 0x784732, 0]
-const wrap: Dye = [0x3c3434, 0x887763, 0]
-const steel: Dye = [0x928e83, 0xa19e93, 0.64]
-const bevel: Dye = [0xd8d4c6, 0xe3ddd2, 0.97]
-// Palette slots correspond to the near fighters' leather, cloth and metal.
-const swatches = [coat, plate, trim, glove, hood, shadow, sash, wrap, steel, bevel]
+// Material slots and specular weights are shared by every crowd.
+const coat = 0, plate = 1, trim = 2, glove = 3, hood = 4
+const shadow = 5, sash = 6, wrap = 7, steel = 8, bevel = 9
+const specular = [0, .13, .18, 0, 0, 0, 0, 0, .64, .97] as const
+type Dye = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
 export const colours = {
-  teal: [0x363537, 0x443f3a, 0xa78d6b, 0x242529, 0x35635e, 0x151820, 0x60cec1, 0x79a097, 0xd8c79c, 0xffefcb],
-  blue: [0x363537, 0x443f3a, 0xa78d6b, 0x242529, 0x506d80, 0x151820, 0x60cec1, 0x293c4c, 0xd8c79c, 0xffefcb],
-  guard: [0x3e3c39, 0xd9d1bd, 0x978e7e, 0x302d2a, 0xd9d1bd, 0x141519, 0xa74127, 0xafa491, 0xaba9a7, 0xece4d7],
-  heavy: [0x2a292a, 0x4a4846, 0x817967, 0x242529, 0x534d46, 0x121319, 0xbd592e, 0x655548, 0x868587, 0xd3cfc1],
-  captain: [0x282323, 0x392e2b, 0xd3a36a, 0x201b18, 0x902f20, 0x140e0b, 0xce5e30, 0x762918, 0x98908b, 0xf2cd91],
+  flax: [0x635b50, 0xb9a98e, 0x897558, 0x393431, 0xb9ad97, 0x151820, 0x9c8768, 0x95816d, 0xe9d8af, 0xffefcb],
+  stone: [0x5f574e, 0xb3a48b, 0x8a775d, 0x393737, 0xafa48f, 0x151820, 0x9c8768, 0x887b69, 0xe9d8af, 0xffefcb],
+  guard: [0x878178, 0xd9d1bd, 0xb4a698, 0x403d39, 0xd9d1bd, 0x302a25, 0x9c3728, 0xafa491, 0xaba9a7, 0xece4d7],
+  heavy: [0x222427, 0x35393c, 0x616566, 0x252627, 0x1b1d1f, 0x121319, 0x383636, 0x322f2c, 0x47484b, 0x949493],
+  captain: [0x272521, 0x433c31, 0x89785d, 0x201d1c, 0x3c3934, 0x16130f, 0x27231e, 0x39352b, 0x98908b, 0xe2d8c4],
 }
 
 type Ring = [height: number, width: number, depth: number, back?: number, light?: number]
 
 export function makeFigure() {
   const points: number[] = [], indices: number[] = []
-  const dark: number[] = [], light: number[] = [], rig: number[] = []
+  const rig: number[] = []
   const dyeData: number[] = []
-  const color = new THREE.Color()
   function vertex(bone: number, dye: Dye, x: number, y: number, z: number, value: number, cloth?: number) {
     points.push(x, y, z)
-    dark.push(...color.setHex(dye[0]).multiplyScalar(value).toArray())
-    light.push(...color.setHex(dye[1]).multiplyScalar(value).toArray())
-    rig.push(bone, dye[2], cloth ?? 0)
-    dyeData.push(swatches.indexOf(dye), value, Number(cloth !== undefined))
+    rig.push(bone, specular[dye], cloth ?? 0)
+    dyeData.push(dye, value, Number(cloth !== undefined))
   }
 
   // Cross-sections run from hem to collar along the joint's local Y.
@@ -55,7 +43,7 @@ export function makeFigure() {
         const x = Math.sin(a) * rx
         const visor = bone === joint.head && front > 0.4 && i >= 3 && i <= 4
         const edge = dye === steel && j === 0
-        const tilt = bone === joint.head ? x * 0.086 : dye === sash ? -x * 0.14 : 0
+        const tilt = dye === sash ? -x * 0.14 : 0
         vertex(bone, visor ? shadow : edge ? bevel : dye, x, y + tilt, z - rz * front, light)
         if (i === 0) continue
         const k = first + (i - 1) * sides + j
@@ -70,27 +58,27 @@ export function makeFigure() {
   }
 
   const { body, head, blade } = joint
-  // Split tunic under a tight belt, overlapping breastplate, high scarf.
+  // The chest sits inside the shoulder shells even when the elbow rises.
   shell(body, coat, 8, [
-    [-0.165, 0.223, 0.157, 0.024, 0.64], [0.034, 0.188, 0.133],
-    [0.187, 0.149, 0.116, 0, 0.65], [0.38, 0.185, 0.131],
+    [-0.135, 0.179, 0.126, 0.012, 0.64], [0.034, 0.166, 0.121],
+    [0.187, 0.145, 0.107, 0, 0.65], [0.38, 0.176, 0.124],
   ])
-  shell(body, glove, 8, [[0.038, 0.193, 0.146], [0.127, 0.182, 0.141]])
-  shell(body, sash, 8, [[0.103, 0.187, 0.147], [0.154, 0.177, 0.139]])
+  shell(body, glove, 8, [[0.038, 0.171, 0.128], [0.127, 0.161, 0.122]])
+  shell(body, sash, 8, [[0.103, 0.168, 0.127], [0.145, 0.16, 0.12]])
   shell(body, plate, 8, [
-    [0.18, 0.161, 0.129, 0, 0.64], [0.33, 0.213, 0.156, -0.01],
-    [0.46, 0.247, 0.153], [0.514, 0.236, 0.113, 0, 0.73], [0.56, 0.129, 0.107],
+    [0.15, 0.159, 0.126, 0, 0.64], [0.33, 0.188, 0.143, -0.01],
+    [0.46, 0.206, 0.143], [0.514, 0.19, 0.113, 0, 0.73], [0.56, 0.111, 0.102],
   ])
   shell(body, hood, 8, [
-    [0.395, 0.247, 0.188, -0.003, 0.52], [0.487, 0.26, 0.181],
-    [0.531, 0.222, 0.19, -0.008, 0.67], [0.592, 0.135, 0.156],
+    [0.443, 0.192, 0.151, -0.003, 0.52], [0.491, 0.196, 0.146],
+    [0.531, 0.157, 0.14, -0.008, 0.67], [0.592, 0.112, 0.119],
   ])
-  // One continuous surface from the wrapped throat to the peaked hood.
+  // The crown rings above the visor double as the Court's hat brim.
   shell(head, hood, 10, [
-    [-0.048, 0.174, 0.169, 0.018, 0.49], [0.057, 0.139, 0.149, 0.008, 0.79],
-    [0.12, 0.128, 0.163, -0.01, 0.91], [0.13, 0.124, 0.143, 0, 0.43],
-    [0.172, 0.125, 0.152, 0, 0.46], [0.18, 0.131, 0.178, -0.014],
-    [0.225, 0.117, 0.14, 0, 0.8], [0.274, 0.084, 0.089, 0.006], [0.291, 0.043, 0.045],
+    [-0.048, 0.092, 0.109, 0.018, 0.49], [0.057, 0.094, 0.118, 0.003, 0.79],
+    [0.12, 0.102, 0.135, -0.009, 0.91], [0.137, 0.101, 0.12, 0, 0.43],
+    [0.165, 0.103, 0.12, 0, 0.46], [0.18, 0.108, 0.134, -0.006],
+    [0.216, 0.104, 0.126, 0, 0.8], [0.25, 0.081, 0.09, 0.006], [0.274, 0.037, 0.041],
   ])
 
   // The shoulder webbing slopes across the plate, tucked under the sash.
@@ -105,6 +93,7 @@ export function makeFigure() {
     if (j > 0) indices.push(k - 2, k, k - 1, k - 1, k, k + 1)
   }
 
+  const limbStart = points.length
   for (const side of [joint.left, joint.right]) {
     shell(side + thigh, coat, 6, [
       [-0.047, 0.073, 0.073], [0.078, 0.092, 0.089], [0.21, 0.114, 0.116],
@@ -136,6 +125,14 @@ export function makeFigure() {
     shell(side + bracer, trim, 6, [
       [0.089, 0.064, 0.062, 0, 0.62], [0.192, 0.082, 0.076], [0.272, 0.079, 0.08, 0, 0.67],
     ])
+  }
+  // Reduce the sleeve and thigh envelopes without shortening any joint.
+  // Six-sided tubes already have a projected width of sqrt(3) times the radius.
+  for (let i = limbStart; i < points.length; i += 3) {
+    const part = (rig[i] - joint.left) % (joint.right - joint.left)
+    const scale = part === boot ? 0.94 : part === sleeve ? 0.74 : part === bracer ? 0.83 : 0.82
+    points[i] *= scale
+    if (part !== boot) points[i + 2] *= scale
   }
   shell(blade, glove, 5, [[-0.165, 0.031, 0.031], [0.121, 0.032, 0.032]])
   shell(blade, trim, 6, [[0.081, 0.039, 0.127], [0.125, 0.038, 0.097]])
@@ -173,8 +170,6 @@ export function makeFigure() {
   }
   const geometry = new THREE.InstancedBufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
-  geometry.setAttribute('night', new THREE.Float32BufferAttribute(dark, 3))
-  geometry.setAttribute('boneDye', new THREE.Float32BufferAttribute(light, 3))
   geometry.setAttribute('rig', new THREE.Float32BufferAttribute(rig, 3))
   geometry.setAttribute('pigment', new THREE.Float32BufferAttribute(dyeData, 3))
   geometry.setIndex(indices)

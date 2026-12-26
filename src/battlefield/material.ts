@@ -4,15 +4,20 @@ import { SUN_DIR } from '../world/index.ts'
 import { colours, joint, sleeve } from './figure.ts'
 
 const palette = (key: keyof typeof colours) => colours[key].map(value => new THREE.Color(value))
+export const companies = { guard: 1, heavy: 2, captain: 3 }
 export function selectCompany(material: THREE.ShaderMaterial, army?: Army) {
-  material.uniforms.company.value = army === 'guard' ? 1 : army === 'heavy' ? 2 : army === 'captain' ? 3 : 0
-  if (army) material.uniforms.armour.value = palette(army)
+  material.uniforms.company.value = army ? companies[army] : 0
+  material.uniforms.armour.value = palette(army ?? 'guard')
 }
 
 export const display = /* glsl */`
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  #include <fog_fragment>
+  // Only the desert uses the extra layer of suspended sand. The shore and
+  // foundry already account for the entire column of air in the vertex pass.
+  if (company < ${companies.heavy}) {
+    #include <fog_fragment>
+  }
 `
 
 export function uniforms() {
@@ -29,7 +34,7 @@ export function warriorMaterial(bones: THREE.DataTexture) {
     side: THREE.DoubleSide, fog: true,
     uniforms: {
       ...uniforms(), poses: { value: bones }, company: { value: 0 },
-      armour: { value: palette('guard') }, teal: { value: palette('teal') }, blue: { value: palette('blue') },
+      armour: { value: palette('guard') }, flax: { value: palette('flax') }, stone: { value: palette('stone') },
     },
     vertexShader: /* glsl */`
       #include <fog_pars_vertex>
@@ -37,51 +42,62 @@ export function warriorMaterial(bones: THREE.DataTexture) {
       uniform vec3 sun;
       uniform float clock;
       uniform int company;
-      uniform vec3 armour[10], teal[10], blue[10];
-      attribute vec3 night, boneDye, rig, pigment;
+      uniform vec3 armour[10], flax[10], stone[10];
+      attribute vec3 rig, pigment;
       attribute vec4 anchor, facing, cloth, state;
       varying vec3 light;
       varying float coverage;
 
-      // Reuse the rig while changing the silhouette. The lighter ranks have
-      // no cape. The Court wears flared neck lames and gilt arm protection.
-      vec3 equip(inout vec3 p) {
+      // The distant ranks keep the near uniforms' silhouette. Fold unused
+      // cloth into its joint so it casts no stray triangles on a turn.
+      vec3 equip(inout vec3 p, inout float wind) {
         int part = int(pigment.x);
         int bone = int(rig.x);
         bool head = bone == ${joint.head};
         bool shoulder = (bone == ${joint.left + sleeve} || bone == ${joint.right + sleeve}) && part == 1;
-        bool cape = pigment.z > 0.;
+        bool clothPart = pigment.z > 0.;
         bool sword = bone == ${joint.blade} && part >= 8;
         vec3 dye;
         if (facing.z < 0.5) {
-          dye = state.z > 0.5 ? teal[part] : blue[part];
-          if (part == 4 && head && state.z > 0.5) dye = vec3(0.46,0.30,0.16);
-          if (cape && abs(-p.y + (state.z - 0.5)*1.12*p.x - 0.29) < 0.065)
-            dye = vec3(0.78,0.56,0.27);
-          if (sword) p.z += 0.076*p.y*p.y;
+          dye = state.z > 0.5 ? flax[part] : stone[part];
+          if (clothPart) {
+            // A narrow strip hangs from the rider's left shoulder.
+            p.x = -0.115 + 0.21*p.x;
+            p.y = 0.49 + 0.51*(p.y - 0.49);
+            p.z = 0.13 + 0.38*(p.z - 0.13);
+            wind *= 0.51;
+            dye = flax[7];
+          }
+          if (sword) p.z = p.z*0.73 - 0.085*p.y*p.y;
         } else {
           dye = armour[part];
-          if (company < 3 && cape) p = vec3(0.,0.30,0.);
-          if (company == 1) {
-            if (head && p.y > 0.18 && abs(p.x) < 0.021 && p.z < -0.04) dye = armour[6];
+          if (clothPart && company != ${companies.heavy}) {
+            p = vec3(0.,0.30,0.);
+            wind = 0.;
+          }
+          if (company <= ${companies.guard}) {
+            if (head && p.z < -0.045 && p.y > 0.05 && p.y < 0.216) dye = armour[5];
+            if ((shoulder || (part == 4 && !head)) && p.z < -0.09 && abs(p.x)<0.02) dye = armour[6];
+            if (part == 6) dye = armour[3];
             if (sword) p.z -= 0.075*p.y*p.y;
-          } else if (company == 2) {
-            if (head) p.xz *= 1.12;
-            if (shoulder) {
-              p.xz *= 1.34;
-              if (p.y < 0.221) dye = armour[6];
-            }
-            if (sword) { p.z *= 1.73; p.x *= 1.35; }
-          } else {
+          } else if (company == ${companies.heavy}) {
+            // Sealed dome, graphite shells and a bright respirator line.
             if (head) {
-              if (part != 5) dye = armour[1];
-              if (p.y > 0.038 && p.y < 0.089) { p.xz *= 1.55; dye = armour[2]; }
-              if (p.y > 0.176 && p.y < 0.198) { p.xz *= 1.36; dye = armour[2]; }
+              p.xz *= 1.055;
+              dye = (p.y < 0.09 && p.z < -0.07) ? armour[2] : armour[4];
             }
-            if (shoulder || part == 7) {
-              p.xz *= 1.19;
-              if (p.y < 0.259) dye = shoulder ? armour[2] : armour[1];
+            if (sword) p.z *= 1.23;
+          } else {
+            if (head && p.y >= 0.179) {
+              // Shape a continuous circular brim, low cone and crown.
+              vec2 radial = normalize(p.xz);
+              float height = p.y;
+              float r = height < 0.2 ? 0.237 : height < 0.235 ? 0.223 : height < 0.26 ? 0.119 : 0.017;
+              p.xz = r * radial;
+              p.y = 0.318 - 0.529*r;
+              dye = height < 0.2 ? armour[2] : armour[4];
             }
+            if (shoulder) dye = p.y < 0.22 ? armour[2] : vec3(0.071,0.082,0.089);
             if (part == 1 && bone == ${joint.body} && p.y > 0.31 && p.y < 0.34) dye = armour[2];
           }
         }
@@ -97,11 +113,7 @@ export function warriorMaterial(bones: THREE.DataTexture) {
         vec3 p = position;
         float v = rig.z;
         coverage = state.x > 0. ? 1. : state.y;
-        vec3 colour = mix(night, boneDye, facing.z);
-        if (company != 0) {
-          colour = equip(p);
-          if (company < 3 && facing.z > 0.5) v = 0.;
-        }
+        vec3 colour = equip(p, v);
         if (v > 0.) {
           float trail = v * v;
           float wave = sin(6.8 * clock + cloth.x - v * 6. + p.x * 4.2);
@@ -118,7 +130,13 @@ export function warriorMaterial(bones: THREE.DataTexture) {
         vec3 world = anchor.xyz + anchor.w * heading * (frame * p + vec3(a.w, b.w, c.w));
         // Retire fallen figures below the sand under the moving dust sheet.
         world.y -= state.x * (1.-state.y) * 0.76;
-        world.x -= (v < 0. ? 0.47 : 0.24) * v * v * (1. - state.x);
+        float drift = v < 0. ? 0.47 : 0.24;
+        if (company == ${companies.captain} && v != 0.) {
+          // The sea wind picks up the free end and trails the soaked hem.
+          drift *= 1.45 + 0.31*sin(2.2*clock + 0.19*anchor.z);
+          world.y -= 0.075*v*v*(1.-state.x);
+        }
+        world.x -= drift * v * v * (1. - state.x);
         vec3 n = normalize(heading * frame * normal);
         vec3 ray = world - cameraPosition;
         float distanceToEye = max(0.1, length(ray));
@@ -128,16 +146,44 @@ export function warriorMaterial(bones: THREE.DataTexture) {
         float facingSun = max(0., dot(n, sun));
         float rim = 1. - clamp(abs(dot(n, view)), 0., 1.);
         colour *= facing.w;
-        vec3 key = vec3(1.33,1.09,0.82) * facingSun;
-        vec3 bounce = vec3(0.24,0.235,0.24) * (0.84 + n.y * 0.26);
         float glint = pow(max(0., dot(reflect(-sun,n), -view)), 12.);
-        vec3 result = colour * (bounce + key)
-          + vec3(1.0,0.73,0.4) * (0.13 * rim * rim * backlight + rig.y * (1.14 * glint + cloth.w * 0.42));
-        // Warm forward scattering keeps the near-black hoods below the
-        // contrast of playable actors. Three's scene fog supplies the far fade.
-        float air = 1. - exp(-0.0069 * max(distanceToEye - 6., 0.));
-        vec3 sky = vec3(0.85,0.49,0.25) + vec3(0.67,0.42,0.22) * backlight;
-        light = mix(result, sky, air);
+        float depth = max(distanceToEye - 6., 0.);
+        float groundLight = 0.53 + 0.47 * smoothstep(0.,0.73,world.y-anchor.y);
+        if (company == ${companies.heavy}) {
+          // Pale cloth and dark metal reflect differently in the foundry.
+          // Keep the entire batch neutral, including the fighting glints.
+          float value = dot(colour, vec3(0.26,0.68,0.06));
+          if (facing.z < 0.5 && (v != 0. || int(rig.x) == ${joint.head})) value *= 1.86;
+          float skylight = 0.17 + 0.22*max(n.y,0.) + 0.80*facingSun;
+          float edgeLight = rim*rim*rim*(0.009 + 0.055*backlight + 0.04*max(n.y,0.));
+          float metal = rig.y * (1.21*glint + 0.32*cloth.w);
+          float ash = 0.18*smoothstep(18.,66.,distanceToEye);
+          float surface = (value*skylight + edgeLight + metal)*groundLight;
+          light = vec3(mix(surface, 0.45 + 0.13*backlight, ash));
+        } else if (company == ${companies.captain}) {
+          // Cool overcast sky, a wet edge on the plates, and a low sea mist.
+          vec3 skylight = vec3(0.20,0.22,0.28)*(0.76 + 0.30*n.y) + vec3(0.53,0.58,0.64)*facingSun;
+          float wet = rim*rim*rim*(0.006 + 0.026*max(n.y,0.)) + rig.y*(1.05*glint + 0.24*cloth.w);
+          vec3 result = (colour*skylight + vec3(0.59,0.79,1.)*wet)*groundLight;
+          float spray = 0.32*smoothstep(19.,64.,distanceToEye);
+          vec3 sky = vec3(0.086,0.132,0.17)*(1. + 0.15*backlight);
+          light = mix(result, sky, spray);
+        } else {
+          vec3 key = vec3(1.33,1.09,0.82) * facingSun;
+          vec3 bounce = vec3(0.24,0.235,0.24) * (0.84 + n.y * 0.26);
+          vec3 result = colour * (bounce + key)
+            + vec3(1.0,0.73,0.4) * (0.13 * rim * rim * backlight + rig.y * (1.14 * glint + cloth.w * 0.42));
+          float air = 1. - exp(-0.0069 * depth);
+          vec3 sky = vec3(0.85,0.49,0.25) + vec3(0.67,0.42,0.22) * backlight;
+          light = mix(result, sky, air);
+        }
+        // New reserves enter behind their rank's billow. Give the figure a
+        // solid silhouette under the mist before restoring its plate contrast.
+        if (company >= ${companies.heavy} && coverage < 1.) {
+          vec3 mist = company == ${companies.heavy} ? vec3(0.26) : vec3(0.067,0.10,0.13);
+          light = mix(mist,light,smoothstep(0.13,1.,coverage));
+          coverage = smoothstep(0.,0.19,coverage);
+        }
         vec4 mvPosition = viewMatrix * vec4(world, 1.);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -145,6 +191,7 @@ export function warriorMaterial(bones: THREE.DataTexture) {
     `,
     fragmentShader: /* glsl */`
       #include <fog_pars_fragment>
+      uniform int company;
       varying vec3 light;
       varying float coverage;
       void main() {
