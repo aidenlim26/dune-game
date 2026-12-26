@@ -1,5 +1,6 @@
 import { BufferGeometry, Group, Object3D } from 'three'
 import type { Actor, Kind } from '../shared'
+import type { FallSeeds } from '../play/seed-pose'
 import { arms } from './arms'
 import { bladeEnd, bladeStart } from './weapon'
 import { Choreography } from './choreography'
@@ -13,16 +14,26 @@ import { dress, Tailor } from './tailor'
 import { costumeMaterial } from './surface'
 import type { Rig } from './tailor'
 import { dressBody } from './wardrobe'
+import { dyeWing, type Wing } from './wing-kit'
 
-function wardrobe(kind: Kind) {
+function cut(kind: Kind) {
   const design = new Tailor()
   dressBody(design, kind)
   headgear(design, kind)
   arms(design, kind)
   drape(design, kind)
-  const { geometry, armIndices } = design.build()
+  return design.build()
+}
+
+function wardrobe(key: Kind | Wing, rider?: BufferGeometry) {
+  // Stage keeps a portrait warm. Copy its baked pattern instead of repeating
+  // the seam bake, with independent GPU buffers for each disposal lifetime.
+  const wing = typeof key === 'number'
+  const { geometry, armIndices } = wing && rider
+    ? { geometry: rider.clone(), armIndices: [] }
+    : cut(wing ? 'rider' : key)
   let hands: BufferGeometry | undefined
-  if (kind === 'rider') {
+  if (key === 'rider') {
     hands = new BufferGeometry()
     for (const [name, data] of Object.entries(geometry.attributes)) hands.setAttribute(name, data)
     hands.setIndex(armIndices)
@@ -30,7 +41,7 @@ function wardrobe(kind: Kind) {
   return { geometry, hands, material: costumeMaterial(), users: 0 }
 }
 
-const wardrobeCache = new Map<Kind, ReturnType<typeof wardrobe>>()
+const wardrobeCache = new Map<Kind | Wing, ReturnType<typeof wardrobe>>()
 
 function locators(rig: Rig, kind: Kind) {
   const base = new Object3D(), tip = new Object3D()
@@ -44,13 +55,16 @@ function locators(rig: Rig, kind: Kind) {
 
 /** The match owns root position and facing. Attach the optional view model to
  * the camera at the origin. Blade locators always reflect the current pose. */
-export function createFighter(kind: Kind, options: { portrait?: boolean } = {}) {
-  const assets = wardrobeCache.get(kind) ?? wardrobe(kind)
+export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: Wing } = {}) {
+  const ally = kind === 'rider' ? options.ally : undefined
+  const key = ally ?? kind
+  const assets = wardrobeCache.get(key) ?? wardrobe(key, wardrobeCache.get('rider')?.geometry)
   assets.users++
-  wardrobeCache.set(kind, assets)
+  wardrobeCache.set(key, assets)
   const root = new Group()
   root.name = kind
   const body = dress(assets.geometry, assets.material)
+  if (ally && assets.users === 1) dyeWing(body, ally)
   root.add(body.mesh)
   const blade = locators(body, kind)
   const hands = assets.hands ? dress(assets.hands, assets.material) : undefined
@@ -69,16 +83,21 @@ export function createFighter(kind: Kind, options: { portrait?: boolean } = {}) 
   const viewMotion = hands ? new ViewMotion() : undefined
   const gait = new Locomotion()
   const fabric = kind === 'rider' || kind === 'captain' ? new DrapeMotion() : null
+  // Offset the gusts and blinks only. Combat timing stays on the actor clock.
+  const offset = (ally ?? 0) * 0.31
   let disposed = false
   let animated = false
   let fall: Fall | undefined
 
-  function update(actor: Actor, dt: number, time: number) {
+  function update(actor: Actor, dt: number, time: number, seeds?: FallSeeds) {
+    if (actor.action === 'dead' && !animated) animated = seeds?.restore(actor, body) ?? false
     if (actor.action === 'dead' && animated) {
+      const first = !fall
+      if (first) seeds?.capture(actor, body)
       body.joint.eyes.scale.y = 0.008
       fall ??= new Fall(body, actor)
       fall.update(actor.elapsed)
-      if (actor.elapsed < 2) fabric?.update(body, time, dt, 0, 0, 0, 1)
+      if (first || actor.elapsed < 2) fabric?.update(body, time + offset, dt, 0, 0, 0, 1)
       return
     }
     gait.advance(actor, dt)
@@ -86,7 +105,7 @@ export function createFighter(kind: Kind, options: { portrait?: boolean } = {}) 
     animateBody(body, pose, gait, actor)
     articulate(body, pose, time, gait.run)
     if (kind === 'rider') {
-      const cycle = (time + 1.275) % 11.94
+      const cycle = (time + 1.275 + offset) % 11.94
       const since = Math.min(Math.abs(cycle - 3.41), Math.abs(cycle - 6.315), Math.abs(cycle - 11.03))
       const blink = Math.min(1, since / 0.086)
       const squint = 1 - 0.76 * Math.max(0, 1 - actor.hitAge / 0.125)
@@ -94,10 +113,11 @@ export function createFighter(kind: Kind, options: { portrait?: boolean } = {}) 
     }
     animated = true
     if (actor.action === 'dead') {
+      seeds?.capture(actor, body)
       fall = new Fall(body, actor)
       fall.update(actor.elapsed)
     } else fall = undefined
-    fabric?.update(body, time, dt, gait.speed, gait.lateral * gait.speed, gait.turn, pose.tuck)
+    fabric?.update(body, time + offset, dt, gait.speed, gait.lateral * gait.speed, gait.turn, pose.tuck)
     if (hands) {
       viewMotion!.update(hands, pose, gait.twist, actor, dt, time)
       articulate(hands, pose, time, gait.run)
@@ -112,7 +132,7 @@ export function createFighter(kind: Kind, options: { portrait?: boolean } = {}) 
     body.mesh.skeleton.dispose()
     hands?.mesh.skeleton.dispose()
     if (--assets.users === 0) {
-      wardrobeCache.delete(kind)
+      wardrobeCache.delete(key)
       assets.hands?.dispose()
       assets.geometry.dispose()
       assets.material.map?.dispose()

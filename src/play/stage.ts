@@ -12,9 +12,11 @@ import { createFighter } from '../fighters/index.ts'
 import type { FighterView } from '../fighters/index.ts'
 import { createGrounding } from './grounding.ts'
 import type { Actor, CombatEvent, Kind, Match } from '../shared.ts'
+import { companion } from '../shared.ts'
 import type { Director } from './director.ts'
 import type { CameraRig } from './camera.ts'
 import { PoseTrack } from './pose.ts'
+import { FallSeeds } from './seed-pose.ts'
 import { retireBuffers } from './retire.ts'
 import { pixelRatio } from './resolution.ts'
 import type { Preferences } from './preferences.ts'
@@ -46,6 +48,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
   const contact = createGrounding(scene)
   const shadowOnly = new MeshBasicMaterial({ colorWrite: false, depthWrite: false })
   const actors = new Map<number, Figure>()
+  const seeds = new FallSeeds()
   const portraits = new Map<Kind, FighterView>()
   const base = new Vector3(), tip = new Vector3()
   let portraitTime = 0, battleTime = 0
@@ -116,7 +119,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
   }
 
   function attach(a: Actor) {
-    const view = createFighter(a.kind)
+    const view = createFighter(a.kind, companion(a) ? { ally: a.id === 1 ? -1 : 1 } : {})
     const skin = view.root.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh
     scene.add(view.root)
     if (view.viewModel) rig.camera.add(view.viewModel)
@@ -135,6 +138,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
   }
 
   function drawBattle(match: Match, elapsed: number, real: number, alpha: number, outro: number, director?: Director) {
+    seeds.beginFrame(match.wave, !!director, actors.size === 0)
     battleTime += elapsed
     field.setVisible(true)
     contact.begin()
@@ -154,7 +158,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
       origin.rotation.y = pose.yaw
       f.skin.material = pov ? shadowOnly : f.cloth
       if (view.viewModel) view.viewModel.visible = pov
-      view.update(pose, elapsed, battleTime)
+      view.update(pose, elapsed, battleTime, seeds)
       origin.updateMatrixWorld()
       if (pov) view.viewModel?.updateMatrixWorld()
       contact.add(view)
