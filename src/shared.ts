@@ -1,0 +1,102 @@
+/**
+ * Shared vocabulary for simulation and presentation.
+ * Metres, radians, seconds. Y up. At yaw=0 forward is -Z, right is +X.
+ * Positive yaw turns left. Position is the ground point at the feet.
+ */
+export type Kind = 'rider' | 'guard' | 'heavy' | 'captain'
+export type Attack = 'cut' | 'backcut' | 'thrust' | 'overhead' | 'heavy' | 'kick' | 'rise'
+export type Action = 'idle' | 'guard' | 'attack' | 'roll' | 'burrow' | 'stagger' | 'dead'
+export type Phase = 'none' | 'windup' | 'active' | 'recover'
+export type Difficulty = 'recruit' | 'veteran' | 'master'
+export type Mode = 'battle' | 'duel' | 'gauntlet'
+export interface Actor {
+  id: number
+  kind: Kind
+  x: number
+  z: number
+  vx: number
+  vz: number
+  yaw: number
+  hp: number
+  maxHp: number
+  stamina: number
+  maxStamina: number
+  action: Action
+  /** Seconds since action began; for dead, increases for at least 2s. */
+  elapsed: number
+  /** Normalized action progress [0,1], 0 in idle. */
+  progress: number
+  attack: Attack | null
+  phase: Phase
+  /** Normalized progress through windup / active / recovery [0,1]. */
+  phaseT: number
+  /** World direction of movement during roll / burrow. */
+  moveYaw: number
+  /** World direction of the incoming impulse (away from attacker). */
+  hitYaw: number
+  /** Time in simulation seconds since last impact, including block. */
+  hitAge: number
+  /** Hit reaction scale, 0–1. Short deflection even on successful blocks. */
+  hitPower: number
+  sprinting: boolean
+  /** Remaining seconds until ready. */
+  sandCooldown: number
+  /** Interrupted release pose, retained through the deflection and rebound. */
+  bladeClash?: { attack: Attack; phaseT: number }
+  /** Anticipated blade crossing in defender-local metres for the blocking pose. */
+  guardIntercept?: { x: number; y: number; z: number; attack: Attack; timeToImpact: number }
+  /** Remaining seconds for a quick retaliation. */
+  riposte: number
+}
+export interface Input {
+  /** +/-1 right and forward respectively. Sim normalizes diagonals. */
+  right: number
+  forward: number
+  /** Free camera yaw, or exact heading toward locked target. */
+  yaw: number
+  sprint: boolean
+  guard: boolean
+  /** Edge and held state, so clicks between frames still fire. */
+  cut: boolean
+  holdCut: boolean
+  thrust: boolean
+  overhead: boolean
+  kick: boolean
+  evade: boolean
+  burrow: boolean
+}
+export type EventType = 'windup' | 'swing' | 'hit' | 'parry' | 'block' | 'break' | 'death'
+  | 'roll' | 'burrow' | 'emerge' | 'wave' | 'victory' | 'defeat' | 'exhausted'
+export interface CombatEvent {
+  type: EventType
+  /** Attacker or actor responsible. Target is victim, even on a parry. */
+  source: number
+  target?: number
+  attack?: Attack
+  x: number
+  z: number
+  yaw: number
+  /** Height of blade contact in metres. Other events may use a ground point. */
+  y?: number
+  damage?: number
+  riposte?: boolean
+}
+export interface Match {
+  player: Actor
+  /** Includes player and any visible fallen. */
+  actors: Actor[]
+  time: number
+  /** One-based wave number. */
+  wave: number
+  waves: number
+  status: 'playing' | 'victory' | 'defeat'
+  kills: number
+  /** Simulation time in current wave, negative during intermission if any. */
+  waveTime: number
+  /** Events are valid for one step and consumed immediately after it. */
+  events: CombatEvent[]
+  step(dt: number, input: Input): void
+}
+export const STEP = 1 / 120
+export const RADIUS = 15
+export const SAND_COOLDOWN = 8
