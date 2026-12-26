@@ -14,19 +14,17 @@ import { createGrounding } from './grounding.ts'
 import type { Actor, CombatEvent, Kind, Match } from '../shared.ts'
 import type { Director } from './director.ts'
 import type { CameraRig } from './camera.ts'
+import { PoseTrack } from './pose.ts'
 import { retireBuffers } from './retire.ts'
 import { pixelRatio } from './resolution.ts'
 import type { Preferences } from './preferences.ts'
-import { signedAngle } from '../combat/geometry.ts'
 
 interface Figure {
   wear: ReturnType<typeof createWear>
   view: FighterView
   skin: SkinnedMesh
   cloth: SkinnedMesh['material']
-  x: number
-  z: number
-  yaw: number
+  motion: PoseTrack
   retired: number
 }
 
@@ -125,18 +123,14 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     const hands = view.viewModel?.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh | undefined
     const wear = createWear(skin, hands)
     wear.setVisible(settings.blood)
-    const figure = { view, wear, skin, cloth: skin.material, x: a.x, z: a.z, yaw: a.yaw, retired: 0 }
+    const figure = { view, wear, skin, cloth: skin.material, motion: new PoseTrack(a), retired: 0 }
     actors.set(a.id, figure)
     return figure
   }
 
   function frameBegin(match: Match) {
     for (const a of match.actors) {
-      const f = actors.get(a.id)
-      if (!f) continue
-      f.x = a.x
-      f.z = a.z
-      f.yaw = a.yaw
+      actors.get(a.id)?.motion.capture(a)
     }
   }
 
@@ -146,28 +140,27 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     contact.begin()
     const cam = rig.camera
     const player = match.player
-    const prev = actors.get(player.id)
-    const px = MathUtils.lerp(prev?.x ?? player.x, player.x, alpha)
-    const pz = MathUtils.lerp(prev?.z ?? player.z, player.z, alpha)
+    const rider = (actors.get(player.id) ?? attach(player)).motion.sample(player, alpha)
     const focalDepth = director?.compose(cam, rig.focus, match, elapsed) ?? null
-    if (!director) rig.update(real, match, outro, px, pz)
+    if (!director) rig.update(real, match, outro, rider)
 
     for (const actor of match.actors) {
       const f = actors.get(actor.id) ?? attach(actor)
       const { view } = f
+      const pose = actor === player ? rider : f.motion.sample(actor, alpha)
       const pov = !director && actor === player && rig.isFirst && player.hp > 0
       const origin = view.root
-      origin.position.set(MathUtils.lerp(f.x, actor.x, alpha), 0, MathUtils.lerp(f.z, actor.z, alpha))
-      origin.rotation.y = f.yaw + signedAngle(actor.yaw - f.yaw) * alpha
+      origin.position.set(pose.x, 0, pose.z)
+      origin.rotation.y = pose.yaw
       f.skin.material = pov ? shadowOnly : f.cloth
       if (view.viewModel) view.viewModel.visible = pov
-      view.update(actor, elapsed, battleTime)
+      view.update(pose, elapsed, battleTime)
       origin.updateMatrixWorld()
       if (pov) view.viewModel?.updateMatrixWorld()
       contact.add(view)
       const start = pov && view.viewBase ? view.viewBase : view.bladeBase
       const end = pov && view.viewTip ? view.viewTip : view.bladeTip
-      impacts.blade(actor, base.setFromMatrixPosition(start.matrixWorld), tip.setFromMatrixPosition(end.matrixWorld), elapsed)
+      impacts.blade(pose, base.setFromMatrixPosition(start.matrixWorld), tip.setFromMatrixPosition(end.matrixWorld), elapsed)
     }
 
     // Leave bodies where they landed while the next formation enters the pass.
