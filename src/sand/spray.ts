@@ -7,14 +7,17 @@ import { grains, impressions, plumes } from './shaders.ts'
 const BOOT = 0, SCUFF = 1, FURROW = 2, BREACH = 3
 const SEED = 0x178a42
 
-// One pair of jets per furrow segment. With a team on the field keep the
-// two banks, but give each segment one low drifting cloud between them.
+// Each segment cuts two banks, even for the lightest allied spray.
 const banks = {
   roll: { sheets: 1, count: 9, radius: 0.072 },
   solo: { sheets: 2, count: 26, radius: 0.127 },
   lead: { sheets: 1, count: 17, radius: 0.127 },
   wing: { sheets: 0, count: 6, radius: 0.107 },
+  troop: { sheets: 0, count: 4, radius: 0.107 },
 }
+
+const isTroop = (a: Actor) => a.rank !== undefined && a.id !== 0
+const compact = (a: Actor, distanceSq: number) => isTroop(a) && distanceSq >= 3 ** 2
 
 export class Spray {
   private readonly maps = sandPatterns()
@@ -83,14 +86,27 @@ export class Spray {
   }
 
   foot(x: number, z: number, t: number, yaw: number, side: number,
-    dx: number, dz: number, speed: number, scale: number, close: boolean) {
+    a: Actor, speed: number, distanceSq: number) {
+    const scale = a.kind === 'heavy' ? 1.1 : 1
     const drive = Math.min(1, speed / 6)
+    // A running line can plant nearly a hundred boots a second. Let those
+    // marks fade before the next rank starts to erase the player's trail.
     this.stamp(BOOT, x, z, yaw + this.signed() * 0.031, t,
-      scale * 0.34, scale * 0.52, 0.71 + this.random() * 0.18, 11 + this.random() * 4, side)
-    if (!close || drive < 0.13) return
+      scale * 0.34, scale * 0.52, 0.71 + this.random() * 0.18,
+      isTroop(a) ? 1.4 + this.random() * 0.4 : 11 + this.random() * 4, side)
+    const distant = compact(a, distanceSq)
+    if (distanceSq >= (distant ? 7 : 13) ** 2 || drive < 0.13) return
     // Load the front of the sole, then throw sand back from the release.
+    const dx = a.vx / speed, dz = a.vz / speed
     const push = 0.49 + drive * 1.49
     const radius = scale * (0.125 + drive * 0.311)
+    const lift = t + Math.min(0.19, 0.78 / speed)
+    if (distant) {
+      this.cloud(x, z, t, -dx * push, 0.42 + drive, -dz * push, radius * 0.84, 0.38, 0.48, 4.3)
+      this.jet(x, z, lift, -dx * push, 0.65 + drive * 1.57, -dz * push,
+        0.34 + drive, 0.052, 0, 3 + drive * 8)
+      return
+    }
     const count = Math.ceil((1 + drive * 2.6) * this.density)
     for (let i = 0; i < count; ++i) {
       const vx = -dx * push + this.signed() * 0.73
@@ -98,7 +114,6 @@ export class Spray {
       this.cloud(x, z, t + i * 0.032, vx, (0.36 + drive * 1.28) * (0.38 + this.random() * 0.68), vz,
         radius * (0.7 + this.random() * 0.6), 0.32 + 0.25 * drive, 0.33 + drive * 0.51, 4.3)
     }
-    const lift = t + Math.min(0.19, 0.78 / speed)
     this.jet(x, z, lift, -dx * push, 0.65 + drive * 1.57, -dz * push,
       0.34 + drive, 0.052, drive > 0.5 ? 2 : 0, 5 + drive * 21)
     if (drive > 0.7) {
@@ -111,7 +126,6 @@ export class Spray {
   trail(x: number, z: number, yaw: number, t: number, style: keyof typeof banks) {
     const { sheets, count, radius } = banks[style]
     const buried = style !== 'roll'
-    const shared = style === 'lead' || style === 'wing'
     const c = Math.cos(yaw), s = Math.sin(yaw)
     const breadth = 1 + this.signed() * 0.14
     if (buried) {
@@ -128,9 +142,13 @@ export class Spray {
       const vx = lateral * c - s * forward, vz = -lateral * s - c * forward
       const up = (buried ? 3.55 : 1.47) * (1 + this.signed() * 0.28)
       this.jet(ox, oz, t, vx, up, vz, 0.88, radius, sheets, count)
-      if (!shared) this.cloud(ox, oz, t, vx, up * 0.64, vz, buried ? 0.58 : 0.37, 0.49, buried ? 1.1 : 0.69)
+      if (style === 'solo' || style === 'roll') {
+        this.cloud(ox, oz, t, vx, up * 0.64, vz, buried ? 0.58 : 0.37, 0.49, buried ? 1.1 : 0.69)
+      }
     }
-    if (shared) {
+    // Three allied furrows can cross the same sightline. Keep both banks
+    // of grit and save their billowing dust for entry and emergence.
+    if (style === 'lead' || style === 'wing') {
       this.cloud(x - s * 0.45, z - c * 0.45, t, -s * 1.1, 1.68, -c * 1.1,
         style === 'wing' ? 0.43 : 0.54, 0.42, 0.69)
     }
@@ -150,9 +168,10 @@ export class Spray {
 
   /** Off-axis fingers leave space in front of the blade. Shallow rear jets
    * brush past the camera while the forward fans climb above the rider. */
-  breach(x: number, z: number, yaw: number, t: number, rising: boolean, wing: boolean) {
+  breach(x: number, z: number, yaw: number, t: number, rising: boolean, style: Exclude<keyof typeof banks, 'roll'>) {
     const size = rising ? 2.26 : 1.56
     this.stamp(BREACH, x, z, yaw, t, size, size * 1.08, 0.94, 12)
+    const wing = style === 'wing' || style === 'troop'
     const pairs = wing ? (rising ? 4 : 3) : (rising ? 8 : 5)
     for (let i = 0; i < pairs; ++i) {
       for (let side = -1; side <= 1; side += 2) {
@@ -171,7 +190,9 @@ export class Spray {
         if (wing) {
           // Retain full-height ballistic crests on both sides, with a
           // narrower veil so the adjacent duel stays visible through it.
-          this.jet(ox, oz, launch, vx, up, vz, 0.91, 0.125, rising ? 1 : 0, rising ? 24 : 10)
+          const troop = style === 'troop'
+          this.jet(ox, oz, launch, vx, up, vz, 0.91, 0.125, rising && !troop ? 1 : 0,
+            troop ? (rising ? 18 : 6) : (rising ? 24 : 10))
           this.cloud(ox, oz, launch, vx, up * 0.32, vz, rising ? 0.56 : 0.42, 0.41, 0.98)
           continue
         }
@@ -187,21 +208,25 @@ export class Spray {
     }
   }
 
-  fall(cx: number, cz: number, yaw: number, t: number, heavy: boolean, hipFirst: boolean) {
+  fall(cx: number, cz: number, yaw: number, t: number, a: Actor, hipFirst: boolean, distanceSq: number) {
     const dx = -Math.sin(yaw), dz = -Math.cos(yaw)
-    const force = heavy ? 1.26 : 1
+    const force = a.kind === 'heavy' ? 1.26 : 1
+    // Keep the leading and trailing contacts when several bodies land
+    // behind the foreground fight. Only the close impacts need a solid sheet.
+    const distant = compact(a, distanceSq)
+    const pairs = distant ? 2 : 5
     this.stamp(SCUFF, cx, cz, yaw, t, 1.21, 2.14, 0.89, 13)
-    for (let i = 0; i < 10; ++i) {
+    for (let i = 0; i < pairs * 2; ++i) {
       const side = i % 2 ? 1 : -1
-      const shift = (i >> 1) * 0.24 - 0.48
+      const shift = (i >> 1) * (0.96 / (pairs - 1)) - 0.48
       const x = cx + dx * shift - dz * side * 0.19
       const z = cz + dz * shift + dx * side * 0.19
       const vx = dx * 0.71 - dz * side * 2.16
       const vz = dz * 0.71 + dx * side * 2.16
       const at = t + (0.48 + (hipFirst ? shift : -shift)) * 0.097
-      this.jet(x, z, at, vx, force * (1.88 + this.random()), vz, 0.96, 0.092, 2, 18)
+      this.jet(x, z, at, vx, force * (1.88 + this.random()), vz, 0.96, 0.092, distant ? 0 : 2, distant ? 10 : 18)
       this.cloud(x, z, at, vx * force, 1.05 + this.random(), vz * force,
-        force * (0.52 + this.random() * 0.22), 0.53, 1.05 + this.random() * 0.51)
+        force * (0.52 + this.random() * 0.22), distant ? 0.36 : 0.53, 1.05 + this.random() * 0.51)
     }
   }
 
