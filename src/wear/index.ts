@@ -46,7 +46,7 @@ export function createWear(body: SkinnedMesh, view?: SkinnedMesh) {
       paint.weapon(edge, t * edge.length, force, attack)
     } else {
       const plate = relativeTo(torso)
-      const high = plate.y > .47 && actor.kind !== 'rider' && attack !== 'kick' ? relativeTo(head) : null
+      const high = plate.y > .47 && attack !== 'kick' ? relativeTo(head) : null
       // A raised shoulder can sit alongside the lower helmet during windup.
       // A lateral hit there catches the cap and collar, clear of the visor.
       const onHelmet = high && high.y >= -.122 && (Math.abs(high.x) < .165 || high.y > -.022)
