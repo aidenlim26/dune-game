@@ -39,25 +39,24 @@ const companies: Company[] = [
   [-Math.cos(flank), -Math.sin(flank), [[24, 3, 3.6]]],
 ]
 
+// Both ends of a file close around the same crossing point, 1.66 m apart.
+export const attackMark = .937
+export const blockMark = .723
+export const closeDistance = attackMark + blockMark
 const tau = 2 * Math.PI
 const ranks = [1, 3, 2]
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
+// The common blade spans 1.215 local metres including its grip. Compensate
+// for instance height so a taller soldier still carries the same pattern.
+const length = { rider: .481, guard: .789, heavy: .837, captain: .949 }
 function muster(seed: number, army: Army, side: number) {
-  const member = recruit(seed, side > 0, side > 0 ? army : 'rider')
-  if (side < 0) {
-    member.reach *= 0.90
-    member.cape = 0.87 + 0.12 * Math.sin(seed)
-  } else if (army === 'heavy') {
-    member.scale *= 1.08
-    member.breadth *= 1.13
-    member.reach *= 1.04
-  } else if (army === 'captain') {
-    member.cape = 0.93 + 0.08 * Math.sin(seed)
-    member.reach *= 1.09
-  } else {
-    member.guard *= 0.44
-  }
+  const kind = side > 0 ? army : 'rider'
+  const member = recruit(seed, side > 0, kind)
+  member.breadth = 1 + (member.breadth - 1) * .39
+  member.reach = length[kind] / (1.215 * member.scale)
+  if (kind === 'heavy') member.cape = 0.95 + 0.05 * Math.sin(seed)
+  if (kind === 'guard') member.guard *= 0.44
   return member
 }
 
@@ -180,7 +179,9 @@ export function moveFile(f: FormationFile, time: number) {
       station(f, lead, side, winner * 0.52 * f.gap + side * (1.07 + 0.36 * lead.fall),
         -(0.47 + 0.10 * lead.guard) * lead.fall, side * (0.52 + 0.28 * lead.guard) * lead.fall)
     } else {
-      const spacing = 1.12 - 0.355 * lead.cut - 0.27 * lead.finish - (hits ? 0 : 0.05 * parry) + 0.23 * lead.flinch
+      const distance = hits ? .65 : closeDistance - .65
+      const spacing = mix(1.12, distance, hits ? lead.cut : parry)
+        - .155 * lead.finish + .23 * lead.flinch
       const flank = advancing ? (lead.troop === 'captain' ? 0.71 : 0.47) * charge : 0
       station(f, lead, side, line + side * spacing * Math.cos(orbit), side * spacing * Math.sin(orbit) + flank, orbit)
     }

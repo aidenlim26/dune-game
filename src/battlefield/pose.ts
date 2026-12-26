@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import { attackMark, blockMark } from './army.ts'
 import { boot, joint, sleeve, thigh } from './figure.ts'
 import type { Warrior } from './motion.ts'
 
@@ -135,7 +136,7 @@ export class Poses {
   private arm(w: Warrior, time: number, side: number, id: number, contactY: number) {
     const { root, end, hips, chestX, chestY } = this
     const { windup, cut, thrust, sweep, run, parry, flinch } = w
-    root.copy(hips).addScaledVector(chestY, 0.482).addScaledVector(chestX, side * 0.224 * w.breadth)
+    root.copy(hips).addScaledVector(chestY, 0.482).addScaledVector(chestX, side * 0.191 * w.breadth)
     const swing = Math.cos(w.stride + 0.67) * side
     const sway = Math.sin(time * 3.16 + w.seed)
     const ready = 1 - windup - cut - parry
@@ -170,6 +171,19 @@ export class Poses {
       end.y = blend(end.y, 0.11, w.fall)
       end.z = blend(end.z, 0.17 - 0.17 * side, w.fall)
     }
+    // Keep the edge inside the real point on uneven terrain. First bring
+    // the wrist inside the weapon radius, then respect the elbow limit.
+    const meet = Math.max(cut, parry) * (1 - w.fall)
+    const target = cut > 0 ? (w.troop ? attackMark : 1.104) + 0.46 * w.finish
+      : (w.troop ? blockMark : .731)
+    if (side > 0 && meet > 0) {
+      this.contact.set(0, contactY - 0.12 * w.finish, -target / w.scale)
+      if (w.troop && !w.finish) {
+        const gap = this.contact.distanceTo(end)
+        const radius = .91 * w.reach
+        if (gap > radius) end.lerp(this.contact, meet ** 2 * (1 - radius / gap))
+      }
+    }
     // Limit reach on transitional poses and for smaller builds.
     const reach = root.distanceTo(end)
     if (reach > 0.66) end.lerp(root, 1 - 0.66 / reach)
@@ -186,12 +200,8 @@ export class Poses {
     const pitch = blend(angle, -0.085, w.fall)
     const forward = Math.cos(pitch)
     this.y.set(Math.sin(yaw) * forward, Math.sin(pitch), -Math.cos(yaw) * forward)
-    // Aim the blades at a shared point 1.835 m across the closed stance.
-    // The terrain on each side can place the two wrists at different heights.
-    const meet = Math.max(cut, parry) * (1 - w.fall)
     if (meet > 0) {
-      const reach = cut > 0 ? 1.104 + 0.46 * w.finish : 0.731
-      this.contact.set(0, contactY - 0.12 * w.finish, -reach / w.scale).sub(end).normalize()
+      this.contact.sub(end).normalize()
       this.y.lerp(this.contact, meet ** 2).normalize()
     }
     this.x.set(1, 0, 0).addScaledVector(this.y, -this.y.x).normalize()
@@ -228,7 +238,9 @@ export class Poses {
     this.frame(joint.head, this.neck, this.x.set(1, 0, 0), this.y.set(0, Math.cos(nod), -Math.sin(nod)))
     this.leg(w, -1, joint.left, this.leftFoot)
     this.leg(w, 1, joint.right, this.rightFoot)
-    const contactY = ((w.thrust ? 1.302 : 1.42) + (otherGround - ground) * 0.5) / w.scale
+    const slope = otherGround - ground
+    const handHeight = (w.thrust ? 1.302 : 1.42) - (w.troop ? .24 * Math.abs(slope) : 0)
+    const contactY = (handHeight + slope * .5) / w.scale
     this.arm(w, time, -1, joint.left, contactY)
     this.arm(w, time, 1, joint.right, contactY)
     return this.feet

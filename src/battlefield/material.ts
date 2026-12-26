@@ -34,7 +34,7 @@ export function warriorMaterial(bones: THREE.DataTexture) {
     side: THREE.DoubleSide, fog: true,
     uniforms: {
       ...uniforms(), poses: { value: bones }, company: { value: 0 },
-      armour: { value: palette('guard') }, teal: { value: palette('teal') }, blue: { value: palette('blue') },
+      armour: { value: palette('guard') }, flax: { value: palette('flax') }, stone: { value: palette('stone') },
     },
     vertexShader: /* glsl */`
       #include <fog_pars_vertex>
@@ -42,61 +42,62 @@ export function warriorMaterial(bones: THREE.DataTexture) {
       uniform vec3 sun;
       uniform float clock;
       uniform int company;
-      uniform vec3 armour[10], teal[10], blue[10];
+      uniform vec3 armour[10], flax[10], stone[10];
       attribute vec3 night, boneDye, rig, pigment;
       attribute vec4 anchor, facing, cloth, state;
       varying vec3 light;
       varying float coverage;
 
-      // Reuse the rig while changing the silhouette. The lighter ranks have
-      // no cape. The Court wears flared neck lames and gilt arm protection.
-      vec3 equip(inout vec3 p) {
+      // The distant ranks keep the near uniforms' silhouette. Fold unused
+      // cloth into its joint so it casts no stray triangles on a turn.
+      vec3 equip(inout vec3 p, inout float wind) {
         int part = int(pigment.x);
         int bone = int(rig.x);
         bool head = bone == ${joint.head};
         bool shoulder = (bone == ${joint.left + sleeve} || bone == ${joint.right + sleeve}) && part == 1;
-        bool cape = pigment.z > 0.;
+        bool clothPart = pigment.z > 0.;
         bool sword = bone == ${joint.blade} && part >= 8;
         vec3 dye;
         if (facing.z < 0.5) {
-          dye = state.z > 0.5 ? teal[part] : blue[part];
-          if (part == 4 && head && state.z > 0.5) dye = vec3(0.46,0.30,0.16);
-          if (cape && abs(-p.y + (state.z - 0.5)*1.12*p.x - 0.29) < 0.065)
-            dye = vec3(0.78,0.56,0.27);
-          if (sword) p.z += 0.076*p.y*p.y;
+          dye = state.z > 0.5 ? flax[part] : stone[part];
+          if (clothPart) {
+            // A narrow strip hangs from the rider's left shoulder.
+            p.x = -0.115 + 0.21*p.x;
+            p.y = 0.49 + 0.51*(p.y - 0.49);
+            p.z = 0.13 + 0.38*(p.z - 0.13);
+            wind *= 0.51;
+            dye = flax[7];
+          }
+          if (sword) p.z = p.z*0.73 - 0.085*p.y*p.y;
         } else {
           dye = armour[part];
-          if (company < 3 && cape) p = vec3(0.,0.30,0.);
-          if (company == 1) {
-            if (head && p.y > 0.18 && abs(p.x) < 0.021 && p.z < -0.04) dye = armour[6];
+          if (clothPart && company != ${companies.heavy}) {
+            p = vec3(0.,0.30,0.);
+            wind = 0.;
+          }
+          if (company == ${companies.guard}) {
+            if (head && p.z < -0.045 && p.y > 0.05 && p.y < 0.216) dye = armour[5];
+            if ((shoulder || (part == 4 && !head)) && p.z < -0.09 && abs(p.x)<0.02) dye = armour[6];
+            if (part == 6) dye = armour[3];
             if (sword) p.z -= 0.075*p.y*p.y;
           } else if (company == ${companies.heavy}) {
-            // Broad, squared shoulders and a deep visor cut a distinct black
-            // profile even when the white sky washes out the colour cues.
+            // Sealed dome, graphite shells and a bright respirator line.
             if (head) {
-              p.xz *= p.y > 0.18 ? 1.24 : 1.12;
-              if (part == 5) p.z -= 0.024;
+              p.xz *= 1.055;
+              dye = (p.y < 0.09 && p.z < -0.07) ? armour[2] : armour[4];
             }
-            if (shoulder) {
-              p.xz *= p.y < 0.33 ? 1.40 : 1.16;
-              if (p.y < 0.221) dye = armour[6];
-            }
-            if (sword) { p.z *= 1.73; p.x *= 1.35; }
+            if (sword) p.z *= 1.23;
           } else {
-            if (head) {
-              if (part != 5) dye = armour[1];
-              if (p.y > 0.038 && p.y < 0.089) { p.xz *= 1.55; dye = armour[2]; }
-              if (p.y > 0.176 && p.y < 0.198) { p.xz *= 1.36; dye = armour[2]; }
-              if (p.y > 0.245 && p.z < 0. && abs(p.x) > 0.044 && abs(p.x) < 0.06) {
-                p.xy *= vec2(2.7,1.39);
-                dye = armour[2];
-              }
+            if (head && p.y >= 0.179) {
+              // Shape a continuous circular brim, low cone and crown.
+              vec2 radial = normalize(p.xz);
+              float height = p.y;
+              float r = height < 0.2 ? 0.237 : height < 0.235 ? 0.223 : height < 0.26 ? 0.119 : 0.017;
+              p.xz = r * radial;
+              p.y = 0.318 - 0.529*r;
+              dye = height < 0.2 ? armour[2] : armour[4];
             }
-            if (shoulder || part == 7) {
-              p.xz *= 1.19;
-              if (p.y < 0.22) dye = shoulder ? armour[2] : armour[1];
-              else if (shoulder) dye = armour[4];
-            }
+            if (shoulder) dye = p.y < 0.22 ? armour[2] : vec3(0.071,0.082,0.089);
             if (part == 1 && bone == ${joint.body} && p.y > 0.31 && p.y < 0.34) dye = armour[2];
           }
         }
@@ -114,8 +115,7 @@ export function warriorMaterial(bones: THREE.DataTexture) {
         coverage = state.x > 0. ? 1. : state.y;
         vec3 colour = mix(night, boneDye, facing.z);
         if (company != 0) {
-          colour = equip(p);
-          if (company < 3 && facing.z > 0.5) v = 0.;
+          colour = equip(p, v);
         }
         if (v > 0.) {
           float trail = v * v;

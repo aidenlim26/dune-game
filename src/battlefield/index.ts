@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Army } from '../shared.ts'
-import { arrangeArmy, maximum, moveFile } from './army.ts'
+import { arrangeArmy, closeDistance, maximum, moveFile } from './army.ts'
 import { createDust } from './dust.ts'
 import { joint, makeFigure } from './figure.ts'
 import { selectCompany, warriorMaterial } from './material.ts'
@@ -91,7 +91,7 @@ export function createBattlefield(scene: THREE.Scene, height: Height) {
         const w = file.line[j]
         if (w.presence <= 0 && !w.plume) continue
         const ground = height(w.x, w.z)
-        const other = w.cut || w.parry ? height(w.x + 1.835 * w.fx, w.z + 1.835 * w.fz) : ground
+        const other = w.cut || w.parry ? height(w.x + closeDistance * w.fx, w.z + closeDistance * w.fz) : ground
         add(w, ground, other)
       }
     }

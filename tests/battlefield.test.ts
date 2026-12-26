@@ -336,3 +336,36 @@ test('both sides can break through and relieve casualties without crossing terra
     }
   }
 })
+
+test('the distant formations keep human shoulder widths and the right weapon lengths', () => {
+  const lengths = { rider: .481, guard: .789, heavy: .837, captain: .949 }
+  for (const army of armies) {
+    for (const f of arrangeArmy(army)) {
+      for (const person of [...f.allies, ...f.enemies]) {
+        const length = person.scale * person.reach * (1.05 + .165)
+        assert.ok(Math.abs(lengths[person.troop!] - length) < .002, person.troop + ' grip to tip')
+        assert.ok(person.breadth >= .96 && person.breadth <= 1.04, person.troop + ' shoulder spread')
+        assert.ok(person.scale >= .94 && person.scale <= 1.06, person.troop + ' stature')
+      }
+    }
+  }
+})
+
+// A blade can aim through the opponent while its tip stops short. Check every
+// paired exchange, including relief fighters of different heights on a slope.
+test('short blades meet steel on all nonlethal exchanges in the rear companies', () => {
+  const rig = new Poses(1, groundHeight)
+  for (const army of armies) for (const f of arrangeArmy(army)) {
+    for (let leg = 0; leg < 6; leg++) for (let j = 0; j < f.strikes - 1; j++) {
+      const t = leg * (f.impact + f.advance) + f.tempo * (j + .5) - f.offset
+      moveFile(f, t)
+      const [a, b] = f.line.slice(0, f.count).filter(w => w.cut === 1 || w.parry === 1)
+      assert.ok(a && b)
+      const ay = groundHeight(a.x, a.z), by = groundHeight(b.x, b.z)
+      rig.write(0, a, ay, by, t)
+      const p = meetPoint(a, ay, rig.data)
+      rig.write(0, b, by, ay, t)
+      assert.ok(p.distanceTo(meetPoint(b, by, rig.data)) < .001, army + ' missed at ' + t)
+    }
+  }
+})
