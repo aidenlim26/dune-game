@@ -1,5 +1,5 @@
 import { BufferGeometry, Group, Object3D } from 'three'
-import type { Actor, Kind } from '../shared'
+import type { Actor, Kind, Rank } from '../shared'
 import type { FallSeeds } from '../play/seed-pose'
 import { arms } from './arms'
 import { bladeEnd, bladeStart } from './weapon'
@@ -15,6 +15,8 @@ import { costumeMaterial } from './surface'
 import type { Rig } from './tailor'
 import { dressBody } from './wardrobe'
 import { dyeWing, type Wing } from './wing-kit'
+import { markRank } from './insignia'
+import { distantPattern } from './crowd'
 
 function cut(kind: Kind) {
   const design = new Tailor()
@@ -25,12 +27,12 @@ function cut(kind: Kind) {
   return design.build()
 }
 
-function wardrobe(key: Kind | Wing, rider?: BufferGeometry) {
+function wardrobe(key: Kind | Wing, source?: BufferGeometry) {
   // Stage keeps a portrait warm. Copy its baked pattern instead of repeating
   // the seam bake, with independent GPU buffers for each disposal lifetime.
   const wing = typeof key === 'number'
-  const { geometry, armIndices } = wing && rider
-    ? { geometry: rider.clone(), armIndices: [] }
+  const { geometry, armIndices } = source
+    ? { geometry: source.clone(), armIndices: [] }
     : cut(wing ? 'rider' : key)
   let hands: BufferGeometry | undefined
   if (key === 'rider') {
@@ -38,10 +40,10 @@ function wardrobe(key: Kind | Wing, rider?: BufferGeometry) {
     for (const [name, data] of Object.entries(geometry.attributes)) hands.setAttribute(name, data)
     hands.setIndex(armIndices)
   }
-  return { geometry, hands, material: costumeMaterial(), users: 0 }
+  return { geometry, hands, material: costumeMaterial(), users: 0, distant: null as BufferGeometry | null }
 }
 
-const wardrobeCache = new Map<Kind | Wing, ReturnType<typeof wardrobe>>()
+const wardrobeCache = new Map<string | Wing, ReturnType<typeof wardrobe>>()
 
 function locators(rig: Rig, kind: Kind) {
   const base = new Object3D(), tip = new Object3D()
@@ -55,16 +57,20 @@ function locators(rig: Rig, kind: Kind) {
 
 /** The match owns root position and facing. Attach the optional view model to
  * the camera at the origin. Blade locators always reflect the current pose. */
-export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: Wing } = {}) {
+export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: Wing; rank?: Rank } = {}) {
   const ally = kind === 'rider' ? options.ally : undefined
-  const key = ally ?? kind
-  const assets = wardrobeCache.get(key) ?? wardrobe(key, wardrobeCache.get('rider')?.geometry)
+  const rank = kind === 'rider' && !ally ? undefined : options.rank
+  const base = ally ?? kind
+  const key = rank === undefined ? base : base + '/' + rank
+  const source = ally || rank !== undefined ? wardrobeCache.get(kind)?.geometry : undefined
+  const assets = wardrobeCache.get(key) ?? wardrobe(base, source)
   assets.users++
   wardrobeCache.set(key, assets)
   const root = new Group()
   root.name = kind
   const body = dress(assets.geometry, assets.material)
   if (ally && assets.users === 1) dyeWing(body, ally)
+  if (rank !== undefined && assets.users === 1) markRank(body, kind, rank)
   root.add(body.mesh)
   const blade = locators(body, kind)
   const hands = assets.hands ? dress(assets.hands, assets.material) : undefined
@@ -124,6 +130,17 @@ export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: 
     }
   }
 
+  function setDistant(value: boolean) {
+    if (value && !assets.distant) assets.distant = distantPattern(assets.geometry)
+    body.mesh.geometry = value && assets.distant ? assets.distant : assets.geometry
+  }
+
+  function releasePatterns() {
+    assets.distant?.dispose()
+    assets.geometry.dispose()
+    assets.hands?.dispose()
+  }
+
   function dispose() {
     if (disposed) return
     disposed = true
@@ -133,8 +150,7 @@ export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: 
     hands?.mesh.skeleton.dispose()
     if (--assets.users === 0) {
       wardrobeCache.delete(key)
-      assets.hands?.dispose()
-      assets.geometry.dispose()
+      releasePatterns()
       assets.material.map?.dispose()
       assets.material.normalMap?.dispose()
       assets.material.dispose()
@@ -143,7 +159,7 @@ export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: 
 
   return {
     root, viewModel, bladeBase: blade.base, bladeTip: blade.tip, viewBase: view?.base, viewTip: view?.tip,
-    update, dispose,
+    update, setDistant, releasePatterns, dispose,
   }
 }
 

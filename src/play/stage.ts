@@ -12,7 +12,7 @@ import { createFighter } from '../fighters/index.ts'
 import type { FighterView } from '../fighters/index.ts'
 import { createGrounding } from './grounding.ts'
 import type { Actor, CombatEvent, Kind, Match } from '../shared.ts'
-import { companion } from '../shared.ts'
+import { companion, hostile } from '../shared.ts'
 import type { Director } from './director.ts'
 import type { CameraRig } from './camera.ts'
 import { PoseTrack } from './pose.ts'
@@ -28,6 +28,7 @@ interface Figure {
   cloth: SkinnedMesh['material']
   motion: PoseTrack
   retired: number
+  distant: boolean
 }
 
 const kinds: Kind[] = ['rider', 'guard', 'heavy', 'captain']
@@ -102,31 +103,38 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     battleTime = 0
   }
 
-  function drawPortrait(dt: number, subject: Actor, kind: Kind) {
+  function drawPortrait(dt: number, subject: Actor, kind: Kind, army = false) {
     portraitTime += dt
     if (visiblePortrait && visiblePortrait !== kind) portraits.get(visiblePortrait)!.root.visible = false
     visiblePortrait = kind
     const hero = portraits.get(kind)!
-    const yaw = Math.PI - (kind === 'rider' ? 0.47 : 0.58)
-    const actor = { ...subject, kind, yaw, moveYaw: yaw, x: 0, z: 5 }
+    const yaw = Math.PI - (kind === 'rider' ? 0.47 : army && kind === 'heavy' ? .1 : 0.58)
+    const actor: Actor = { ...subject, kind, yaw, moveYaw: yaw, x: 0, z: 5 }
+    if (army) {
+      actor.rank = 1
+      actor.drill = 1
+      actor.level = MathUtils.smoothstep(.5 + .5 * Math.cos(portraitTime * 1.7), .2, .8)
+    }
     hero.root.visible = true
     hero.root.position.set(0, kind === 'captain' ? -.15 : -.035, 5)
     hero.root.rotation.y = yaw
     hero.update(actor, dt, portraitTime)
-    const focus = rig.portrait(portraitTime)
+    const focus = rig.portrait(portraitTime, army)
     world.update(dt, rig.camera, rig.focus)
     film.render(scene, rig.camera, dt, focus)
   }
 
   function attach(a: Actor) {
-    const view = createFighter(a.kind, companion(a) ? { ally: a.id === 1 ? -1 : 1 } : {})
+    const view = createFighter(a.kind, {
+      ally: companion(a) ? a.id % 2 ? -1 : 1 : undefined, rank: a.rank,
+    })
     const skin = view.root.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh
     scene.add(view.root)
     if (view.viewModel) rig.camera.add(view.viewModel)
     const hands = view.viewModel?.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh | undefined
     const wear = createWear(skin, hands)
     wear.setVisible(settings.blood)
-    const figure = { view, wear, skin, cloth: skin.material, motion: new PoseTrack(a), retired: 0 }
+    const figure = { view, wear, skin, cloth: skin.material, motion: new PoseTrack(a), retired: 0, distant: false }
     actors.set(a.id, figure)
     return figure
   }
@@ -139,6 +147,10 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
 
   function drawBattle(match: Match, elapsed: number, real: number, alpha: number, outro: number, director?: Director) {
     seeds.beginFrame(match.wave, !!director, actors.size === 0)
+    if (actors.size === 0) {
+      const formation = match.player.rank === undefined ? undefined : match.actors.find(hostile)
+      field.setArmy(formation && formation.kind !== 'rider' ? formation.kind : undefined)
+    }
     battleTime += elapsed
     field.setVisible(true)
     contact.begin()
@@ -156,6 +168,16 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
       const origin = view.root
       origin.position.set(pose.x, 0, pose.z)
       origin.rotation.y = pose.yaw
+      if (actor !== player && actor.rank !== undefined) {
+        // Hysteresis prevents close fighters flipping between patterns as
+        // the lens breathes. A tighter replay lens keeps more surface detail.
+        const limit = (f.distant ? 6 : 7.25) * (56 / cam.fov)
+        const far = origin.position.distanceToSquared(cam.position) > limit * limit
+        if (far !== f.distant) {
+          view.setDistant(far)
+          f.distant = far
+        }
+      }
       f.skin.material = pov ? shadowOnly : f.cloth
       if (view.viewModel) view.viewModel.visible = pov
       view.update(pose, elapsed, battleTime, seeds)
@@ -203,6 +225,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     const hidden = [shadowOnly] as SkinnedMesh['material'][]
     for (const f of actors.values()) {
       f.wear.release()
+      f.view.releasePatterns()
       hidden.push(f.cloth)
     }
     retireBuffers(scene.children.filter(child => !landscape.has(child)), hidden.flat())
