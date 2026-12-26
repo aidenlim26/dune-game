@@ -289,10 +289,12 @@ export class Menu {
     }
     if (match) {
       const enemy = match.actors.find(a => a.kind !== 'rider')?.kind
-      const rival = enemy && enemy !== 'rider' ? opposition(this.flow.mode, enemy) : undefined
-      const label = modeName[this.flow.mode] + (rival ? '  /  ' + destinations[rival].world + '  /  '
-        + (this.flow.mode === 'duel' || match.lesson ? titles[rival] : armies[rival]) :
-        match.waves > 1 ? '  /  Wave ' + match.wave + ' of ' + match.waves : '')
+      let label = modeName[this.flow.mode]
+      const site = enemy && enemy !== 'rider' ? opposition(this.flow.mode, enemy) : undefined
+      if (site && enemy && enemy !== 'rider') {
+        const solo = this.flow.mode === 'trial' || this.flow.mode === 'duel' || match.lesson
+        label += '  /  ' + destinations[site].world + '  /  ' + (solo ? titles[enemy] : armies[site])
+      } else if (match.waves > 1) label += '  /  Wave ' + match.wave + ' of ' + match.waves
       node('pause-wave').textContent = label
       if (result) {
         node('result-detail').textContent = label

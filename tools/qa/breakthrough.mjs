@@ -5,11 +5,6 @@ import { browse } from './browse.mjs'
 // Veteran fight must still be dangerous with the companions doing their best.
 await browse('rush', async ({ page, click, press, state, shot, until, screen }) => {
   const start = () => until(() => window.windscar().lockedPointer && window.windscar().time > .10)
-  const target = async () => {
-    const s = await state()
-    assert.ok(s.enemies.some(e => e.id === s.target && e.hp > 0))
-    return s.target
-  }
   await press('ArrowDown')
   assert.equal(await page.locator('#title button:focus').getAttribute('data-do'), 'rush')
   await shot('menu', true)
@@ -25,13 +20,12 @@ await browse('rush', async ({ page, click, press, state, shot, until, screen }) 
   assert.equal(await page.textContent('#mission'), '5 defenders left')
   await shot('formation')
   await press('Tab')
-  const center = await target()
+  await until(() => window.windscar().player.action === 'slip')
+  assert.equal((await state()).yaw, 0)
   await press('x')
-  assert.notEqual(await target(), center)
-  await press('v')
   await until(() => window.windscar().view === 'eyes')
   await shot('flank')
-  await press('v')
+  await press('x')
   await press('p')
   await screen('paused')
   assert.match(await page.textContent('#pause-wave'), /Breakthrough/)

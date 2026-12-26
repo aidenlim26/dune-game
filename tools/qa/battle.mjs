@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { enterFight, faceNearest } from './aim.mjs'
 import { browse } from './browse.mjs'
 
 const rush = process.argv.includes('--rush')
@@ -17,9 +18,8 @@ await browse(name, async ({ press, click, page, state, until, shot, output, jour
     await page.selectOption('#pref-quality', 'medium')
     await click('back')
   }
-  await click(mode)
+  await enterFight(page, mode)
   await until(() => window.windscar().lockedPointer && window.windscar().time > .28)
-  await press('Tab')
   await page.evaluate(() => {
     const samples = window.intervals = []
     let last = 0
@@ -69,7 +69,6 @@ await browse(name, async ({ press, click, page, state, until, shot, output, jour
     if (rush) {
       assert.equal(s.allies.length, 2)
       assert.equal(s.enemies.length, 5)
-      if (s.target !== undefined) assert.ok(s.enemies.some(enemy => enemy.id === s.target))
       for (const event of events) {
         if (event.target === undefined) continue
         const enemy = id => s.enemies.some(other => other.id === id)
@@ -82,11 +81,10 @@ await browse(name, async ({ press, click, page, state, until, shot, output, jour
       await capture('formation-' + wave)
       continue
     }
-    const enemy = s.enemies.find(e => e.id === s.target && e.hp > 0)
+    const enemy = await faceNearest(page, s)
     if (!enemy || s.waveTime < 0) {
       await block(false)
       await walk(false, false)
-      if (s.waveTime >= 0 && s.enemies.some(e => e.hp > 0)) await press('Tab')
       continue
     }
     const gap = distance(p, enemy)
