@@ -1,5 +1,5 @@
 import { BufferGeometry, Group, Object3D } from 'three'
-import type { Actor, Kind, Rank } from '../shared'
+import type { Actor, Army, Kind, Rank } from '../shared'
 import type { FallSeeds } from '../play/seed-pose'
 import { arms } from './arms'
 import { bladeEnd, bladeStart } from './weapon'
@@ -95,7 +95,8 @@ export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: 
   let animated = false
   let fall: Fall | undefined
 
-  function update(actor: Actor, dt: number, time: number, seeds?: FallSeeds) {
+  function update(actor: Actor, dt: number, time: number, seeds?: FallSeeds, climate?: Army) {
+    fabric?.setWeather(climate, actor.yaw)
     if (actor.action === 'dead' && !animated) animated = seeds?.restore(actor, body) ?? false
     if (actor.action === 'dead' && animated) {
       const first = !fall
@@ -158,7 +159,7 @@ export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: 
   }
 
   return {
-    root, viewModel, bladeBase: blade.base, bladeTip: blade.tip, viewBase: view?.base, viewTip: view?.tip,
+    root, head: body.joint.head, viewModel, bladeBase: blade.base, bladeTip: blade.tip, viewBase: view?.base, viewTip: view?.tip,
     update, setDistant, releasePatterns, dispose,
   }
 }
