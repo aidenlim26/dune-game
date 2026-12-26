@@ -1,15 +1,23 @@
 import { locate } from './scene.ts'
 import { synthesize, transient } from './synthesis.ts'
 import type { Sound } from './synthesis.ts'
-import { takes } from './takes.ts'
+import { takes, type Cue } from './takes.ts'
 
 type Point = { x: number, z: number }
-type Placement = { at?: Point, pan?: number, sweepTo?: number, delay?: number }
+type Placement = {
+  at?: Point, pan?: number, sweepTo?: number, panTime?: number, delay?: number, bladeOf?: number
+}
 
 // Three continuous wind layers plus at most 17 one-shots, with five reserved for combat.
 const MAX_VOICES = 17
-const limit: Partial<Record<Sound, number>> = { flank: 4, foot: 7, fabric: 8, clink: 9, rush: 10, cut: 12 }
+const limit: Partial<Record<Sound, number>> = {
+  flank: 4, foot: 7, fabric: 8, clink: 9, rush: 10, cut: 12, sweep: 12, reverse: 12, collar: 12,
+}
 const gap: Partial<Record<Sound, number>> = { gasp: 0.55, clink: 0.075, fabric: 0.05, foot: 0.014 }
+
+function recorded(cue: Sound): cue is Cue {
+  return cue in takes
+}
 
 function ramp(param: AudioParam, to: number, now: number, seconds: number) {
   // Anchor even when the preceding ramp finished long ago. Without an explicit start,
@@ -32,6 +40,7 @@ class Voice {
   readonly input: BiquadFilterNode
   source?: AudioBufferSourceNode
   at?: Point
+  bladeOf?: number
   volume = 0
 
   constructor(ctx: AudioContext, bus: AudioNode) {
@@ -63,6 +72,7 @@ class Voice {
   stop(now: number) {
     if (!this.source) return
     this.at = undefined
+    this.bladeOf = undefined
     ramp(this.gain, 0, now, 0.009)
     this.source.stop(now + 0.01)
   }
@@ -76,7 +86,7 @@ export class Mixer {
   private readonly duck: GainNode
   private readonly core
   private readonly pool: Voice[] = []
-  private readonly last = new Map<Sound, number>()
+  private readonly last = new Map<string, number>()
   private readonly previous = new Map<Sound, number>()
   private bank?: AudioBuffer
   private listener: Point = { x: 0, z: 0 }
@@ -168,11 +178,21 @@ export class Mixer {
     }
   }
 
-  play(cue: Sound, level: number, rate = 1, { at, pan = 0, sweepTo, delay = 0 }: Placement = {}) {
+  // A stopped blade cannot finish travelling past the listener. Leave other
+  // fighters, the impact itself and any ringing steel alone.
+  deflect(actor: number) {
+    const now = this.ctx.currentTime
+    for (const voice of this.pool) if (voice.bladeOf === actor) voice.stop(now)
+  }
+
+  play(cue: Sound, level: number, rate = 1, placement: Placement = {}) {
+    const { at, pan = 0, sweepTo, panTime = 0.145, delay = 0, bladeOf } = placement
     const ctx = this.ctx
     const now = ctx.currentTime
     if (this.muted || (cue === 'flank' && !this.bank)) return
-    if (now - (this.last.get(cue) ?? -1) < (gap[cue] ?? 0.024)) return
+    // Opposing fighters can release the same technique in a single frame.
+    const key = bladeOf === undefined ? cue : cue + '/' + bladeOf
+    if (now - (this.last.get(key) ?? -1) < (gap[cue] ?? 0.024)) return
     let busy = 0
     let slot: Voice | undefined
     for (const voice of this.pool) {
@@ -187,10 +207,10 @@ export class Mixer {
 
     const source = ctx.createBufferSource()
     const start = now + delay
-    this.last.set(cue, now)
+    this.last.set(key, now)
     let offset = 0
     let duration: number
-    if (cue === 'pulse' || cue === 'rush' || !this.bank) {
+    if (!recorded(cue) || !this.bank) {
       source.buffer = this.core[transient(cue)]
       duration = source.buffer.duration
     } else {
@@ -207,6 +227,7 @@ export class Mixer {
     source.playbackRate.value = pitch
     slot.source = source
     slot.at = at
+    slot.bladeOf = bladeOf
     slot.volume = level * (0.91 + 0.09 * Math.random())
     slot.pan.cancelScheduledValues(now)
     slot.cutoff.cancelScheduledValues(now)
@@ -218,7 +239,7 @@ export class Mixer {
       slot.cutoff.setValueAtTime(16000, now)
       slot.pan.setValueAtTime(pan, start)
       if (sweepTo !== undefined) {
-        slot.pan.linearRampToValueAtTime(sweepTo, start + 0.145 / pitch)
+        slot.pan.linearRampToValueAtTime(sweepTo, start + panTime / pitch)
       }
     }
     const voice = slot
@@ -226,6 +247,7 @@ export class Mixer {
       source.disconnect()
       voice.source = undefined
       voice.at = undefined
+      voice.bladeOf = undefined
     }
     source.connect(voice.input)
     source.start(start, offset, duration)

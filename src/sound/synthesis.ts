@@ -1,4 +1,5 @@
 import type { Cue } from './takes.ts'
+import { bladePass, type Technique } from './blade.ts'
 
 /**
  * A pressure wave under a strike, a gust of displaced air and a little blade chatter.
@@ -44,13 +45,20 @@ export function synthesize(ctx: BaseAudioContext) {
     w[i] = (0.74 * low + 0.146 * mid + 0.044 * n) *
       Math.min(1, i / 420, (w.length - 1 - i) / 420) * (0.83 + gust * 15)
   }
-  return { pulse, rush, edge, wind }
+  function air(attack: Technique) {
+    const data = bladePass(attack, rate)
+    const buffer = ctx.createBuffer(1, data.length, rate)
+    buffer.copyToChannel(data, 0)
+    return buffer
+  }
+  return { pulse, rush, edge, wind, sweep: air('sweep'), reverse: air('reverse'), collar: air('collar') }
 }
 
-export type Sound = Cue | 'pulse' | 'rush'
+export type Sound = Cue | 'pulse' | 'rush' | Technique
 
 export function transient(cue: Sound) {
   switch (cue) {
+    case 'sweep': case 'reverse': case 'collar': return cue
     case 'pulse': case 'body': case 'fall': return 'pulse'
     case 'warning': case 'draw': case 'jab': case 'brace':
     case 'block': case 'parry': case 'clink': return 'edge'

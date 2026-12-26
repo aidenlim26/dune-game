@@ -1,5 +1,6 @@
 import { createMatch } from '../../src/combat/index.ts'
-import type { CombatEvent } from '../../src/shared.ts'
+import { InputBuffer } from '../../src/play/input.ts'
+import { STEP, type CombatEvent } from '../../src/shared.ts'
 import { createSound } from '../../src/sound/index.ts'
 
 // Tap the actual speaker feed in the test page only. Neither analyser connects to speakers.
@@ -22,7 +23,15 @@ AudioNode.prototype.connect = function (...args: unknown[]) {
   return Reflect.apply(connect, this, args)
 }
 const start = AudioBufferSourceNode.prototype.start
+let trace: AudioBufferSourceNode[] | undefined
+const stopped = new WeakSet<AudioBufferSourceNode>()
+const stop = AudioBufferSourceNode.prototype.stop
+AudioBufferSourceNode.prototype.stop = function (...args) {
+  stopped.add(this)
+  stop.apply(this, args)
+}
 AudioBufferSourceNode.prototype.start = function (...args) {
+  trace?.push(this)
   if (this.loop) counts.loops++
   counts.highest = Math.max(counts.highest, ++counts.live)
   this.addEventListener('ended', () => { counts.live-- })
@@ -61,6 +70,42 @@ async function measure(duration: number, drain = 0) {
   return { left: Math.sqrt(energy[0] / n), right: Math.sqrt(energy[1] / n), peak }
 }
 
+// Feed actual player releases to the public sound API. Force contact in the
+// same render frame to exercise the shortest possible blade interruption.
+async function blades() {
+  const results = []
+  for (const [attack, key, outcome] of [
+    ['sweep', 'Mouse0', 'hit'], ['reverse', 'KeyR', 'parry'], ['collar', 'KeyZ', 'block'],
+  ] as const) {
+    sound.reset()
+    await measure(0.02, 0.12)
+    const round = createMatch('duel', 'recruit')
+    const input = new InputBuffer()
+    if (key === 'Mouse0') input.down('ShiftLeft')
+    input.down(key)
+    for (let i = 0; i < 60; ++i) {
+      round.step(STEP, input.consume(0))
+      const swing = round.events.find(e => e.type === 'swing' && e.source === round.player.id)
+      if (!swing) continue
+      if (swing.attack !== attack) throw new Error('Expected ' + attack)
+      trace = []
+      sound.event(swing, round)
+      const layers = trace
+      trace = []
+      const foe = round.actors[1]
+      sound.event({ ...swing, source: foe.id, x: foe.x, z: foe.z, yaw: foe.yaw }, round)
+      const other = trace
+      trace = undefined
+      sound.event({ ...swing, type: outcome, target: round.actors[1].id }, round)
+      const { peak } = await measure(0.18)
+      results.push({ attack, layers: layers.length, interrupted: layers.filter(s => stopped.has(s)).length,
+        otherPlaying: other.filter(s => !stopped.has(s)).length, peak })
+      break
+    }
+  }
+  return results
+}
+
 async function run() {
   const menu = await measure(0.1)
   sound.setActive(true)
@@ -77,6 +122,7 @@ async function run() {
   const mute = await measure(0.1, 0.15)
   sound.setVolume(1)
   const unmute = await measure(0.18)
+  const passes = await blades()
   const bursts = []
   for (let i = 0; i < 9; ++i) {
     for (const type of ['roll', 'windup', 'swing', 'hit', 'parry', 'block', 'death',
@@ -94,7 +140,7 @@ async function run() {
   sound.dispose()
   sound.dispose()
   sound.unlock()
-  return { menu, wind, right, left, parry, mute, unmute, paused, restart, counts, afterPause,
+  return { menu, wind, right, left, parry, mute, unmute, passes, paused, restart, counts, afterPause,
     burstPeak: Math.max(...bursts.map(x => x.peak)), state: ctx.state }
 }
 
