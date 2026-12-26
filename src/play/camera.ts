@@ -1,5 +1,6 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import type { Actor, Attack, CombatEvent, Match } from '../shared.ts'
+import type { Inspection } from './inspection.ts'
 import { hostile } from '../shared.ts'
 import type { Preferences } from './preferences.ts'
 import { Sightlines } from './sightlines.ts'
@@ -180,17 +181,24 @@ export class CameraRig {
   }
 
   /** Returns depth along the title camera's axis, used by the focus pass. */
-  portrait(time: number, army = false) {
+  portrait(time: number, army = false, pose?: Inspection, head?: Vector3) {
     const cam = this.camera
     const movement = this.prefs.shake / 100
     const arc = Math.sin(time * 0.15) * 0.045 * movement
     const fov = 40
     this.lens(fov)
-    const depth = (army ? 2.55 : 1.84) + 0.07 * Math.sin(time * 0.215) * movement
+    const zoom = pose?.zoom ?? 0
+    const depth = lerp(army ? 2.55 : 1.84, zoom < 0 ? 3.42 : 1.09, Math.abs(zoom))
+      + .07 * Math.sin(time * .215) * movement * (1 - Math.abs(zoom))
     const offset = 2 * Math.tan(fov * Math.PI / 360) * depth * cam.aspect
     const x = offset * (cam.aspect < 0.85 ? 0.13 : 0.22)
-    this.focus.set(0, 1.245, 5)
-    cam.position.set(-x + Math.sin(arc) * depth, (army ? 1.34 : 1.20) + Math.sin(time * 0.28) * 0.018 * movement, 5 + depth)
+    // Follow the skull only as we move in. A forward lean can otherwise put
+    // the face outside the viewport when rotating past the sword shoulder.
+    const follow = Math.max(zoom, 0)
+    const height = lerp(army ? 1.34 : 1.20, zoom < 0 ? .91 : (head?.y ?? 1.56) - .102, Math.abs(zoom))
+      + (pose?.lift ?? 0) + Math.sin(time * .28) * .018 * movement
+    this.focus.set((head?.x ?? 0) * follow, height, lerp(5, head?.z ?? 5, follow))
+    cam.position.set(this.focus.x - x + Math.sin(arc) * depth, height, this.focus.z + depth)
     cam.rotation.set(0.024, arc, 0, 'YXZ')
     cam.updateMatrixWorld()
     return depth

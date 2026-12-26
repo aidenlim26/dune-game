@@ -1,6 +1,6 @@
 import { BLADE, BLADE_ROOT } from '../combat/path'
-import { brass, buckle, graphite, kit, steel, umber } from './wardrobe'
-import { enamel, hide, metal, tau } from './tailor'
+import { buckle, graphite, kit, steel, umber } from './wardrobe'
+import { grain as motif, hide, metal, tau } from './tailor'
 import type { Finish, Point, Tailor } from './tailor'
 import type { Kind } from '../shared'
 
@@ -13,20 +13,20 @@ interface Grind {
 
 const grinds: Record<Kind, Grind> = {
   rider: {
-    width: 0.066, thick: 0.009,
-    body: [0xf3dfb5, 0.34, 0.1], edge: [0xfff8dd, 0.23, 0.13],
+    width: 0.048, thick: 0.0064,
+    body: [0xdccdab, 0.34, 0.1], edge: [0xfff8dd, 0.23, 0.13],
   },
   guard: {
-    width: 0.052, thick: 0.007,
-    body: metal(0xbcb6a7), edge: [0xf9f6e7, 0.23, 0.61],
+    width: 0.041, thick: 0.0055,
+    body: metal(0xa4a5a1), edge: [0xf9f6e7, 0.23, 0.61],
   },
   heavy: {
-    width: 0.085, thick: 0.012,
-    body: metal(0x868589), edge: [0xd5d3c7, 0.27, 0.67],
+    width: 0.041, thick: 0.006,
+    body: [0x39393b, .42, .59, motif.file], edge: [0x979793, 0.27, 0.67],
   },
   captain: {
-    width: 0.057, thick: 0.008,
-    body: metal(0xcbc3b5), edge: [0xfffae9, 0.21, 0.59],
+    width: 0.037, thick: 0.005,
+    body: metal(0x959389), edge: [0xfffae9, 0.21, 0.59],
   },
 }
 
@@ -36,14 +36,16 @@ export function bladeEnd(kind: Kind): Point {
 }
 export const bladeStart: Point = [0, BLADE_ROOT, 0]
 
-const gold: Finish = [0xf4bc71, 0.254, 0.68]
-const bronze = metal(0x775038)
+const gold: Finish = [0xc3a171, 0.254, 0.68]
+const bronze = metal(0x72563e)
+const silver: Finish = [0xada999, .314, .706]
+const pewter: Finish = [0x766f63, .419, .671]
 const recess = metal(0x352e2c)
 const iron = metal(0x34343a)
-const copper = metal(0xd78042)
-const redLacquer = enamel(kit.guard.red[0])
+const blackNickel: Finish = [0x222425, .364, .54, motif.file]
+const saw: Finish = [0x929187, .334, .63, motif.file]
 const pearl: Finish = [0xf7f3df, 0.28, 0.12]
-const nacre: Finish = [0xc6d7d1, 0.31, 0.12]
+const nacre: Finish = [0xbebdaf, 0.31, 0.12]
 
 const ramp = (v: number, start: number, end: number) => Math.max(0, Math.min(1, (v - start) / (end - start)))
 const peak = (v: number, centre: number, span: number) => Math.max(0, 1 - Math.abs(v - centre) / span)
@@ -101,26 +103,24 @@ function steelSection(kind: Exclude<Kind, 'rider'>, v: number): Sample[] {
   const axis = heavy ? 0.185 : captain ? 0.085 + 0.043 * Math.sin(7 * v) : 0
   const groove = (heavy ? 0.122 : captain ? 0.115 : 0.146) * (1 - 0.94 * end)
   const base = 0.72 + 0.22 * end
-  // A military stamp on the straight blade, copper inserts on the cleaver,
-  // a long tapering gilt inlay on the captain's sabre.
-  const pitch = 0.33 / 12
-  const stamp = peak(v, 5 * pitch, 2 * pitch) + 0.54 * peak(v, 9 * pitch, pitch)
-  const inlay = groove * (heavy ? 0.69 : captain ? 0.18 + 0.52 * stamp : 0.013 + 0.72 * stamp)
-  const bar = Math.round(v / pitch)
-  let accent = v > 0.08 && v < 0.27 ? redLacquer : iron
-  if (heavy) accent = bar === 3 || bar === 5 || bar === 7 ? copper : buckle
-  if (captain) accent = gold
-  const lip = captain ? gold : heavy ? steel : edge
+  // A black milled face on the cleaver, a satin finish on the long
+  // sabre and a shallow channel on the straight military sword.
+  const pitch = .33/12
+  const stamp = peak(v,5*pitch,2*pitch) + .54*peak(v,9*pitch,pitch)
+  const inlay = groove * (heavy ? .69 : .116 + .41 * stamp)
+  const accent = heavy ? blackNickel : captain ? steel : buckle
+  const lip = heavy ? body : edge
+  const back = kind === 'guard' && v < .804 ? saw : heavy ? blackNickel : steel
   return [
     [-0.5, 0, 1.85, edge], [-0.46, 0.19, 1.24, body],
-    [heavy ? -0.19 : -0.29, 0.83, 0.94, heavy ? buckle : steel],
+    [heavy ? -0.19 : -0.29, 0.83, 0.94, heavy ? body : steel],
     [axis - groove, 1, 1.19, lip],
     [axis - groove * 0.81, base, 0.68, end === 1 ? body : iron],
     [axis - inlay, base - 0.027, 0.97, end === 1 ? body : accent],
     [axis + inlay, base - 0.027, 1.4, end === 1 ? body : iron],
     [axis + groove * 0.81, base, 0.67, lip],
     [axis + groove, 1, 1.37, heavy ? iron : body],
-    [heavy ? 0.434 : 0.344, 0.87, 0.91, heavy ? steel : edge],
+    [heavy ? 0.434 : 0.344, 0.87, 0.91, back],
     [0.5, 0, 1.72, edge],
   ]
 }
@@ -135,11 +135,12 @@ function station(kind: Kind, v: number) {
   } else if (kind === 'heavy') {
     // The clipped end leaves the square spine full-thickness until the last grind.
     const clip = ramp(v, 0.874, 1)
-    width = (0.74 + 0.485 * v - 0.09 * peak(v, 0.12, 0.06) + 0.16 * ramp(v, 0.797, 0.874)) * (1 - clip)
+    width = (1.036 - .076 * v) * (1 - clip)
   } else if (kind === 'captain') {
-    width = (0.96 - 0.158 * Math.sin(5 * v) - 0.13 * v) * (1 - v ** 6.3)
+    width = (1 - .15 * v) * (1 - v ** 6.3)
   } else {
-    width = (1.05 - 0.17 * ramp(v, 0.071, 0.115) - 0.21 * v) * (1 - ramp(v, 0.82, 1))
+    const teeth = v > .126 && v < .505 ? .112 * (.5 + .5 * Math.cos((v-.127)*Math.PI*96)) : 0
+    width = (1.01 - .093*ramp(v,.071,.115) - .14*v - teeth) * (1-ramp(v,.82,1))
   }
   const thick = grind.thick * (1 - 0.33 * v) * (1 - v ** 5.4)
   const section = kind === 'rider' ? ivory(v) : steelSection(kind, v)
@@ -157,7 +158,12 @@ function forge(g: Tailor, kind: Kind) {
   const steps = Array.from({ length: near + far + 1 }, (_, i) =>
     i <= near ? i * 0.33 / near : 0.33 + 0.666 * (i - near) / far)
   if (kind === 'heavy') steps.push(0.797, 0.874)
-  if (kind === 'guard') steps.push(0.071, 0.115, 0.82)
+  if (kind === 'guard') {
+    steps.push(.071,.115,.82)
+    // Eighteen tiny scallops. Cross sections on both sides still share
+    // both sharpened vertices at every station, even through the serrations.
+    for (let i=0;i<=36;i++) steps.push(.127+i/96)
+  }
   const rings = steps.sort((a, b) => a - b).map(v => station(kind, v))
   const last = rings.length - 1, n = rings[0].length - 1
   const [x, y, z] = bladeEnd(kind)
@@ -194,31 +200,35 @@ function forge(g: Tailor, kind: Kind) {
 
 // Crossguard stations in millimetres, from the finger hook to the back spur.
 type GuardStation = [z: number, y: number, halfWidth: number, halfHeight: number]
-const guards: Record<Kind, GuardStation[]> = {
+const guards: Record<Exclude<Kind, 'captain'>, GuardStation[]> = {
   rider: [
-    [-88, 24, 1.4, 2], [-84, 31, 5, 6], [-78, 48, 8, 8], [-68, 63, 10, 9],
-    [-51, 72, 14, 10], [-36, 75, 18, 12], [0, 77, 24, 17],
-    [32, 77, 19, 12], [48, 81, 14, 9], [63, 92, 9, 6], [74, 110, 1.5, 1.6],
+    [-42, 53, 1, 1.5], [-41, 58, 4, 4], [-37, 65, 7, 6],
+    [-30, 72, 13, 9], [0, 78, 21, 14], [26, 79, 14, 9],
+    [31, 85, 9, 7], [36, 95, 5, 4], [37, 101, 1, 1],
   ],
   guard: [
-    [-67, 71, 6, 5], [-62, 71, 11, 9], [-45, 75, 13, 10],
-    [0, 77, 23, 16], [45, 75, 13, 10], [62, 71, 11, 9], [67, 71, 6, 5],
+    [-47, 72, 5, 4], [-41, 73, 8, 7], [0, 77, 21, 13],
+    [41, 73, 8, 7], [47, 72, 5, 4],
   ],
   heavy: [
-    [-76, 64, 8, 9], [-72, 66, 14, 12], [-58, 69, 16, 14], [-49, 77, 18, 13],
-    [0, 79, 26, 17], [45, 82, 20, 13], [58, 94, 13, 13], [68, 103, 8, 5],
-  ],
-  captain: [
-    [-106, 49, 2, 2], [-93, 52, 8, 6], [-74, 65, 10, 9], [-54, 77, 15, 9],
-    [-35, 80, 21, 12], [0, 79, 29, 17], [39, 80, 22, 12], [57, 87, 17, 10],
-    [71, 102, 13, 8], [86, 124, 9, 6], [102, 133, 2, 2],
+    [-35, 72, 11, 7], [-29, 76, 17, 11], [0, 78, 21, 14],
+    [29, 76, 17, 11], [35, 72, 11, 7],
   ],
 }
 
 function crossguard(g: Tailor, kind: Kind, trim: Finish) {
+  if (kind === 'captain') {
+    // Small oval disc over the wrapped two-hand hilt.
+    g.shell(iron, [
+      [.086,.017,.019],[.082,.039,.045],[.078,.045,.052,0,0,1.38],
+      [.071,.045,.052],[.067,.037,.043],[.064,.017,.022],
+    ], { sides:24 })
+    g.shell(trim, [[.078,.0453,.0524],[.076,.0459,.0529,0,0,1.37],[.073,.0454,.0524]], {sides:24})
+    return
+  }
   const path = guards[kind]
-  const core = kind === 'guard' ? kit.guard.shell : kind === 'captain' ? bronze : iron
-  const edge = kind === 'rider' || kind === 'captain' ? gold : steel
+  const core = kind === 'guard' ? kit.guard.shell : kind === 'rider' ? pewter : iron
+  const edge = kind === 'rider' ? silver : steel
   const shape = [
     [-1, -0.42, 0.82], [-0.86, -0.78, 1.28], [-0.48, -1, 0.65],
     [0.48, -1, 0.65], [0.86, -0.78, 1.28], [1, -0.42, 0.82],
@@ -247,8 +257,8 @@ function crossguard(g: Tailor, kind: Kind, trim: Finish) {
 
 function socket(g: Tailor, kind: Kind, trim: Finish) {
   const rider = kind === 'rider', heavy = kind === 'heavy'
-  const facing = rider || kind === 'captain' ? bronze : buckle
-  const depth = heavy ? 0.044 : 0.036
+  const facing = rider ? pewter : iron
+  const depth = rider ? .026 : heavy ? .024 : .022
   const sides = rider ? 24 : 16
   const exponent = rider ? 0.82 : 0.53
   // The two cheeks of the socket climb the blade. Keep the top ring inside
@@ -272,7 +282,7 @@ function socket(g: Tailor, kind: Kind, trim: Finish) {
     [0.096, 0.019, depth - 0.003], [0.093, 0.023, depth + 0.002], [0.085, 0.023, depth + 0.002],
     [0.082, 0.014, 0.024],
   ], { exponent, sides })
-  const cabochon = rider ? enamel(0x438481) : heavy ? iron : enamel(kind === 'guard' ? 0x8b2922 : 0xb63819)
+  const cabochon = rider ? bronze : iron
   for (const side of [-1, 1]) {
     // Turn the bezel so the polished rim faces out across the flats.
     const centre = kind === 'captain' ? 0.098 : 0.094
@@ -286,20 +296,73 @@ function socket(g: Tailor, kind: Kind, trim: Finish) {
       p.y = centre - side * x
     } })
     g.oval(cabochon, [side * (0.025 + offset), centre, 0], [0.004, 0.007, 0.007], 8, 4)
-    if (rider || kind === 'captain') {
-      for (const z of [-0.022, 0.022]) {
+    if (rider) {
+      for (const z of [-0.016, 0.016]) {
         g.oval(gold, [side * 0.019, 0.091, z], [0.003, 0.0034, 0.0034], 6, 3)
       }
     }
   }
 }
 
+/** A fitted metal tang, about 38 by 46 mm inside the closed glove. The
+ * incisions are paired cuts on either side of the palm swell. The narrow
+ * bands and flared end stop are separate from the carved ivory heel. */
+function knifeHandle(g: Tailor) {
+  function cast(a: number, t: number, d: number): Point {
+    const swelling = Math.cos(t * tau)
+    const radius = .0193 + .0013 * swelling + .00052 * Math.cos(a * 6 + 1.28*t) + d
+    return [Math.sin(a) * radius, .066 - .129 * t, -Math.cos(a) * (radius+.004)]
+  }
+  g.panel([0x665749, .396, .563, motif.rings], 28, 13, .133, .129, (u, v) => {
+    const [x,y,z] = cast(tau * u, v, 0)
+    return {x,y,z,light: .88 + .164 * Math.cos(u * tau * 6 + v)}
+  }, true)
+  for (const s of [-1,1]) {
+    // A broad silver spine, cut back to dark bronze on alternating leaves.
+    const vein = (t: number) => s * (1.48 - .185 * Math.sin(t*tau))
+    for (const side of [-1,1]) {
+      g.cord(silver, Array.from({ length: 13 }, (_,i) => {
+        const t = .039 + i*.077
+        return cast(vein(t) + side * (.126+.131*Math.sin(t*Math.PI)),t,.00048)
+      }), .00116, 5)
+      for (let j = 0; j < 6; j++) {
+        const t = .084 + .144*j
+        const point = (u: number, d: number) => cast(vein(t) + side * (.245+u*.994),
+          t + .088*Math.sin(1.62*u), d)
+        g.cord(j%2 ? pewter : bronze,[point(0,.0004),point(.34,.00048),point(.67,.00056),point(1,.0003)],
+          [.00068,.0014,.00117,.00045],4)
+      }
+    }
+    for (const t of [.167,.481,.81]) {
+      g.oval(gold,cast(vein(t),t,.00076),[.0014,.0038,.0016],7,4)
+    }
+  }
+  for (const y of [-.058,.06]) {
+    g.shell(silver, [
+      [y+.005,.02,.024],[y+.003,.022,.026,0,0,1.25],[y-.003,.022,.026],
+      [y-.005,.02,.024,0,0,.6],
+    ], {sides: 22})
+    g.shell(recess, [[y+.001,.0223,.0263],[y-.0005,.0223,.0263]],{sides:22})
+  }
+  // The end cap curls forward over the little finger.
+  g.shell(pewter, [
+    [-.061,.019,.022],[-.064,.024,.028],[-.071,.023,.03,0,-.002],
+    [-.079,.019,.027,0,-.005],[-.085,.01,.016,0,-.012],
+    [-.087,.0001,.0001,0,-.017],
+  ], {sides:24, exponent:.793})
+  for (const s of [-1,1]) {
+    g.cord(silver,[[s*.022,-.065,.011],[s*.021,-.074,.012],[s*.016,-.081,.006],
+      [s*.009,-.085,-.006],[0,-.087,-.017]],.00155,6)
+  }
+}
+
 function grip(g: Tailor, kind: Kind, trim: Finish) {
+  if (kind === 'rider') return knifeHandle(g)
   const captain = kind === 'captain', heavy = kind === 'heavy'
   const bottom = captain ? -0.196 : heavy ? -0.122 : -0.105
   const span = 0.057 - bottom
   const turns = captain ? 16 : heavy ? 9 : 11
-  const leather = kind === 'rider' ? hide(0x794932) : kit[kind].webbing
+  const leather = captain ? hide(0x171717) : kit[kind].webbing
   g.shell(heavy ? graphite : umber, [
     [0.078, 0.017, 0.021], [0.053, 0.016, 0.02],
     [-0.032, 0.0144, 0.0184], [bottom, 0.016, 0.02],
@@ -307,7 +370,7 @@ function grip(g: Tailor, kind: Kind, trim: Finish) {
   // One continuous skived strip. Tuck each edge into the dark underwrap.
   const roll = [[0, -0.0028, 0.29], [0.16, 0.0028, 1.18], [0.25, 0.003, 1.16],
     [0.79, 0.002, 0.9], [0.985, -0.0026, 0.48]]
-  const wire = captain ? 4 : kind === 'rider' ? 2 : 0
+  const wire = captain ? 4 : 0
   function wrap(first: number, last: number, from: number, to: number, mat: Finish) {
     g.panel(mat, to - from, (last - first) * 10, (roll[to][0] - roll[from][0]) * span / turns,
       0.132 * (last - first), (u, v) => {
@@ -330,23 +393,22 @@ function grip(g: Tailor, kind: Kind, trim: Finish) {
     [0.074, 0.014, 0.018], [0.067, 0.022, 0.027, 0, 0, 1.23],
     [0.059, 0.021, 0.026], [0.057, 0.014, 0.017],
   ], { sides: 12 })
-  const z = kind === 'rider' ? 0.012 : 0
   g.shell(trim, [
     [bottom + 0.012, 0.014, 0.017], [bottom + 0.009, 0.022, 0.027, 0, 0, 1.32],
     [bottom + 0.004, 0.022, 0.027], [bottom, 0.02, 0.025, 0, 0, 0.48],
     [bottom - 0.006, 0.022, 0.026, 0, 0, 1.29],
     [bottom - 0.01, 0.017, 0.021],
   ], { sides: 14 })
-  g.shell(kind === 'rider' ? bronze : iron, [
-    [bottom - 0.005, 0.018, 0.02], [bottom - 0.012, 0.021, 0.027, 0, z * 0.24],
-    [bottom - 0.022, 0.019, 0.025, 0, z * 0.56],
-    [bottom - 0.032, 0.012, 0.017, 0, z], [bottom - 0.033, 0.001, 0.001, 0, z],
+  g.shell(iron, [
+    [bottom - 0.005, 0.018, 0.02], [bottom - 0.012, 0.021, 0.027],
+    [bottom - 0.022, 0.019, 0.025],
+    [bottom - 0.032, 0.012, 0.017], [bottom - 0.033, 0.001, 0.001],
   ], { exponent: heavy ? 0.42 : 0.78, sides: 12 })
-  g.oval(trim, [0, bottom - 0.032, z], [0.011, 0.005, 0.014], 10, 4)
+  g.oval(trim, [0, bottom - 0.032, 0], [0.011, 0.005, 0.014], 10, 4)
 }
 
 export function weapon(g: Tailor, kind: Kind): void {
-  const trim = kind === 'heavy' ? copper : kind === 'guard' ? buckle : brass
+  const trim = kind === 'heavy' ? iron : kind === 'guard' ? buckle : kind === 'captain' ? metal(0x887758) : gold
   g.at('weapon')
   grip(g, kind, trim)
   crossguard(g, kind, trim)

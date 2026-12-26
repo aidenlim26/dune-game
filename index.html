@@ -67,6 +67,13 @@
     <button class="back" data-do="back"><span aria-hidden="true">←</span> Back</button>
   </section>
 
+  <div id="turntable">
+    <span>
+      <svg viewBox="0 0 32 20" aria-hidden="true"><path d="M11 14C5 13 2 11 2 9c0-3 6-5 14-5s14 2 14 5-5 5-13 5m4-4-4 4 4 4"/></svg>
+      Drag to turn &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Double-click to reset
+    </span>
+  </div>
+
   <section class="screen side" id="paused" hidden>
     <div class="kicker" id="pause-wave"></div>
     <h2>Paused</h2>
@@ -160,6 +167,8 @@
       <button class="back" data-do="back"><span aria-hidden="true">←</span> Back</button>
       <a href="./tools/poses/index.html?kind=rider&amp;clip=flurry&amp;play=1&amp;guides=1" target="_blank" rel="noopener"
          class="back" aria-label="Move viewer, opens in a new tab">Move viewer <span aria-hidden="true">↗</span></a>
+      <a href="./armour/index.html" target="_blank" rel="noopener"
+         class="back" aria-label="Armory, opens in a new tab">Armory <span aria-hidden="true">↗</span></a>
     </div>
   </section>
 
@@ -208,7 +217,7 @@
     </div>
     <div id="ability">
       <div>
-        <strong>Sand ambush</strong>
+        <strong id="ability-name">Sand ambush</strong>
         <div id="ready">Ready</div>
       </div>
       <div id="charge">

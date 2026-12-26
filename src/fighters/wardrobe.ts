@@ -1,18 +1,19 @@
 import type { Kind } from '../shared'
-import { cloth, enamel, hide, metal } from './tailor'
+import { cloth, enamel, grain, hide, incise, metal } from './tailor'
 import type { Finish, Point, Tailor } from './tailor'
-import { buckleFrame, inset, panel, pouch, stud, tape } from './harness'
+import { inset, panel, stud, tape } from './harness'
 import type { Cut } from './harness'
+import { breastplate } from './plates'
 
 export const graphite = hide(0x242529)
 export const black = cloth(0x17181c)
-export const brass = metal(0xd3a36a)
+export const brass = metal(0xaa9169)
 export const steel = metal(0x858383)
 export const buckle = metal(0x494849)
-export const earth = hide(0x624634)
-export const umber = hide(0x443431)
+export const earth = hide(0x594e43)
+export const umber = hide(0x403a35)
 
-interface Palette {
+export interface Palette {
   shell: Finish
   edge: Finish
   under: Finish
@@ -23,20 +24,20 @@ interface Palette {
 }
 export const kit: Record<Kind, Palette> = {
   rider: {
-    shell: hide(0x443f3a), edge: metal(0xa78d6b), under: cloth(0x363537),
-    webbing: hide(0x704c32), textile: cloth(0xb39573), lining: cloth(0x80674e), red: cloth(0x995433),
+    shell: [0xa69a89, .455, .325], edge: [0xbeb19b, .402, .45], under: cloth(0x4b4844),
+    webbing: hide(0x63594e), textile: cloth(0x8d8376), lining: cloth(0x6c6156), red: hide(0x643a2c),
   },
   guard: {
-    shell: enamel(0xd9d1bd), edge: enamel(0x978e7e), under: cloth(0x3e3c39),
-    webbing: hide(0x514b44), textile: cloth(0xafa491), lining: cloth(0x7d7364), red: cloth(0xa74127),
+    shell: enamel(0xd7d5ce), edge: enamel(0xb8b5af), under: cloth(0x7b7874),
+    webbing: hide(0x393734), textile: cloth(0xb5b3ad), lining: cloth(0x928e85), red: hide(0x821d18),
   },
   heavy: {
-    shell: metal(0x4a4846), edge: metal(0x817967), under: cloth(0x2a292a),
-    webbing: hide(0x433630), textile: cloth(0x655548), lining: cloth(0x373433), red: cloth(0xbd592e),
+    shell: [0x3b4041, .343, .52], edge: metal(0x707675), under: cloth(0x202223),
+    webbing: hide(0x1d2022), textile: cloth(0x2c2e2f), lining: cloth(0x242627), red: cloth(0x393635),
   },
   captain: {
-    shell: [0x392e2b, 0.34, 0.31], edge: metal(0xc68046), under: cloth(0x282323),
-    webbing: hide(0x633325), textile: cloth(0x902f20), lining: cloth(0x511f19), red: cloth(0xce5e30),
+    shell: [0x49473d, .424, .46], edge: metal(0x8c8069), under: cloth(0x171819),
+    webbing: hide(0x292520), textile: cloth(0x302e29), lining: cloth(0x202124), red: cloth(0x4b4336),
   },
 }
 
@@ -56,269 +57,93 @@ export function rim(
 
 const { cos, sin, abs, PI } = Math
 const canvas = cloth(0x766454)
-const cordovan = hide(0x805239)
+const { max,min } = Math
 const flax = cloth(0xd5b482)
-const soot = hide(0x332e2a)
+const soot = hide(0x35302a)
 
 function belt(g: Tailor, kind: Kind) {
-  const p = kit[kind], rider = kind === 'rider', lord = kind === 'captain'
+  const p = kit[kind], heavy = kind === 'heavy', rider = kind === 'rider', lord = kind === 'captain'
   g.at('hips')
   g.shell(p.under, [
-    [0.197, 0.129, 0.096], [0.111, 0.16, 0.116], [0.038, 0.173, 0.12],
-    [0.005, 0.181, 0.128], [-0.038, 0.17, 0.124, 0, 0.008],
-    [-0.077, 0.14, 0.109, 0, 0.008, 0.74], [-0.099, 0.071, 0.079],
-    [-0.109, 0.005, 0.006],
-  ], { wrinkle: 0.004, exponent: 0.82, sides: 16 })
-  // Compress the sash at belt height. The fabric flares back out at the hips.
-  const sash = rider ? p.lining : lord ? p.textile : p.webbing
-  for (const i of [0, 1, 3, 4]) {
-    const width = 0.17 + i * 0.004
-    const y = 0.157 - i * 0.032
-    g.shell(i === 3 && rider ? canvas : sash, [
-      [y + 0.032, width - 0.016, width - 0.061, 0, 0, 0.48],
-      [y + 0.014, width, width - 0.041],
-      [y - 0.005, width + 0.002, width - 0.041, 0, 0, 1.22],
-      [y - 0.024, width - 0.014, width - 0.056, 0, 0, 0.45],
-    ], {
-      wrinkle: 0.004, sides: 22,
-      deform(v, a) { v.y += 0.023 * sin(a + i * 1.05) + 0.008 * cos(3 * a - i * 0.69) - 0.074 * v.x },
-    })
+    [.168,.14,.11], [.112,.155,.117], [.052,.165,.121], [.006,.171,.123],
+    [-.044,.162,.12], [-.088,.114,.105], [-.118,.063,.074], [-.125,.041,.048],
+  ], { sides:18, exponent:.846, wrinkle: .003 })
+  // The belt and pelvic plate rotate with the pelvis. The lower edge is
+  // scalloped over each hip so the leg can lift without striking a pouch.
+  const band: Cut = (u,v,d) => {
+    const a = (u-.5)*2*PI
+    const x = sin(a), z = cos(a)
+    const y = .154 - .055*v - .024*max(0,z)**4 + (heavy ? .039 : rider ? 0 : -.016)*x
+    return [x*(.162 + .007*v + d), y, -z*(.132 + .005*v + d)]
   }
-  rim(g, graphite, 0.077, 0.191, 0.149, 0.064, -0.077, 0, 26)
-  const band: Cut = (u, v, d) => {
-    const a = (u - 0.5) * PI * 2
-    const x = sin(a) * (0.194 + d)
-    return [x, 0.103 - 0.051 * v - 0.077 * x, -cos(a) * (0.152 + d)]
-  }
-  panel(g, p.webbing, band, 1.1, 0.051, 32, 1, 0.004)
-  for (const v of [0.09, 0.91]) tape(g, rider ? canvas : p.lining, band, [0, v], [1, v], 0.034, 0.0014, 32)
-  const clasp = inset(band, 0.45, 0.533, -0.081, 1.081, 0.002)
-  panel(g, soot, clasp, 0.098, 0.059, 4, 1, 0.004)
-  buckleFrame(g, lord ? brass : p.edge, clasp, 0.098, 0.059)
-  for (const u of [0.438, 0.545, 0.698, 0.839, 0.953, 0.257]) {
-    panel(g, u === 0.545 ? p.red : graphite, inset(band, u - 0.008, u + 0.008, -0.15, 1.15, 0.006),
-      0.018, 0.066, 1, 2, 0.006)
-  }
-  const pockets = [
-    [-0.69, 0.085, 0.091], [-1.54, 0.121, 0.101], [-2.29, 0.078, 0.097],
-    [0.62, 0.073, 0.096], [1.39, 0.097, 0.084], [2.57, 0.127, 0.117],
-  ]
-  for (const [i, [a, w, h]] of pockets.entries()) {
-    const x = sin(a) * 0.192, z = -cos(a) * 0.15
-    const flap = rider ? (i % 2 ? earth : canvas) : (i % 2 ? p.shell : p.webbing)
-    pouch(g, i % 2 ? p.webbing : umber, flap,
-      p.edge, [x, 0.071 - x * 0.093 + 0.006 * sin(i * 3.8), z], a, w, h, w * 0.39 + 0.004, -0.087 * cos(i))
-  }
-  // A wrapped field filter hangs in a cradle on the open right quarter.
-  const a = 1.93, x = 0.199 * sin(a), z = -0.167 * cos(a)
-  const body = rider ? hide(0x544538) : p.shell
-  g.shell(body, [
-    [0.128, 0.011, 0.011, x, z], [0.105, 0.02, 0.019, x, z],
-    [0.093, 0.036, 0.034, x, z], [0.077, 0.036, 0.033, x, z],
-    [0.003, 0.036, 0.033, x, z], [-0.014, 0.029, 0.029, x, z],
-    [-0.017, 0.002, 0.002, x, z],
-  ], { sides: 12 })
-  for (const [y, r] of [[0.119, 0.022], [0.083, 0.041], [0.012, 0.04]]) {
-    g.shell(y === 0.119 ? p.edge : graphite, [
-      [y + 0.011, r * 0.76, r * 0.76, x, z], [y + 0.008, r, r, x, z, 1.24],
-      [y - 0.009, r, r, x, z], [y - 0.012, r * 0.81, r * 0.81, x, z, 0.51],
-    ], { sides: 12 })
-  }
-  stud(g, p.edge, [x + 0.036, 0.082, z + 0.012], 0.007, a)
-  g.cord(soot, [[x, 0.124, z], [x - 0.012, 0.143, z + 0.012], [x - 0.038, 0.144, z + 0.021],
-    [x - 0.048, 0.091, z + 0.034]], 0.006)
-}
-
-function harness(g: Tailor, kind: Kind, bulk: number) {
-  const p = kit[kind], rider = kind === 'rider', lord = kind === 'captain'
-  // Fit the strap underneath the scarf. Turn it into the side seam at the
-  // waist so a torso twist never leaves a free end floating above the belt.
-  const profile = [0.08, 0.155, 0.169, 0.177, 0.176, 0.168, 0.16, 0.152, 0.145, 0.151, 0.142]
-  const sling: Cut = (u, v, d) => {
-    const offset = (u - 0.5) * 0.063
-    const x = 0.135 - 0.267 * v + offset * (1 - v ** 13)
-    const y = 0.47 - 0.421 * v - 0.694 * offset
-    const f = Math.min(9.999, 10 * Math.max(0, v + offset * 1.64)), i = Math.floor(f)
-    const depth = profile[i] + (profile[i + 1] - profile[i]) * (f - i)
-    const width = 0.171 + bulk + 0.045 * Math.min(1, Math.max(0, (y - 0.147) * 5.3))
-    const curve = Math.sqrt(1 - Math.min(0.995, abs(x / width) ** 2.43))
-    const tuck = rider || lord ? 0.061 * Math.min(1, Math.max(0, (0.522 - v) * 11)) : 0
-    return [x, y, -((depth + bulk + d) * curve - tuck - 0.082 * v ** 31)]
-  }
-  const start = rider || lord ? 0.399 : 0.03
-  const rows = rider || lord ? 13 : 18
-  panel(g, graphite, inset(sling, 0, 1, start, 1), 0.072, 0.54 * (1 - start), 2, rows, 0.007)
-  const strap = inset(sling, 0.062, 0.938, 0.03, 0.97, 0.004)
-  panel(g, rider ? earth : p.webbing, inset(strap, 0, 1, start, 1), 0.062, 0.51 * (1 - start), 2, rows, 0.004)
-  for (const u of [0.086, 0.914]) {
-    tape(g, lord ? p.edge : rider ? flax : p.lining, strap, [u, start], [u, 0.924], 0.025, 0.0016, rows + 2)
-  }
-  for (let i = 0; i < 3; i++) {
-    const v = 0.49 + i * 0.074
-    const loop = inset(strap, -0.07, 1.07, v, v + 0.065, 0.013)
-    panel(g, rider ? cordovan : p.shell, loop, 0.074, 0.034, 3, 2, 0.012)
-    tape(g, graphite, loop, [0.11, 0.56], [0.89, 0.56], 0.236, 0.0016, 3)
-    tape(g, i === 0 ? brass : p.edge, loop, [0.12, 0.52], [0.88, 0.52], 0.119, 0.0027, 3)
-  }
-  buckleFrame(g, rider ? p.edge : buckle, inset(strap, -0.062, 1.062, 0.728, 0.814, 0.002), 0.073, 0.048)
-  if (rider) {
-    // Mismatched thread and a short darn above a replacement strap.
-    panel(g, p.red, inset(strap, 0.046, 0.954, 0.839, 0.891, 0.005), 0.056, 0.035, 3, 2, 0.004)
-    for (let j = 0; j < 5; j++) {
-      const a = 0.16 + 0.144 * j
-      tape(g, flax, strap, [a, 0.853], [a + 0.067, 0.881 + j * 0.002], 0.019, 0.006, 1)
+  panel(g, heavy ? graphite : p.webbing,band,1.01,.057,32,2,.007)
+  for (const v of [.079,.89]) tape(g,rider?p.edge:lord?p.webbing:p.lining,band,[.005,v],[.995,v],.059,.001,33)
+  if (rider || lord || heavy) {
+    const apron: Cut = (u,v,d) => {
+      const t = 2*u-1, width = lord ? .071 : heavy ? .113 : .081
+      const edge = abs(t)**2
+      return [t*width*(1-.39*v), .102 - (lord ? .278 : heavy ? .22 : .177)*v + .037*edge*v,
+        -.133 - .021*sin(PI*v) + .037*edge - d + .03*v*v]
     }
-  }
-}
-
-/** A scalloped centre leaves room at the flank for expansion pleats.
- * All the hard sections end above the twist joint. */
-function cuirass(g: Tailor, kind: Kind) {
-  const p = kit[kind], rider = kind === 'rider', lord = kind === 'captain', heavy = kind === 'heavy'
-  const bulk = heavy ? 0.018 : lord ? 0.009 : 0
-  g.at('chest')
-  g.shell(p.under, [
-    [0.539, 0.066, 0.067], [0.486, 0.082, 0.081], [0.46, 0.142, 0.093],
-    [0.433, 0.191, 0.112], [0.39, 0.2, 0.126], [0.338, 0.194, 0.132, 0, -0.008],
-    [0.285, 0.18, 0.123, 0, -0.007], [0.224, 0.162, 0.113], [0.164, 0.147, 0.107],
-    [0.117, 0.144, 0.105], [0.069, 0.138, 0.107], [0.036, 0.129, 0.094],
-    [-0.022, 0.107, 0.084], [-0.044, 0.091, 0.068],
-  ], { sides: 18, wrinkle: 0.003, exponent: 0.81 })
-  const count = lord ? 6 : 4
-  for (let i = 0; i < count; i++) {
-    const y = 0.068 + i * 0.225 / count
-    const w = 0.159 + bulk + Math.max(0, y - 0.112) * 0.24
-    const d = 0.122 + bulk + Math.max(0, y - 0.112) * 0.165
-    const h = 0.225 / count
-    g.shell(rider && i % 2 ? soot : p.shell, [
-      [y + h + 0.007, w - 0.008, d - 0.005, 0, 0, 0.42],
-      [y + h - 0.004, w + 0.004, d + 0.003], [y + 0.006, w, d],
-      [y + 0.001, w, d, 0, 0, 1.28], [y - 0.006, w - 0.011, d - 0.009, 0, 0, 0.46],
-    ], {
-      exponent: 0.77, sides: 22,
-      deform(v, a) {
-        v.y -= 0.033 * Math.max(0, cos(a)) ** 4 + 0.01 * cos(4 * a)
-        v.x *= 1 - 0.16 * Math.abs(sin(a)) ** 16
-      },
-    })
-    for (const s of [-1, 1]) {
-      const rib: Cut = (u, v, r) => {
-        const a = 0.172 + (s > 0 ? u : 1 - u) * (0.933 - 0.15 * v)
-        return [s * (w + r + 0.006) * sin(a) ** 0.77,
-          y + h * (0.96 - 0.85 * v) - 0.033 * cos(a) ** 4 - 0.01 * cos(4 * a),
-          -(d + r + 0.009) * cos(a) ** 0.77]
-      }
-      panel(g, rider ? hide(0x52473e) : p.shell, rib, 0.124, h * 0.88, 5, 1, 0.008)
-      tape(g, lord ? p.edge : rider ? canvas : p.edge, rib, [0.09, 0.795], [0.91, 0.795], 0.056, 0.0016, 7)
-      const flank: Cut = (u, v, r) => {
-        const a = s * 1.58 + (u - 0.5) * 1.18
-        return [(w + r + 0.003) * sin(a), y + h * (0.94 - v) - 0.013 * cos(4 * a),
-          -(d + r + 0.014) * cos(a)]
-      }
-      panel(g, graphite, flank, 0.19, h, 5, 1, 0.008)
-      for (const z of [0.25, 0.55]) {
-        tape(g, rider ? canvas : p.webbing, flank, [0.124, z], [0.876, z + 0.08], 0.098, 0.0014, 8)
-      }
-    }
-  }
-  for (const s of [-1, 1]) {
-    const breast: Cut = (u, v, r) => {
-      const t = s > 0 ? u : 1 - u
-      const a = 0.026 + t * (2.576 - 0.27 * cos(v * PI))
-      const lift = sin(v * PI) ** 0.74
-      const x = s * sin(a) * (0.19 + bulk + r + 0.018 * lift)
-      return [x, 0.457 - v * 0.169 - (1 - v) * 0.044 * sin(a) - v * 0.048 * Math.max(0, cos(a)) ** 3,
-        -cos(a) * (0.123 + 0.03 * lift + bulk + r - (lord ? 0.016 : 0)) - 0.014 * lift]
-    }
-    panel(g, p.shell, breast, 0.478, 0.198, 16, 6, 0.013)
-    const end = s > 0 ? 0.417 : 0.583
-    tape(g, rider ? earth : p.edge, breast, [0.032, 0.92], [0.968, 0.92], 0.02, 0.002, 18)
-    if (!rider && !lord && s === -1) {
-      // The compression vents sit clear of the shoulder webbing.
-      for (let i = 0; i < (heavy ? 5 : 3); i++) {
-        const u = 0.929 - i * 0.024
-        tape(g, heavy && i === 0 ? p.red : graphite, breast, [u, 0.548], [u - 0.019, 0.726], 0.012, 0.0024, 2)
-      }
-    }
-    const stay: Cut = (u, v, r) => {
-      const a = s * (0.761 - v * 0.24) + (u - 0.5) * 0.238
-      const y = 0.455 - v * 0.219
-      const depth = 0.15 + bulk + 0.026 * sin(v * PI) + 0.006 * v - 0.034 * v ** 10
-      return [(0.216 + bulk + r - 0.018 * v) * sin(a), y, -(depth + r) * cos(a)]
-    }
-    panel(g, p.webbing, stay, 0.049, 0.208, 3, 8, 0.008)
-    for (const u of [0.132, 0.868]) tape(g, p.lining, stay, [u, 0.03], [u, 0.96], 0.037, 0.001, 8)
-    if (s > 0) {
-      const tab = inset(stay, -0.103, 1.103, 0.478, 0.748, 0.009)
-      panel(g, graphite, tab, 0.06, 0.055, 2, 2, 0.009)
-      tape(g, p.edge, tab, [0.114, 0.711], [0.886, 0.711], 0.089, 0.0015, 3)
-      stud(g, rider ? brass : p.edge, tab(0.5, 0.418, 0.002), 0.01, 0.643)
-    } else {
-      buckleFrame(g, p.edge, inset(stay, -0.066, 1.066, 0.478, 0.731, 0.003), 0.058, 0.053)
-    }
-    const lug = inset(breast, end - 0.049, end + 0.049, 0.63, 0.93, 0.006)
-    panel(g, graphite, lug, 0.045, 0.058, 2, 2, 0.006)
-    stud(g, rider ? p.edge : steel, lug(0.5, 0.57, 0.002), 0.007, s * 1.138)
-  }
-  harness(g, kind, bulk)
-  if (rider || lord) {
+    panel(g,lord?incise(p.shell,grain.reeds):heavy?p.webbing:p.shell,apron,.155,.234,12,7,.008)
     if (rider) {
-      // A compression hose follows the rear right flank. Both sockets are
-      // on the torso so the line stays attached in a full twist.
-      const pipe: Point[] = [
-        [0.142, 0.083, 0.067], [0.159, 0.097, 0.078], [0.173, 0.152, 0.098],
-        [0.183, 0.236, 0.107], [0.201, 0.324, 0.128], [0.206, 0.384, 0.136],
-        [0.196, 0.436, 0.131], [0.165, 0.467, 0.106], [0.109, 0.482, 0.055],
-      ]
-      g.cord(graphite, pipe, 0.012, 8)
-      g.cord(p.edge, pipe.slice(5, 7), [0.015, 0.014], 8)
-      g.cord(p.webbing, pipe.slice(1, 3), [0.015, 0.013], 8)
-      for (let i = 0; i < 4; i++) {
-        const a: Point = [0.207 - i * 0.0021, 0.387 + i * 0.012, 0.136 - i * 0.0011]
-        g.cord(soot, [a, [a[0] - 0.001, a[1] + 0.006, a[2]]], 0.016, 7)
+      const centre: Cut = (u,v,d) => apron(.214 + .572*u,.268 + .681*v+.061*abs(2*u-1)**2*(1-2*v),.006+d)
+      panel(g,p.webbing,centre,.086,.144,7,4,.006)
+      panel(g,p.shell,inset(centre,.039,.961,.025,.956,.002),.083,.136,6,4,.005)
+      for (const u of [.132,.868]) tape(g,p.edge,centre,[u,.078],[u,.874],.032,.001,6)
+    } else if (lord) {
+      for (const v of [.453,.887]) {
+        g.cord(p.edge, Array.from({length:13},(_,i)=>apron(.043 + i*.914/12,v-.106*abs(i/6-1),.001)),.0029,5)
       }
     }
-    g.shell(p.lining, [
-      [0.49, 0.137, 0.142], [0.48, 0.163, 0.183], [0.443, 0.219, 0.227],
-      [0.409, 0.235, 0.261], [0.389, 0.214, 0.25, 0, 0, 0.61],
-    ], { angle: PI, arc: 3.06, sides: 21, wrinkle: 0.007,
-      deform(v, a, t) {
-        v.y += 0.021 * Math.sin(a * 3.6) - 0.069 * Math.max(0, -Math.cos(a)) * t
-      },
-    })
-    return
   }
-  // A compact backplate and two wrapped filter flasks.
-  g.case(p.shell, [0, 0.326, 0.134 + bulk], [0.127, 0.126, 0.045])
-  for (const s of [-1, 1]) {
-    const x = s * 0.068, z = 0.185 + bulk
-    g.shell(p.webbing, [
-      [0.445, 0.015, 0.014, x, z], [0.431, 0.037, 0.03, x, z],
-      [0.414, 0.043, 0.033, x, z], [0.207, 0.043, 0.033, x, z],
-      [0.198, 0.036, 0.027, x, z], [0.19, 0.002, 0.001, x, z],
-    ], { sides: 12 })
-    const flask: Cut = (u, v, d) => {
-      const a = PI + 3.84 * (u - 0.5)
-      return [x + (0.046 + d) * sin(a), 0.418 - 0.216 * v, z - (0.035 + d) * cos(a)]
+  const clasp = rider ? .5 : heavy ? .304 : lord ? .711 : .624
+  const w = rider ? .047 : heavy ? .029 : lord ? .024 : .042
+  const front: Cut = (u,v,d) => band(clasp + (u*2-1)*w*(1-v*.193),
+    -.041 + 1.139*v + .054*(u*2-1)**4*(1-2*v),.01+d)
+  panel(g, rider ? p.shell : heavy ? graphite : buckle,front,2*w,.066,8,4,.009)
+  if (rider) {
+    // Hinge blocks either side of the centre clasp. The ridges step behind
+    // the thumb release and the front plate floats over the pelvic insert.
+    for (const s of [-1, 1]) {
+      const plate: Cut = (u, v, d) => band(.5 + s * .088 + .068 * (u - .5),
+        .056 + .906 * v, .006 + d)
+      panel(g, p.shell, plate, .071, .052, 5, 2, .004)
+      for (const v of [.25,.48,.71]) tape(g, p.webbing, plate, [.14,v],[.86,v],.09,.0012,5)
+      for (const u of [.097,.903]) stud(g,p.edge,plate(u,.468,.001),.0028,s*.53)
     }
-    for (const top of [0.125, 0.708]) {
-      const clamp = inset(flask, 0, 1, top, top + 0.149, 0.005)
-      panel(g, graphite, clamp, 0.153, 0.033, 8, 1, 0.008)
-      tape(g, p.edge, clamp, [0.039, 0.53], [0.961, 0.53], 0.171, 0.0017, 10)
-    }
-    for (let i = 0; i < 4; i++) {
-      const v = 0.39 + i * 0.061
-      tape(g, i === 0 ? p.red : p.lining, flask, [0.32, v], [0.68, v], 0.022, 0.001, 5)
-    }
-    g.shell(p.edge, [
-      [0.452, 0.011, 0.011, x, z], [0.443, 0.024, 0.023, x, z, 1.19],
-      [0.435, 0.027, 0.025, x, z], [0.43, 0.021, 0.02, x, z],
-    ], { sides: 8 })
-    g.cord(buckle, [
-      [x, 0.435, z], [s * 0.089, 0.487, 0.13], [s * 0.139, 0.493, 0.056],
-      [s * 0.156, 0.46, -0.056], [s * 0.147, 0.413, -0.116],
-    ], 0.01)
   }
+  if (kind === 'guard') {
+    for(const u of [.247,.715]) {
+      stud(g,steel,front(u,.52,.001),.0123,.806)
+      stud(g,graphite,front(u,.52,.008),.0072,.806)
+    }
+    const strap: Cut = (u,v,d) => {
+      const a = (u-.5)*2*PI
+      return [sin(a)*(.172+d), .061-.029*v+.053*sin(a), -cos(a)*(.134+d)]
+    }
+    panel(g,p.webbing,strap,1.055,.031,33,2,.007)
+    tape(g,p.edge,strap,[0,.411],[1,.411],.103,.001,32)
+  } else {
+    panel(g, rider ? p.webbing : p.edge, inset(front,.126,.874,.218,.677,.003),1.6*w,.032,5,1,.004)
+    for(const u of [.233,.767]) stud(g,rider?p.edge:graphite,front(u,.491,.004),.0031,(clasp-.5)*2*PI)
+  }
+  for(const u of [.103,.224,.319,.681,.776,.897]) {
+    const tab = inset(band,u-.014,u+.014,-.087,1.098,.005)
+    panel(g,rider ? p.shell : p.webbing,tab,.028,.062,3,2,.0042)
+    tape(g,rider ? p.edge : buckle,tab,[.241,.49],[.763,.49],.07,.001,2)
+  }
+}
+
+function cuirass(g: Tailor, kind: Kind) {
+  g.at('chest')
+  const p = kit[kind]
+  g.shell(p.under, [
+    [.537,.067,.071], [.49,.091,.074], [.46,.142,.095], [.437,.175,.107],
+    [.396,.184,.115], [.337,.177,.12,0,-.004], [.235,.151,.106],
+    [.148,.134,.1], [.048,.129,.097], [-.03,.107,.084],
+  ], { sides: 16, wrinkle: .002, exponent: .868 })
+  breastplate(g, kind,p)
 }
 
 /** Circumferential patterns follow the leg taper. A bias cut lets the rear
@@ -334,7 +159,7 @@ function band(
   }
   if (covered) {
     // Only the rear half is visible between the greave edges.
-    panel(g, mat, inset(strip, 0.705, 1.295, 0, 1), 0.291, height, 10, 1, 0.006)
+    panel(g, mat, inset(strip, 0.705, 1.295, 0, 1), 0.291, height, 8, 1, 0.006)
   } else {
     panel(g, mat, strip, 0.52, height, 18, 1, 0.006)
   }
@@ -342,119 +167,108 @@ function band(
 }
 
 function thigh(g: Tailor, kind: Kind, s: number) {
-  const p = kit[kind], rider = kind === 'rider', lord = kind === 'captain'
-  g.at(s === 1 ? 'thighR' : 'thighL')
-  // A fuller seat slopes into the quadriceps. Small diagonal folds collect
-  // above the two tension bands and above the knee bellows.
-  g.shell(p.under, [
-    [0.067, 0.038, 0.046], [0.026, 0.086, 0.108], [-0.017, 0.099, 0.118],
-    [-0.061, 0.104, 0.121, 0, 0.005, 0.75], [-0.093, 0.101, 0.119],
-    [-0.128, 0.096, 0.115, 0, -0.005], [-0.14, 0.099, 0.117, 0, -0.004],
-    [-0.157, 0.092, 0.109, 0, -0.007, 0.74], [-0.183, 0.094, 0.11, 0, -0.009],
-    [-0.234, 0.09, 0.106, 0, -0.012], [-0.25, 0.092, 0.106, 0, -0.01],
-    [-0.267, 0.084, 0.098, 0, -0.009, 0.67], [-0.289, 0.086, 0.1, 0, -0.01],
-    [-0.316, 0.078, 0.093, 0, -0.009, 0.7], [-0.334, 0.082, 0.092, 0, -0.006],
-    [-0.344, 0.076, 0.085, 0, -0.004, 0.54], [-0.356, 0.079, 0.088, 0, -0.005],
-    [-0.389, 0.07, 0.079], [-0.432, 0.065, 0.069], [-0.466, 0.047, 0.046],
-  ], {
-    sides: 16, wrinkle: 0.0036,
-    deform(v, a, t) {
-      // The cloth compresses under the front insert.
-      const compression = Math.max(0, cos(a)) ** 10 * sin(PI * t) * 0.006
-      v.z += compression
-      v.y += sin(t * PI) * (0.012 * sin(a * 2.0 + s * t * 5) - 0.01 * cos(a * 3 - t * 8))
-    },
-  })
-  const fit: Fit = (a, y, d) => {
-    const t = Math.min(1, Math.max(0, (y - 0.054) / 0.307))
-    return [(0.105 - 0.026 * t + d) * sin(a), -y, -cos(a) * (0.123 - 0.033 * t + d) - 0.009 * sin(PI * t)]
+  const p = kit[kind], rider = kind === 'rider', lord = kind === 'captain', heavy = kind === 'heavy'
+  g.at(s < 0 ? 'thighL' : 'thighR')
+  const fit: Fit = (a,y,d) => {
+    const knee = min(1,max(0,(y-.172)/.241))
+    const belly = Math.exp(-(((y-.123)/.122)**2))
+    const r = .078 + .006*belly - .021*knee
+    const quad = .006*belly - .004*knee
+    return [sin(a)*(r+d) - .003*s*knee, -y,
+      -.007*belly - cos(a)*(r+.011+quad+d)]
   }
-  const seat: Cut = (u, v, d) => {
-    const a = PI + (u - 0.5) * 1.72 + s * (0.23 - v * 0.34)
-    return fit(a, 0.028 + v * 0.272 - 0.042 * abs(2 * u - 1) ** 1.5, 0.006 + d)
+  const trousers: Cut = (u,v,d) => {
+    const a = (u-.5) * PI * 2
+    const y = -.045 + .502*v
+    const bunch = sin(a*6 + 31*v) + .61*sin(a*8 - v*42) + .69*cos(a*3+v*72)
+    const pleat = .0018*(.61 + .39*cos(v*2*PI)) * bunch
+    return fit(a,y,d+pleat)
   }
-  panel(g, rider ? hide(0x443c36) : soot, seat, 0.173, 0.279, 7, 5, 0.008)
-  for (const u of [0.054, 0.946]) {
-    tape(g, p.lining, seat, [u, 0.04], [u, 0.947], 0.011, 0.0014, 9)
-  }
-  for (let i = 0; i < 4; i++) {
-    const v = 0.125 + 0.054 * i
-    panel(g, i === 3 && s === 1 && rider ? p.webbing : graphite,
-      inset(seat, 0.12 + i * 0.036, 0.88 - i * 0.036, v, v + 0.05, 0.004),
-      0.12, 0.013, 4, 1, 0.004)
-  }
-  const upper = band(g, graphite, fit, 0.161, 0.036, 0.013 * s, 0.012)
-  const lower = band(g, p.webbing, fit, 0.271, 0.032, -0.012 * s, 0.012)
-  for (const strip of [upper, lower]) {
-    const u = 0.5 + 0.405 * s
-    panel(g, soot, inset(strip, u - 0.027, u + 0.027, -0.16, 1.16, 0.006), 0.03, 0.042, 3, 1, 0.005)
-    tape(g, p.edge, strip, [u - 0.013, -0.054], [u - 0.013, 1.054], 0.006, 0.008, 2)
+  panel(g, kind === 'guard' ? p.lining : p.under,trousers,.567,.485,16,11,.006)
+  for(let i=0;i<4;i++) {
+    const fold: Cut = (u,v,d) => {
+      const a = PI + (u-.5)*4.11
+      return fit(a,.32+.025*i+.029*v+.009*sin(2*a+i*.51),.003+.003*sin(v*PI)+d)
+    }
+    panel(g,kind==='guard'?p.textile:p.under,fold,.316,.03,8,1,.006)
   }
   if (rider) {
-    const insert: Cut = (u, v, d) => {
-      const a = s * 0.13 + (u - 0.5) * (1.61 - v * 0.59)
-      return fit(a, 0.025 + v * 0.274 + 0.04 * abs(sin(a)) * (1 - v * 1.57), d + 0.006)
+    const thigh: Cut = (u,v,d) => {
+      const t = u*2-1, a = s*.884 + t*(1.31-.157*v)
+      const rise = .036 - .024*t*s + .071*abs(t)**4
+      return fit(a,rise + (.362 - .029*t*t - rise)*v,.007 + d + .004*sin(PI*v))
     }
-    panel(g, p.shell, insert, 0.169, 0.283, 8, 7, 0.007)
-    for (const u of [0.064, 0.936]) tape(g, canvas, insert, [u, 0.087], [u, 0.925], 0.011, 0.0012, 9)
-    for (let i = 0; i < 6; i++) {
-      const v = 0.12 + 0.056 * i
-      const left = 0.087 + i * 0.026
-      panel(g, soot, inset(insert, left, 1 - left, v, v + 0.05, 0.004), 0.13, 0.014, 5, 1, 0.005)
+    panel(g,p.shell,thigh,.219,.317,12,7,.007)
+    const crest: Cut = (u,v,d) => {
+      const t = 2*u-1
+      return thigh(.459 - .092*s + (u-.5)*.351 + .119*s*v,.099 + .815*v + .077*t*t*(1-2*v),d+.004)
     }
-    if (s === 1) {
-      pouch(g, earth, canvas, brass, [0.095, -0.191, -0.026], 1.38, 0.132, 0.169, 0.047, -0.043)
-    } else {
-      const pocket: Cut = (u, v, d) => fit(-1.48 + (u - 0.5) * (1.31 - 0.31 * v),
-        0.084 + 0.224 * v + (u - 0.5) * 0.018, 0.023 + d)
-      panel(g, earth, pocket, 0.118, 0.229, 7, 5, 0.019)
-      panel(g, graphite, inset(pocket, 0.23, 0.77, 0.05, 0.92, 0.006), 0.063, 0.193, 4, 3, 0.007)
-      for (let i = 0; i < 4; i++) {
-        const v = 0.14 + i * 0.18
-        panel(g, i === 1 ? p.red : cordovan, inset(pocket, 0.084, 0.916, v, v + 0.104, 0.011),
-          0.091, 0.025, 6, 1, 0.008)
+    panel(g,p.edge,crest,.086,.261,6,7,.006)
+    for (const u of [.123,.861]) {
+      tape(g,p.webbing,thigh,[u,.089],[u,.876],.012,.0015,11)
+      for (const v of [.22,.684]) stud(g,p.webbing,thigh(u,v,.001),.0032,s*.97 + (u-.5)*2.64)
+    }
+    for(let i=0;i<3;i++) {
+      const v = .122 + .049*i
+      tape(g,p.webbing,crest,[.235,v],[.771,v+.016],.016,.0017,4)
+    }
+    for (let i=0;i<4;i++) {
+      const row: Cut = (u,v,d) => {
+        const a = s*1.47 + (u-.5)*3.78
+        return fit(a,.015+.017*i+.02*v+.044*cos(a), .011+.003*sin(v*PI)+d)
       }
-      stud(g, p.edge, pocket(0.5, 0.865, 0.008), 0.008, -1.48)
+      panel(g,graphite,row,.342,.022,10,1,.005)
     }
-    return
-  }
-  // Dark backing and overlapping scales share exactly the same taper. The
-  // outside edge sweeps back over the straps, leaving the hamstring free.
-  const heavy = kind === 'heavy'
-  const guard: Cut = (u, v, d) => {
-    const t = s === 1 ? u : 1 - u
-    const a = s * (-0.657 + PI * t + 0.077 * v)
-    const corner = abs(2 * t - 1) ** 5
-    const y = 0.021 + v * 0.292 + 0.032 * sin(a * s) + 0.044 * corner * (1 - v * 2)
-    return fit(a, y, d + 0.013 + (heavy ? 0.004 : 0) - 0.005 * v ** 2 - 0.016 * corner * (1 - v) ** 3)
-  }
-  panel(g, graphite, guard, 0.334, 0.295, 13, 3, 0.01)
-  const count = lord ? 5 : heavy ? 3 : 2
-  for (let i = 0; i < count; i++) {
-    const start = i / count
-    const shell = inset(guard, 0.016, 0.984, start + 0.009, start + 1 / count - 0.004, 0.01)
-    panel(g, p.shell, shell, 0.326, 0.29 / count, 13, count === 2 ? 3 : 2, 0.011)
-    tape(g, p.edge, shell, [0.043, 0.844], [0.957, 0.844], lord ? 0.066 : 0.028, 0.0018, 15)
-    const out = s === 1 ? 0.794 : 0.206
-    const groove = out - s * 0.177
-    const accent = i === 0 && s === -1 ? p.red : p.edge
-    tape(g, accent, shell, [groove - s * 0.042, 0.078], [groove, 0.814], 0.029, 0.0018, 4)
-    panel(g, heavy ? buckle : p.edge, inset(shell, out - 0.087, out + 0.087, 0.164, 0.739, 0.005),
-      0.052, 0.147 / count, 3, 1, 0.006)
-    stud(g, lord ? brass : graphite, shell(out, 0.453, 0.005), 0.0068, s * 1.83)
-    if (i === 0) {
-      const u = 0.5 - 0.16 * s
-      for (let j = 0; j < 3; j++) {
-        const x = u + s * 0.034 * j
-        tape(g, heavy ? p.red : graphite, shell, [x, 0.35], [x - s * 0.024, 0.504], 0.013, 0.002, 3)
+  } else if (lord || heavy) {
+    const scale: Cut = (u,v,d) => {
+      const t = u*2-1
+      const a = s * 1.079 + t*(1.43 - .139*v)
+      const drop = lord ? .322 : .375
+      return fit(a, -.037 + v*drop + .032*t*t*(1-2*v) + .036*s*t*(1-v),
+        .011 + .008*v + .009*v*v + d)
+    }
+    const layers = lord ? 4 : 1
+    for (let j=layers-1;j>=0;j--) {
+      const leaf: Cut = (u,v,d) => {
+        const t = 2*u-1
+        return scale(u,(j + (lord ? 1.146 : .998)*v)/layers - .058*t*t, d + (lord ? .008*(1-v) : 0))
       }
+      panel(g,lord?incise(p.shell,grain.reeds):p.webbing,leaf,.271,.374/layers,12,lord ? 2 : 5,.008)
+      g.cord(lord?p.edge:buckle,Array.from({length:12},(_,i)=>leaf(.018+i*.964/11,.953,.001)),lord?.0027:.0021,5)
+      for (const u of [.061,.939]) tape(g,lord?p.edge:p.textile,leaf,[u,.081],[u,.923],.013,.002,5)
+    }
+    if (heavy) {
+      // A flared dust skirt hangs over the black thigh protection.
+      const over: Cut = (u,v,d) => {
+        const a = s * 1.372 + (u-.5) * (2.442 + v*.364)
+        const fall = v * (.304 + .069 * sin(a*s-.772)) - .056 + .054 * (1-u)
+        const ridge = .018 + .013*v*v + .005*sin(18*u+2*v) + .003*sin(33*u+5*v)
+        return fit(a,fall,ridge+d)
+      }
+      panel(g,p.textile,over,.356,.374,22,8,.005)
+      tape(g,p.webbing,over,[.108,.041],[.108,.957],.038,.0015,6)
+      for (const v of [.911,.951]) tape(g,p.webbing,over,[.019,v],[.976,v],.009,.0019,25)
+      for (const u of [.11,.63]) stud(g,buckle,over(u,.094,.001),.005,s*1.13 + (u-.5)*2.798)
+    }
+  } else {
+    const insert: Cut = (u,v,d) => {
+      const t = u*2-1
+      return fit(t*1.061 + s*1.051,.062+.279*v+.042*t*t*(1-2*v),.005+d)
+    }
+    panel(g,p.textile,insert,.183,.279,12,6,.006)
+    for(const u of [.135,.865]) tape(g,p.edge,insert,[u,.081],[u,.934],.02,.002,7)
+    band(g,p.webbing,fit,.072,.036,s*.032,.01)
+    for (let j=0;j<3;j++) {
+      const y = .478+j*.121
+      tape(g, p.lining,insert,[.129,y],[.902,y],.019,.002,7)
     }
   }
 }
 
 function shin(g: Tailor, kind: Kind, s: number) {
   const p = kit[kind], rider = kind === 'rider', lord = kind === 'captain'
-  g.at(s === 1 ? 'shinR' : 'shinL')
+  const heavy = kind === 'heavy'
+  g.at(s === 1 ? 'shinR' : 'shinL', lord ? .647 : .742, .851)
   g.oval(p.under, [0, 0, 0], [0.073, 0.08, 0.079], 10, 6)
   for (let i = 0; i < 4; i++) {
     const y = 0.063 - 0.031 * i
@@ -468,21 +282,30 @@ function shin(g: Tailor, kind: Kind, s: number) {
   const knee: Cut = (u, v, d) => {
     const t = 2 * u - 1, a = t * (1.98 - 0.14 * cos(v * 2 * PI))
     const arch = sin(v * PI)
-    return [sin(a) * (0.069 + 0.016 * arch + d),
-      0.102 - 0.182 * v - (0.049 - 0.094 * v) * (abs(t) ** 1.46),
+    const dip = heavy ? 0.028 * v ** 3 * Math.max(0, cos(a)) ** 2 : 0
+    const turn = kind === 'guard' ? 2.81 : 1.46
+    return [sin(a) * (0.069 + (heavy ? 0.021 : 0.016) * arch + d),
+      0.102 - 0.182 * v - (0.049 - 0.094 * v) * abs(t) ** turn - dip,
       -cos(a) * (0.086 + 0.024 * arch + d - 0.036 * (1 - v) ** 15) - 0.006]
   }
-  panel(g, graphite, knee, 0.32, 0.192, 14, 4, 0.014)
+  panel(g, graphite, knee, 0.32, 0.192, 10, 3, 0.014)
   const cup = inset(knee, 0.064, 0.936, 0.06, 0.94, 0.008)
-  panel(g, p.shell, cup, 0.28, 0.172, 14, 5, 0.011)
+  panel(g, p.shell, cup, 0.28, 0.172, 12, 4, 0.011)
   const boss: Cut = (u, v, d) => {
     const t = 2 * u - 1
-    return cup(0.5 + t * (0.245 - 0.051 * v),
-      0.292 + v * 0.594 + 0.092 * abs(t) * (1 - v * 2), 0.007 + d + (1 - abs(t)) * 0.006)
+    const w = heavy ? 0.279 - 0.153 * v : 0.245 - 0.051 * v
+    return cup(0.5 + t * w, 0.292 + v * 0.594 + 0.092 * abs(t) * (1 - v * 2),
+      0.007 + d + (1 - abs(t)) * (heavy ? 0.013 : 0.006))
   }
-  panel(g, rider ? soot : p.shell, boss, 0.141, 0.111, 6, 3, 0.009)
-  tape(g, rider ? earth : p.edge, cup, [0.071, 0.17], [0.929, 0.17], 0.054, 0.002, 16)
-  if (rider && s === -1) {
+  panel(g, p.shell, boss, 0.141, 0.111, 6, 3, 0.009)
+  tape(g, rider ? p.webbing : p.edge, cup, [0.071, 0.17], [0.929, 0.17], 0.054, 0.002, 16)
+  if (kind === 'guard') {
+    for (const v of [0.358, 0.608]) tape(g, p.edge, boss, [0.223, v], [0.777, v], 0.056, 0.002, 7)
+  } else if (lord) {
+    for (const edge of [-1, 1]) {
+      tape(g, p.edge, boss, [0.5 + 0.271 * edge, 0.139], [0.5 + 0.112 * edge, 0.837], 0.036, 0.002, 6)
+    }
+  } else if (rider && s === -1) {
     // A torn knee patch has been whipstitched back to the leather.
     tape(g, earth, boss, [0.22, 0.68], [0.667, 0.28], 0.072, 0.002)
     for (let j = 0; j < 4; j++) {
@@ -491,7 +314,7 @@ function shin(g: Tailor, kind: Kind, s: number) {
     }
   }
   const u = s === 1 ? 0.907 : 0.093
-  panel(g, rider ? earth : p.edge, inset(cup, u - 0.068, u + 0.068, 0.24, 0.811, 0.007),
+  panel(g, rider ? p.webbing : p.edge, inset(cup, u - 0.068, u + 0.068, 0.24, 0.811, 0.007),
     0.04, 0.081, 3, 3, 0.009)
   stud(g, graphite, cup(u, 0.511, 0.009), 0.015, 1.431 * s)
   stud(g, lord ? brass : steel, cup(u, 0.511, 0.018), 0.0076, 1.431 * s)
@@ -504,12 +327,12 @@ function shin(g: Tailor, kind: Kind, s: number) {
   }
   const sleeve: Cut = (u, v, d) => calf((u - 0.5) * 2 * PI, 0.028 + v * 0.437,
     d + 0.0024 * sin(v * 48 + u * 4 * PI) + 0.002 * cos(u * 10 * PI + v * 7))
-  panel(g, rider ? p.under : graphite, sleeve, 0.405, 0.437, 13, 10, 0.006)
+  panel(g, kind === 'guard' ? p.lining : rider ? p.under : graphite, sleeve, 0.405, 0.437, 12, 7, 0.006)
   const back: Cut = (u, v, d) => {
     const t = 2 * u - 1
     return calf(PI + t * (0.889 - v * 0.387) + s * 0.089, 0.086 + 0.275 * v + 0.019 * abs(t), d + 0.006)
   }
-  panel(g, rider ? soot : p.webbing, back, 0.136, 0.265, 6, 5, 0.008)
+  panel(g, p.webbing, back, 0.136, 0.265, 4, 4, 0.008)
   for (const u of [0.149, 0.851]) {
     tape(g, rider ? canvas : p.lining, back, [u, 0.081], [u, 0.935], 0.021, 0.001, 10)
   }
@@ -523,19 +346,62 @@ function shin(g: Tailor, kind: Kind, s: number) {
   }
   const greave: Cut = (u, v, d) => {
     const t = u * 2 - 1
-    const a = t * (1.78 - 0.222 * v) + 0.1 * s
-    const y = 0.057 + 0.302 * v + 0.027 * t * t * (1 - v * 2)
-    return calf(a, y, 0.017 + 0.013 * Math.max(0, cos(a)) ** 9 + d)
+    const arc = kind === 'guard' ? 1.32 : heavy ? 1.852 : 1.74
+    const a = t * (arc - 0.222 * v) + 0.1 * s
+    const length = kind === 'guard' ? 0.262 : heavy ? 0.333 : 0.298
+    const y = 0.056 + length * v + 0.027 * t * t * (1 - v * 2)
+    const peak = heavy ? 0.024 : 0.013
+    return calf(a, y, 0.017 + peak * Math.max(0, cos(a)) ** 9 + d)
   }
   panel(g, p.shell, greave, 0.243, 0.307, 12, 7, 0.017)
   const ridge = 0.5 - 0.033 * s
-  for (const side of [-1, 1]) {
-    const channel: Cut = (u, v, d) => {
-      const w = (1 - v * 0.32) * (0.125 + (side > 0 ? u : 1 - u) * 0.211)
-      return greave(ridge + w * side, 0.095 + 0.823 * v + 0.207 * (w - 0.23), d + 0.005)
+  if (lord) {
+    // Narrow splints under two wraparound lacings leave the calf free.
+    for (let i = -2; i <= 2; i++) {
+      const u = 0.5 + 0.189 * i
+      const splint = inset(greave, u - 0.089, u + 0.089, 0.043, 0.962, 0.008)
+      panel(g, p.shell, splint, 0.055, 0.279, 2, 4, 0.009)
+      if (!i) tape(g, p.edge, splint, [0.5, 0.044], [0.5, 0.971], 0.053, 0.001, 9)
     }
-    panel(g, rider ? side === s ? earth : soot : p.shell, channel, 0.052, 0.23, 3, 6, 0.006)
-    tape(g, rider ? canvas : p.edge, channel, [0.5, 0.09], [0.5, 0.932], 0.067, 0.001, 9)
+    for (const v of [0.21, 0.708]) {
+      const cord: Cut = (u, t, d) => greave(u, v + 0.055 * t + 0.077 * s * (u - 0.5), 0.014 + d)
+      panel(g, p.textile, cord, 0.302, 0.016, 14, 1, 0.006)
+      tape(g, p.edge, cord, [0.034, 0.654], [0.966, 0.654], 0.103, 0.002, 15)
+    }
+  } else if (heavy) {
+    // The ridge over the tibia continues the mitred edge on the outer thigh.
+    const vane: Cut = (u, v, d) => {
+      const t = 2 * u - 1
+      const a = ridge + t * (0.294 - 0.196 * v)
+      const lift = 0.009 + 0.009 * sin(PI * v) * (1 - abs(t))
+      return greave(a, 0.037 + 0.919 * v + (1 - v * 2) * 0.155 * abs(t), lift + d)
+    }
+    panel(g, p.shell, vane, 0.119, 0.303, 8, 8, 0.012)
+    for (const u of [0.078, 0.922]) tape(g, p.edge, vane, [u, 0.11], [u, 0.792], 0.028, 0.002, 8)
+  } else {
+    for (const side of [-1, 1]) {
+      const channel: Cut = (u, v, d) => {
+        const w = (1 - v * 0.32) * (0.125 + (side > 0 ? u : 1 - u) * 0.211)
+        return greave(ridge + w * side, 0.095 + 0.823 * v + 0.207 * (w - 0.23), d + 0.005)
+      }
+      panel(g, rider ? side === s ? earth : soot : p.shell, channel, 0.052, 0.23, 3, 6, 0.006)
+      tape(g, rider ? canvas : p.edge, channel, [0.5, 0.09], [0.5, 0.932], 0.067, 0.001, 9)
+    }
+  }
+  if (kind === 'guard' || rider) {
+    // Overlapping gaiters keep the grit out of the boot. The leading wrap
+    // rises on the inside and disappears beneath the splint.
+    const count = rider ? 2 : 4
+    for (let i = 0; i < count; i++) {
+      const y = -0.383 + i * 0.021
+      const r = 0.068 + i * 0.002
+      g.shell(rider ? i ? canvas : p.lining : p.textile, [
+        [y + 0.024, r - 0.008, r + 0.002], [y + 0.012, r, r + 0.013, 0, 0, 1.13],
+        [y - 0.008, r, r + 0.011], [y - 0.014, r - 0.005, r + 0.006, 0, 0, 0.51],
+      ], { sides: 14, wrinkle: 0.0018,
+        deform(v, a) { v.y += 0.01 * s * sin(a + 0.86 * i) + 0.004 * sin(3 * a - 0.89 * i) },
+      })
+    }
   }
   if (rider) {
     // Hand wound puttees run under the shin splint at each side.
@@ -555,7 +421,7 @@ function shin(g: Tailor, kind: Kind, s: number) {
  * The laces share the curved instep and the toe rolls up from the sole. */
 function boot(g: Tailor, kind: Kind, s: number) {
   const p = kit[kind]
-  g.at(s === 1 ? 'footR' : 'footL')
+  g.at(s === 1 ? 'footR' : 'footL', .873, .954)
   const last = [
     // Half width, upper height. Heel to toe.
     [0.001, 0.024], [0.048, 0.056], [0.058, 0.073], [0.063, 0.076], [0.061, 0.058],
@@ -570,11 +436,13 @@ function boot(g: Tailor, kind: Kind, s: number) {
     return [(w + d) * sin(a) - 0.009 * s * v ** 2,
       -0.061 + (0.061 + h + d) * Math.max(0, cos(a)) ** 0.638, 0.076 - v * 0.302]
   }
-  panel(g, umber, instep, 0.196, 0.31, 9, 11, 0.008)
-  panel(g, soot, inset(instep, 0, 1, 0.696, 1, 0.004), 0.19, 0.095, 8, 3, 0.006)
-  tape(g, canvas, instep, [0.039, 0.745], [0.961, 0.745], 0.009, 0.0055, 12)
+  const leather = kind === 'rider' ? umber : kind === 'guard' ? p.lining : graphite
+  const cap = kind === 'guard' ? p.edge : kind === 'rider' ? soot : p.shell
+  panel(g, leather, instep, 0.196, 0.31, 7, 10, 0.008)
+  panel(g, cap, inset(instep, 0, 1, 0.696, 1, 0.004), 0.19, 0.095, 7, 2, 0.006)
+  tape(g, kind === 'rider' ? canvas : p.webbing, instep, [0.039, 0.745], [0.961, 0.745], 0.009, 0.0055, 8)
   // Reinforced heel, leather pull loop and a bound top edge.
-  g.shell(soot, [
+  g.shell(leather, [
     [0.064, 0.052, 0.057], [0.039, 0.062, 0.07, 0, 0, 1.12],
     [-0.042, 0.063, 0.076], [-0.062, 0.06, 0.077, 0, 0, 0.67],
   ], { angle: PI, arc: 3.64, sides: 12, deform(v, a) { v.y -= sin(a) ** 2 * 0.024 } })
@@ -586,7 +454,7 @@ function boot(g: Tailor, kind: Kind, s: number) {
     const v = 0.394 + j * 0.083
     for (const u of [0.289, 0.711]) {
       tape(g, kind === 'rider' ? canvas : p.webbing, instep, [u, v], [1 - u, v + 0.086],
-        0.017, 0.004 + u * 0.002, 6)
+        0.017, 0.004 + u * 0.002, 4)
     }
   }
   g.shell(graphite, [

@@ -18,7 +18,7 @@ test('mantles stay on their own six-joint chains, out of the first-person arms',
   for (const kind of ['rider', 'captain', 'guard', 'heavy'] as const) {
     const { geometry, armIndices } = pattern(kind)
     assert.equal(armIndices.length, 0)
-    if (kind === 'guard' || kind === 'heavy') {
+    if (kind === 'guard' || kind === 'captain') {
       assert.equal(geometry.index!.count, 0)
       continue
     }

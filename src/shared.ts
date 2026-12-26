@@ -37,6 +37,8 @@ export interface Actor {
   phase: Phase
   /** Normalized progress through windup / active / recovery [0,1]. */
   phaseT: number
+  /** Metres the wrist can gather to cut inside a close opponent. */
+  drawIn?: number
   /** World direction of movement during roll / burrow. */
   moveYaw: number
   /** World direction of the incoming impulse (away from attacker). */

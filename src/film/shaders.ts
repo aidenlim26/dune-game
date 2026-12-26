@@ -105,6 +105,8 @@ export const defocus = /* glsl */ `
   }
 `
 
+export const grades = { guard: 0, heavy: 1, captain: 2 } as const
+
 export const finish = /* glsl */ `
   ${source}
   ${depth}
@@ -112,6 +114,7 @@ export const finish = /* glsl */ `
   uniform sampler2D soft;
   uniform bool edgeAA;
   uniform float sharpness;
+  uniform int filmGrade;
 
   // Estimate contrast in a compressed space so the sun and glints do
   // not pick the edge direction for the whole neighbourhood.
@@ -182,21 +185,66 @@ export const finish = /* glsl */ `
     return c * (1.0 + sharpness * weight * gain);
   }
 
-  vec3 grade(vec3 c, float z) {
+  vec3 desert(vec3 c, float air, float scatter) {
     float y = luma(c);
     // The sky and landscape already contain dust. Add just a trace to
     // distant geometry, leaving the sky, fighter and view model alone.
-    float air = smoothstep(13.0, 90.0, z) * (1.0 - smoothstep(180.0, 420.0, z));
     c = mix(c, vec3(0.78, 0.50, 0.30), 0.028 * air * (1.0 - smoothstep(0.7, 1.5, y)));
 
-    c += texture2D(glow, st).r * vec3(0.069, 0.033, 0.013);
-    // Cool the shade a little. Keep warm midtones and ease very bright
-    // channels into the ACES shoulder with their ratios intact.
+    c += scatter * vec3(0.069, 0.033, 0.013);
+    // Cool the shade a little and keep the warm midtones.
     c *= mix(vec3(0.95, 1.01, 1.09), vec3(1.008, 1.0, 0.985), smoothstep(0.035, 0.39, y));
     c += vec3(0.0026, 0.0032, 0.0042) * (1.0 - smoothstep(0.0, 0.10, y));
+    return c;
+  }
+
+  vec3 infrared(vec3 c, float air, float scatter) {
+    // RGB cannot recover infrared reflectance. Use the wardrobe's dyes
+    // as cues: pale linen and blue weave print light, deep reds print dark.
+    float silver = dot(c, vec3(0.39, 0.42, 0.19));
+    silver += 0.24 * max(min(c.g, c.b) - c.r, 0.0);
+    silver -= 0.34 * max(c.r - 2.0 * c.g, 0.0);
+
+    // Keep folds in black iron, then steepen through middle grey into
+    // pearl highlights. Cap the veil from bright sky along a dark silhouette.
+    float density = mix(0.84, 1.26, smoothstep(0.045, 0.395, silver));
+    silver = 0.0045 + silver * density;
+    silver += air * 0.012 * (1.0 - smoothstep(0.0, 0.45, silver));
+    silver += 0.045 * scatter / (1.0 + 0.65 * scatter);
+    return vec3(silver);
+  }
+
+  vec3 coast(vec3 c, float air, float scatter) {
+    float y = luma(c);
+    // Key the colour of the diffuse pigment, so a cold sky reflection
+    // across warm brass or lacquer can still go clean silver.
+    float warm = smoothstep(0.065, 0.46, (c.r - max(c.g, c.b)) / (c.r + 0.018));
+    float shade = 1.0 - smoothstep(0.04, 0.52, y);
+    c.g -= 0.17 * max(c.g - max(c.r, c.b), 0.0);
+    c = mix(vec3(y), c, mix(0.78, 1.0, warm));
+    vec3 slate = mix(vec3(0.97, 1.0, 1.02), vec3(0.78, 0.95, 1.08), shade);
+    c *= mix(slate, vec3(1.025, 1.0, 0.98), warm);
+    c += vec3(0.0028, 0.0039, 0.0052) * (1.0 - smoothstep(0.0, 0.09, y));
+
+    // Separate the rain-softened ridges from the fighters. Leave the
+    // opening in the clouds and the bright crests of waves alone.
+    c = mix(c, vec3(0.22, 0.30, 0.36), 0.046 * air * (1.0 - smoothstep(0.16, 0.65, y)));
+    return c + vec3(0.032, 0.039, 0.045) * scatter / (1.0 + 0.34 * scatter);
+  }
+
+  vec3 grade(vec3 c, float z) {
+    float air = smoothstep(13.0, 90.0, z) * (1.0 - smoothstep(180.0, 420.0, z));
+    float scatter = texture2D(glow, st).r;
+    if (filmGrade == ${grades.heavy}) c = infrared(c, air, scatter);
+    else if (filmGrade == ${grades.captain}) c = coast(c, air, scatter);
+    else c = desert(c, air, scatter);
+
+    // Compress bright channels together. The broad opening over the
+    // sea needs a slightly longer roll-off than isolated metal glints.
+    float shoulder = filmGrade == ${grades.captain} ? 0.17 : 0.085;
     float peak = max(c.r, max(c.g, c.b));
     float top = max(peak - 1.0, 0.0);
-    c *= (1.0 + top / (1.0 + 0.085 * top)) / max(peak, 1.0);
+    c *= (1.0 + top / (1.0 + shoulder * top)) / max(peak, 1.0);
     vec2 p = st * 2.0 - 1.0;
     float radial = dot(p, p);
     return c * (1.0 - 0.021 * radial * radial);
@@ -221,6 +269,8 @@ export const finish = /* glsl */ `
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #ifdef TONE_MAPPING
+      // ACES matrix rounding can leave a one-code tint in neutral silver.
+      if (filmGrade == ${grades.heavy}) gl_FragColor.rgb = gl_FragColor.ggg;
       // Stable, sub-code-value dither for long sky gradients.
       float noise = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
       gl_FragColor.rgb += (noise - 0.5) / 255.0;

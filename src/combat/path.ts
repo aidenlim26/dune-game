@@ -5,16 +5,16 @@ import { bladeYaw, MOVES, sweepReach } from './moves.ts'
 const rad = Math.PI / 180
 export const BLADE_ROOT = 0.097
 export const BLADE: Record<Kind, { length: number, bend: number, point: number }> = {
-  rider: { length: 0.629, bend: 0.047, point: 0.021 },
+  rider: { length: 0.393, bend: 0.019, point: 0.007 },
   guard: { length: 0.647, bend: 0.005, point: 0.007 },
-  heavy: { length: 0.678, bend: -0.013, point: 0.037 },
-  captain: { length: 0.716, bend: 0.036, point: 0.046 },
+  heavy: { length: 0.678, bend: -0.002, point: 0.021 },
+  captain: { length: 0.716, bend: 0.018, point: 0.036 },
 }
 
 /** Shared grip target for the arm rig and predicted guard contact.
  * Coordinates are attacker-local metres. Yaw is radians to the left.
  * Elevation and roll are in degrees to match the animation controls. */
-export function bladePose(attack: Exclude<Attack, 'kick'>, t: number, length: number) {
+export function bladePose(attack: Exclude<Attack, 'kick'>, t: number, length: number, drawIn = 0) {
   const move = MOVES[attack]
   if (attack === 'thrust' || attack === 'overhead') {
     const hit = t < 0.45 ? smooth(t / 0.45) : smooth((1 - t) / 0.55)
@@ -42,7 +42,7 @@ export function bladePose(attack: Exclude<Attack, 'kick'>, t: number, length: nu
   if (attack === 'reverse') {
     // The edge leaves the underside of the fist. Keep the wrist above the
     // line of impact as the elbow draws an inside-out hook across the body.
-    elevation = -37 - 19 * u
+    elevation = length < 0.5 ? -39 - 18 * u - 13 * pulse ** 2 : -37 - 19 * u
     gripHeight = 1.63 - 0.20 * u + 0.021 * pulse
     roll = 32 + 23 * pulse
   } else if (attack === 'sweep') {
@@ -61,7 +61,17 @@ export function bladePose(attack: Exclude<Attack, 'kick'>, t: number, length: nu
   }
   // The spine and grip travel different arcs. At the contact frame both
   // agree with the simulation ray and effective blade length.
-  const handRadius = sweepReach(move, yaw, t) - length * Math.cos(elevation * rad)
+  // The point clears the ground first. Cock the hand behind it while the
+  // body comes out of the sand, then unwrap the wrist into the rising arc.
+  if (rise) {
+    const radius = sweepReach(move, yaw, t, drawIn)
+    const forward = length * Math.cos(elevation * rad)
+    const angle = yaw + 0.284 * (1 - smooth(t / 0.068))
+    return { x: -radius * Math.sin(yaw) + forward * Math.sin(angle),
+      y: gripHeight, z: -radius * Math.cos(yaw) + forward * Math.cos(angle),
+      yaw: angle, elevation, roll }
+  }
+  const handRadius = sweepReach(move, yaw, t, drawIn) - length * Math.cos(elevation * rad)
   return {
     x: -handRadius * Math.sin(yaw * 0.973),
     y: gripHeight,

@@ -20,6 +20,13 @@ for (const kind of ['rider', 'guard', 'heavy', 'captain'] as const) {
     assert.equal(armIndices.length, index.count, 'first-person mesh is missing weapon faces')
     geometry.computeBoundingBox()
     assert.ok(Math.abs(geometry.boundingBox!.max.y - tip.y) < 1e-6)
+    const measured = Math.round(geometry.boundingBox!.getSize(new Vector3()).y * 1000)
+    const displayed = { rider: 482, guard: 789, heavy: 837, captain: 949 }
+    assert.equal(measured, displayed[kind], 'check the real pommel and refresh the Armory length in millimeters')
+    if (kind === 'rider') {
+      const overall = geometry.boundingBox!.getSize(new Vector3()).y
+      assert.ok(Math.abs(overall - .48) < .004, 'measure the complete knife from pommel to tip, not just the edge')
+    }
     // Ignore the fittings. Match actual positions across hard normals, UV seams
     // and changes in finish. Each edge needs two faces wound in opposite directions.
     const edges = new Map<string, number>()
@@ -61,3 +68,26 @@ for (const kind of ['rider', 'guard', 'heavy', 'captain'] as const) {
     }
   })
 }
+
+test('the four cutting edges have a distinct profile and stay slim against the fist', () => {
+  for (const kind of ['rider','guard','heavy','captain'] as const) {
+    const pattern = new Tailor()
+    weapon(pattern,kind)
+    const {geometry} = pattern.build()
+    const {position} = geometry.attributes
+    const widths = new Map<number, number[]>()
+    for (let i=0;i<position.count;i++) {
+      const y = position.getY(i)
+      if (y < .16 || position.getX(i) !== 0) continue
+      if (!widths.has(y)) widths.set(y,[])
+      widths.get(y)!.push(position.getZ(i))
+    }
+    const section = [...widths.values()].map(points => Math.max(...points) - Math.min(...points))
+    const limit = { rider: .056, guard: .043, captain: .042, heavy: .048 }[kind]
+    const peak = Math.max(...section)
+    assert.ok(peak < limit && peak > limit*.7, kind + ' edge is ' + (1000*peak).toFixed(1) + ' mm across')
+    if (kind === 'heavy') assert.ok(geometry.getAttribute('pattern').array.some(n => n === 4),
+      'missing milled face on the dark blade')
+    geometry.dispose()
+  }
+})

@@ -32,6 +32,19 @@ try {
     await shot('pause', true)
     await click('controls')
     await shot('controls', true)
+    const armory = page.getByRole('link', { name: /Armory/i })
+    const [models] = await Promise.all([page.waitForEvent('popup'), armory.click()])
+    try {
+      await models.waitForURL(url + 'armour/index.html', { waitUntil: 'domcontentloaded' })
+      await models.click('.choices button:nth-child(3)')
+      await models.click('[data-view="detail"]')
+      await models.locator('#current').evaluate(image => image.decode())
+      assert.equal(await models.textContent('#troop'), 'Ash Guard')
+      assert.match(await models.textContent('#measurements'), /546 mm/)
+    } finally {
+      await models.close()
+    }
+    await screen('controls')
     const link = page.getByRole('link', { name: /Move viewer/i })
     assert.ok(await link.isVisible(), 'a packaged, paused fight must offer the movement viewer')
     const destination = new URL(await link.getAttribute('href'), url)
@@ -62,6 +75,25 @@ try {
     await screen('paused')
     await click('title')
     await screen('title')
+    for (const [mode, kind, planet] of [
+      ['armies', 'captain', 'Enfeil'], ['duel', 'heavy', 'Giedi Prime'], ['armies', 'guard', 'Arrakis'],
+    ]) {
+      await click(mode)
+      await page.focus('#' + mode + ' [data-do="' + kind + '"]')
+      await until(world => document.querySelector('#view').dataset.world === world, planet)
+      await press('Enter')
+      await screen('playing')
+      await until(world => document.pointerLockElement && document.querySelector('#stage').textContent.includes(world), planet)
+      assert.equal(await page.textContent('#charge b'), 'Z')
+      assert.equal(await page.isVisible('#turntable'), false)
+      await shot(kind + '-release')
+      await press('p')
+      await screen('paused')
+      assert.ok((await page.textContent('#pause-wave')).includes(planet))
+      await click('title')
+      await screen('title')
+      await until(() => document.querySelector('#view').dataset.world === 'Arrakis')
+    }
     await page.reload()
     await screen('title')
     await click('settings')

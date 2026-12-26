@@ -1,10 +1,10 @@
 # Windscar · The Salt Pass
 
-A single-player 3D melee battle in a desert fortress pass. Lead eleven riders against a defending army. Dive beneath the sand, emerge with a curved ivory blade and turn the flank. The game runs locally with Three.js, TypeScript and WebGL 2. Art, motion, controls and sound work offline once the game has been built.
+A single-player melee game on three worlds. Lead eleven riders across sunlit dunes, an ash field or a flooded volcanic shore. Break the line with a curved blade, turn a parry into a counter or dive under the defenders. Windscar runs locally with Three.js, TypeScript and WebGL 2. After the first build, you can play offline.
 
-![The rider facing the guard line at the Salt Pass](media/Windscar.jpg)
+![Windscar main menu and the rider in the Salt Pass](media/Windscar.jpg)
 
-## Play V4
+## Play V5
 
 Use a desktop browser with graphics acceleration, a keyboard and a mouse. On macOS, double-click **Play Windscar.command**. For a fresh checkout, install Node.js 22.12 or newer, then run the following in the repository.
 
@@ -15,17 +15,33 @@ npm run play
 
 Open the address printed in Terminal, normally [127.0.0.1:4173](http://127.0.0.1:4173/). The launcher serves only a snapshot of the packaged files on this computer. Press Control-C in the terminal to stop it. For development use `npm run dev`.
 
-Choose **Army clash** and select an enemy army. Press **Tab** to track a defender. Once the lines close, press **Z** to dive and strike from the sand. Tap the right button just before contact and answer with **E** for a high cut. Break the lock with **Tab** to turn freely.
+Choose **Army clash** and hover over an army to see its battlefield. In **Practice duel**, the same choice gives you one opponent on that world. Drag a model to turn it or adjust the height of the view. Scroll to zoom and double-click to reset. The keyboard equivalents are **[** and **]** to turn, **−** and **+** to zoom and **Home** to reset.
+
+Press **Tab** to track a defender. Once the lines close, press **Z** for the ambush. Tap the right mouse button just before contact, then press **E** for a high cut. Release the lock with **Tab** to turn freely.
+
+[Watch V5 gameplay](media/Windscar.mp4) · [Worlds and reference notes](docs/Worlds.md) · [Costume sources and dimensions](docs/Costumes.md)
+
+## Inspect the V5 models
+
+![Rider, Vermilion Court, Ash Guard and Ivory Legion at the same scale](public/armour/quarter.jpg)
+
+Open **Controls → Armory** or visit [the Armory on the default local server](http://127.0.0.1:4173/armour/index.html). Choose a view, then a soldier to inspect the material, dimensions and armor layers. Choose **Weapons** for the four complete blades on one scale, then select a fighter for the individual grip and blade measurements. The Armory opens in a separate tab so you can return to a paused fight.
+
+[Front](public/armour/front.jpg) · [Side](public/armour/side.jpg) · [Back](public/armour/back.jpg) · [Helmets](public/armour/detail.jpg) · [Blades](public/armour/weapons.jpg)
 
 ## Army clash
 
 ![The two ranks meet at the mouth of the pass](media/Army.jpg)
 
-| Army | Opening move | Response |
-| --- | --- | --- |
-| Ivory Legion | Raises swords, lowers into a braced advance and thrusts | Step past the point and turn |
-| Ash Guard | Presses the centre with guard breaks and heavy blows | Dodge sideways and answer during recovery |
-| Vermilion Court | Circles the wings and counters | Feint a cut and change to a thrust |
+| Army | World | Opening move | Response |
+| --- | --- | --- | --- |
+| Ivory Legion | Arrakis | Raises swords, lowers into a braced advance and thrusts | Step past the point and turn |
+| Ash Guard | Giedi Prime | Presses the centre with guard breaks and heavy blows | Dodge sideways and answer during recovery |
+| Vermilion Court | Enfeil | Circles the wings and counters | Feint a cut and change to a thrust |
+
+| Giedi Prime · The Foundry | Enfeil · Black Tide |
+| --- | --- |
+| ![Ash Guard advancing under a black sun](media/Foundry.jpg) | ![Vermilion Court on the rain-soaked shore](media/Enfeil.jpg) |
 
 The [battle rules](docs/War.md) cover all 24 active fighters. Line soldiers, veterans and champions have different strength, timing and tactics. Watch for decorated shoulders on higher ranks. Riders and defenders can fall permanently. Your team must defeat all twelve defenders while you survive. The more distant companies show how the battle is going beyond the playable area.
 
@@ -44,7 +60,7 @@ The [battle rules](docs/War.md) cover all 24 active fighters. Line soldiers, vet
 | Overhead, break a guard | Wheel down or middle click, F |
 | Redirect an early windup | Begin a cut, then press Q |
 | Roll, backward roll | Direction + Space, Space alone |
-| Dive and strike from the sand | Z. Use A or D for a close sidestep |
+| Ambush from sand, ash or the wet shore | Z. Use A or D for a close sidestep |
 | Lock or release, cycle targets | Tab, X |
 | First or third person, close or wide framing | V, C |
 | Pause, mute, hide the display | Escape or P, M, H |
@@ -66,11 +82,11 @@ High is the default. Ultra renders up to 4.2 million pixels, including supersamp
 
 A centered crosshair is on by default in all three views. It widens while sprinting, adds an arc when guarding and turns gold during a counter window. Disable it independently in Settings. Camera motion controls the small bank and forward weight shift during an attack. Neither changes the direction used to test a hit.
 
-The starting camera follows behind the middle of the fighter, above the hood. Mouse turns pivot instantly. The hips, feet and cloth follow with different delays. In close combat the lens rises to hold the opponent’s weapon in view. First person has a separate arm rig. A locked target controls horizontal aim until released.
+The starting camera follows behind the middle of the fighter, above the helmet. Mouse turns pivot instantly. The hips, feet and cloth follow with different delays. In close combat the lens rises to hold the opponent’s weapon in view. First person has a separate arm rig. A locked target controls horizontal aim until released.
 
 ## Breakthrough in V3
 
-![Two allied riders attacking the flanks as the centre rider parries the captain](media/Breakthrough.jpg)
+![Two allied riders attack the flanks as the centre rider faces the captain](media/Breakthrough.jpg)
 
 Choose **Breakthrough** for a single 3-v-5 fight. Two riders dive in on the flanks while you face a blade captain. Pale turquoise chevrons mark your allies. One rider favours a low sweep and the other uses close reverse cuts. You can attack any defender. Your companions cannot hurt you or take over your lock. If you fall, the battle ends.
 
@@ -84,7 +100,7 @@ A basic cut takes 170 ms to reach the active phase, down from 235 ms. The whole 
 
 Veteran is the default. Guards can work around the player's sides. Ironclads brace, and the captain can feint or counter repeated attacks. Recruit gives more time to react. Master shortens the warning.
 
-Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3) or [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4).
+Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3), [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4) or [V4 and V5](https://github.com/aidenlim26/dune-game/compare/V4...V5).
 
 ## Inside the build
 
@@ -97,22 +113,29 @@ Each version on [main](https://github.com/aidenlim26/dune-game) integrates featu
 - [Blade craft](docs/Blade.md), [armor](docs/Harness.md), [cloth](docs/Mantle.md) and [materials](docs/Materials.md)
 - [Image clarity](docs/Clarity.md), [sound](tools/sound/README.md), [background battle](tools/battlefield/README.md) and [texture credits](public/world/CREDITS.md)
 
-The arena, factions, models, emblems and choreography are original. The game uses local CC0 ground and rock maps, generated nonmusical sound effects, Three.js, and the Marcellus and Barlow Semi Condensed fonts. See [third-party licenses](public/credits). Reference footage is linked for study only.
+Windscar uses hand-built geometry, original movement and three custom arenas. The V5 costumes adapt the supplied reference images. World names identify the film references. The game uses local CC0 ground and rock maps, generated nonmusical sound effects, Three.js, and the Marcellus and Barlow Semi Condensed fonts. See [third-party licenses](public/credits). Reference footage is linked for study only.
 
 ## Verify
 
 ```sh
 npm run check
 npm run test:browser
+node tools/qa/worlds.mjs low
+node tools/qa/armies.mjs --profile
+node tools/qa/front.mjs captain veteran
 node tools/qa/battle.mjs
 node tools/qa/battle.mjs --veteran
 node tools/qa/battle.mjs --gauntlet --profile
 node tools/qa/recovery.mjs
 node tools/qa/release.mjs
+node tools/qa/armour.mjs
+node tools/qa/wardrobe.mjs
 node --import tsx tools/contact/measure.ts --full --summary
+node --import tsx tools/contact/recovery.ts
+node --import tsx tools/contact/recovery.ts --thrust
 node --import tsx --test --test-concurrency=1 tools/film/verify.test.ts tools/world/verify.test.ts tools/sound/verify.test.ts
 ```
 
 Browser checks use an isolated Chrome profile and real keys and clicks. They write screenshots and logs under `.playtest/`. The release check requires a completed build. The development query `?inspect` exposes a read-only snapshot to these tests. Production excludes the hook. The browser runs are hardware-dependent. A capped 60 Hz capture cannot establish a 120 Hz display rate.
 
-For a clean gameplay recording, run `node tools/qa/record.mjs duel`. Alternatives include `ambush`, `battle`, `eyes`, `wide` and `footwork`. The capture takes only the local game canvas and its sound mix. It omits the HTML interface and the crosshair layer. If the exchange ends, the tool saves its replay as a second clip.
+For a clean gameplay recording, run `node tools/qa/record.mjs captain`. Use `guard` for the desert, `heavy` for the foundry and `captain` for the coast. Other options include `ambush`, `duel`, `battle`, `rush`, `eyes`, `wide` and `footwork`. The capture takes only the local game canvas and its sound mix. It omits the HTML interface and the crosshair layer. If the exchange ends, the tool saves its replay as a second clip.

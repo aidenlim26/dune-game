@@ -1,8 +1,8 @@
 import type { CombatEvent } from '../shared.ts'
 import { opposed } from '../shared.ts'
 import type { Fighter, Notify } from './fighter.ts'
-import { arcTouches, heading, offset, smooth } from './geometry.ts'
-import { inGuardCone, previewGuards, riseLegHeight, worldContact } from './intercept.ts'
+import { arcTouches, heading, smooth } from './geometry.ts'
+import { turnedContact, inGuardCone, previewGuards, riseLegHeight, worldContact } from './intercept.ts'
 import { bladeReach, bladeYaw, BODY_RADIUS, MOVES, ROLE, SKILL, TARGET_DEPTH, targetProfile, touches } from './moves.ts'
 
 /** Project penetrations out of both bodies. Recheck the arena after every
@@ -46,41 +46,21 @@ export function separate(actors: Fighter[]) {
   }
 }
 
-/** The high draw cut takes the ribs left of the feet, leaving the other
- * shoulder clear. A heavy punish sweeps across that turned chest. The
- * pauldron and elbow return to the usual profile before the wrist settles. */
-function collarTorso(target: Fighter) {
-  const t = target.phaseT
-  // Match the braking step in attackPose. At full follow-through the
-  // shoulder midpoint is about 21 cm left, with the chest turned 79°.
-  const brake = t / 0.431
-  const recovering = target.phase === 'recover'
-  const weight = recovering ? 1 - smooth(brake - 0.5) : smooth(t)
-  const stop = recovering ? Math.sin(Math.PI * smooth(brake)) : 0
-  const forward = 0.06 * (Math.sin(Math.PI * weight) - weight ** 3)
-  const shift = offset(-0.21 * weight - 0.035 * stop, forward, target.yaw)
-  return {
-    x: target.x + shift.x, z: target.z + shift.z,
-    yaw: target.yaw + 1.38 * weight + 0.105 * stop,
-  }
-}
-
-function torso(target: Fighter, heavy: boolean) {
-  if (heavy && target.attack === 'collar' && !target.bladeClash &&
-      (target.phase === 'active' || target.phase === 'recover')) return collarTorso(target)
+function torso(target: Fighter) {
   // A recoiling torso moves before the feet do.
   if (target.action !== 'stagger') return target
   const recoil = smooth(target.elapsed / (target.bladeClash ? 0.14 : 0.068))
   const recover = 1 - smooth((target.progress - 0.32) / 0.68)
-  const offset = (0.12 + 0.09 * target.hitPower) * recoil * recover
+  const distance = (0.12 + 0.09 * target.hitPower) * recoil * recover
   return {
-    x: target.x - Math.sin(target.hitYaw) * offset,
-    z: target.z - Math.cos(target.hitYaw) * offset,
+    x: target.x - Math.sin(target.hitYaw) * distance,
+    z: target.z - Math.cos(target.hitYaw) * distance,
     yaw: target.yaw,
   }
 }
 
-function impact(source: Fighter, target: Fighter, center: { x: number, z: number }, emit: Notify, legHeight?: number) {
+function impact(source: Fighter, target: Fighter, center: { x: number, z: number }, emit: Notify,
+  legHeight?: number, arm?: { x: number, y: number, z: number }) {
   const attack = source.attack!
   const move = MOVES[attack]
   const yaw = heading(center.x - source.x, center.z - source.z)
@@ -97,7 +77,7 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
   const point = attack === 'kick' ? {
     x: target.x + Math.sin(yaw) * TARGET_DEPTH,
     z: target.z + Math.cos(yaw) * TARGET_DEPTH,
-  } : worldContact(source, target, attack, defended, center, legHeight)
+  } : arm ?? worldContact(source, target, attack, defended, center, legHeight)
   // A low upswing can pass between the feet before catching the next leg.
   if (!point) return false
   source.contacted.add(target.id)
@@ -159,19 +139,21 @@ export function resolve(actors: Fighter[], emit: Notify) {
     const move = MOVES[source.attack]
     const start = source.previousBlade ?? source.yaw + bladeYaw(move, 0)
     const end = source.yaw + bladeYaw(move, source.phaseT)
-    const reach = bladeReach(source.attack, source.phaseT)
+    const reach = bladeReach(source.attack, source.phaseT, source.drawIn)
     source.previousBlade = end
     for (const target of actors) {
       if (!opposed(source, target) || target.hp <= 0 || source.contacted.has(target.id)) continue
       const legHeight = source.attack === 'rise' && !target.evading ? riseLegHeight(source, target) : undefined
-      const center = source.attack === 'kick' || legHeight !== undefined ? target : torso(target, source.attack === 'heavy')
+      const center = source.attack === 'kick' || legHeight !== undefined ? target : torso(target)
       const dx = center.x - source.x
       const dz = center.z - source.z
-      // A planted shin can extend past the chest. Keep the same outer
-      // radius and let the narrow leg test select the actual contact.
-      const close = legHeight !== undefined
-        ? arcTouches(dx, dz, start, end, reach, targetProfile(source.attack).width)
-        : touches(source.attack, dx, dz, center.yaw, start, end, reach)
+      // A planted shin is offset on both axes. Include the diagonal of
+      // that stance in the broad pass, then test the greave in 3D.
+      const contact = turnedContact(source, target)
+      if (contact === null) continue
+      const close = contact || (legHeight !== undefined
+        ? arcTouches(dx, dz, start, end, reach, targetProfile(source.attack).width + .053)
+        : touches(source.attack, dx, dz, center.yaw, start, end, reach))
       if (!close) continue
       // The edge has passed, even if the defender rolled under it. Don't
       // award a second contact as the same swing retracts.
@@ -179,7 +161,7 @@ export function resolve(actors: Fighter[], emit: Notify) {
         source.contacted.add(target.id)
         continue
       }
-      if (!impact(source, target, center, emit, legHeight)) continue
+      if (!impact(source, target, center, emit, legHeight, contact)) continue
       if (source.phase !== 'active' || source.deflected || move.sweep === 0 || source.attack === 'reverse') {
         source.deflected = true
         break

@@ -169,6 +169,22 @@ test('a thrust lands before the rear foot gathers and the new cuts retain suppor
   }
 })
 
+test('emerging from the sand plants the lead boot before the rising edge clears the chest', () => {
+  for (const fps of rates) {
+    const { actor, frame } = makeRig(fps)
+    actor.strike('rise')
+    let planted: Vector3 | undefined
+    for (let i = 0; i < fps; ++i) {
+      const [, right] = frame()
+      if (actor.phase !== 'active' || actor.phaseT < .48) continue
+      planted ??= right
+      assert.ok(Math.abs(right.y - ankleY) < .002, fps + ' Hz rising cut lost ground support')
+      assert.ok(right.distanceTo(planted) < .012, fps + ' Hz rising cut dragged the planted ankle')
+    }
+    assert.ok(planted)
+  }
+})
+
 test('successive fast spins settle without replaying old turns', () => {
   for (const fps of rates) {
     const { gait, frame } = makeRig(fps)

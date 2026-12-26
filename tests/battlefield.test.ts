@@ -3,10 +3,10 @@ import test from 'node:test'
 import * as THREE from 'three'
 import { createBattlefield } from '../src/battlefield/index.ts'
 import { arrangeArmy, maximum, moveFile } from '../src/battlefield/army.ts'
-import { joint } from '../src/battlefield/figure.ts'
-import { arrangeFronts, movePair, type Warrior } from '../src/battlefield/motion.ts'
+import { boot, joint } from '../src/battlefield/figure.ts'
+import { arrangeFronts, closeDistance, movePair, type Warrior } from '../src/battlefield/motion.ts'
 import { Poses } from '../src/battlefield/pose.ts'
-import { canStage, groundHeight } from '../src/world/index.ts'
+import { canStage, groundHeight, SUN_DIR } from '../src/world/index.ts'
 
 function fixture() {
   const scene = new THREE.Scene()
@@ -89,7 +89,7 @@ test('pursuits and lunges stay beyond the arena and clear of terrain obstacles',
         assert.ok(Math.abs(Math.hypot(w.fx, w.fz) - 1) < 1e-6)
         if (w.run > 0.9) runs++
       }
-      assert.ok(Math.hypot(pair.a.x - pair.b.x, pair.a.z - pair.b.z) > 1.7)
+      assert.ok(Math.hypot(pair.a.x - pair.b.x, pair.a.z - pair.b.z) >= closeDistance - 1e-6, 'crossed the shared blade mark')
     }
   }
   assert.ok(runs > 0)
@@ -151,6 +151,61 @@ test('disposal releases both batches and pose texture once, preserving other sce
 })
 
 const armies = ['guard', 'heavy', 'captain'] as const
+
+test('the army switch changes light and trail lifetime together, then restores the warm mixed field', () => {
+  const { field, camera, figures, dust } = fixture()
+  assert.equal(dust.material.uniforms.company, figures.material.uniforms.company)
+  const trail = dust.geometry.getAttribute('origin')
+  const rates = []
+  for (const army of [...armies, undefined]) {
+    field.setArmy(army)
+    field.update(0, camera, 1)
+    assert.ok(trail.getW(0) < 0, 'the first contact shadow should precede its boot trail')
+    const start = trail.getW(1)
+    field.update(0.16, camera, 1)
+    rates.push((1 + trail.getW(1) - start) % 1)
+  }
+  const [sand, ash, spray, mixed] = rates
+  assert.ok(ash < sand && sand < spray, 'ash hangs in the air while a splash falls back quickly')
+  assert.ok(Math.abs(mixed - sand) < 1e-6)
+  field.dispose()
+})
+
+test('shore and foundry contact shadows follow both moving boots on the same terrain strip', () => {
+  const { field, camera, figures, dust, poses } = fixture()
+  const origin = dust.geometry.getAttribute('origin')
+  const soles = dust.geometry.getAttribute('soles')
+  const facing = figures.geometry.getAttribute('facing')
+  const anchor = figures.geometry.getAttribute('anchor')
+  const sun = new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize()
+  assert.ok(soles, 'the shadow strip needs the boot offsets from the current pose')
+  for (const army of ['captain', 'heavy'] as const) {
+    field.setArmy(army)
+    for (const dt of [0.13, 1.6, 2.72]) {
+      field.update(dt, camera, 1)
+      let slot = 0
+      for (let i = 0; i < dust.geometry.instanceCount; i++) {
+        if (origin.getW(i) >= 0) continue
+        assert.equal(origin.getX(i), anchor.getX(slot))
+        assert.equal(origin.getZ(i), anchor.getZ(slot))
+        for (const [side, bone] of [joint.left, joint.right].entries()) {
+          const index = 12 * (slot * joint.count + bone + boot)
+          const x = poses.image.data![index+3] * anchor.getW(slot)
+          const z = poses.image.data![index+11] * anchor.getW(slot)
+          const right = soles.getComponent(i, 2*side)
+          const along = soles.getComponent(i, 2*side+1)
+          const dx = right*sun.y - along*sun.x
+          const dz = -right*sun.x - along*sun.y
+          assert.ok(Math.abs(dx + facing.getY(slot)*x + facing.getX(slot)*z) < 1e-5)
+          assert.ok(Math.abs(dz - facing.getX(slot)*x + facing.getY(slot)*z) < 1e-5)
+        }
+        slot++
+      }
+      assert.equal(slot, figures.geometry.instanceCount)
+    }
+  }
+  field.dispose()
+})
 
 test('changing armies replaces the company, repeated selection preserves the clock, and solo play restores the skirmishes', () => {
   const { field, camera, figures, dust, poses, samples } = fixture()
@@ -280,4 +335,50 @@ test('both sides can break through and relieve casualties without crossing terra
       }
     }
   }
+})
+
+test('the distant formations keep human shoulder widths and the right weapon lengths', () => {
+  const lengths = { rider: .481, guard: .789, heavy: .837, captain: .949 }
+  for (const army of armies) {
+    for (const f of arrangeArmy(army)) {
+      for (const person of [...f.allies, ...f.enemies]) {
+        const length = person.scale * person.reach * (1.05 + .165)
+        assert.ok(Math.abs(lengths[person.troop] - length) < .002, person.troop + ' grip to tip')
+        assert.ok(person.breadth >= .96 && person.breadth <= 1.04, person.troop + ' shoulder spread')
+        assert.ok(person.scale >= .94 && person.scale <= 1.06, person.troop + ' stature')
+      }
+    }
+  }
+})
+
+// A blade can aim through the opponent while its tip stops short. Check every
+// paired exchange, including relief fighters of different heights on a slope.
+test('short blades meet steel on all nonlethal exchanges in the rear companies', () => {
+  const rig = new Poses(1, groundHeight)
+  for (const army of armies) for (const f of arrangeArmy(army)) {
+    for (let leg = 0; leg < 6; leg++) for (let j = 0; j < f.strikes - 1; j++) {
+      const t = leg * (f.impact + f.advance) + f.tempo * (j + .5) - f.offset
+      moveFile(f, t)
+      const [a, b] = f.line.slice(0, f.count).filter(w => w.cut === 1 || w.parry === 1)
+      assert.ok(a && b)
+      const ay = groundHeight(a.x, a.z), by = groundHeight(b.x, b.z)
+      rig.write(0, a, ay, by, t)
+      const p = meetPoint(a, ay, rig.data)
+      rig.write(0, b, by, ay, t)
+      assert.ok(p.distanceTo(meetPoint(b, by, rig.data)) < .001, army + ' missed at ' + t)
+    }
+  }
+})
+
+test('small skirmishes use the fitted rider knife and pale legion sword after leaving any army', () => {
+  const { field, figures } = fixture()
+  for (const pair of arrangeFronts().flat()) for (const w of [pair.a, pair.b]) {
+    assert.equal(w.troop, w.pale ? 'guard' : 'rider')
+    assert.ok(Math.abs(w.scale * w.reach * 1.215 - (w.pale ? .789 : .4815)) < .002)
+  }
+  const initial = figures.material.uniforms.armour.value
+  field.setArmy('heavy')
+  field.setArmy(undefined)
+  assert.deepEqual(figures.material.uniforms.armour.value, initial)
+  field.dispose()
 })
