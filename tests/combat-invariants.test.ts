@@ -26,20 +26,21 @@ function duelAndAdvance(m: Match, tick: number): Input {
   const p = m.player
   const d = distance(p, foe)
   const input = { ...rest, yaw: aim(p, foe) }
-  const threat = m.actors.slice(1).find(a => a.hp > 0 && a.phase === 'windup' &&
-    distance(a, p) < 2.6 && a.phaseT > 0.62)
+  const threat = m.actors.slice(1).find(a => a.hp > 0 && a.phase === 'windup' && distance(a, p) < 2.65)
   if (threat) {
     input.yaw = aim(p, threat)
-    input.guard = threat.phaseT > 0.81
+    if (threat.attack === 'kick') input.evade = threat.phaseT > 0.6 && p.stamina >= 18
+    else input.guard = threat.phaseT > 0.88
   } else if (p.riposte > 0) {
     input.thrust = true
-  } else if (p.sandCooldown <= 0 && d < 7 && p.stamina > 20 && p.phase !== 'windup') {
+  } else if (p.sandCooldown <= 0 && d < 7 && p.stamina > 20 && p.phase !== 'windup' && foe.hp > 40) {
     // A dive during the windup would intentionally cancel our own riposte.
     input.burrow = true
   } else {
     input.forward = d > 1.5 ? 1 : 0
-    if (tick % 20 === 0) {
-      if (foe.action === 'guard') input.kick = true
+    if (tick % 20 === 0 && p.stamina >= 16) {
+      if (foe.action === 'guard' && d < 1.68) input.kick = true
+      else if (d < 1.75 && foe.kind !== 'guard' && p.stamina > 40) input.collar = true
       else if (d < 1.9) input.cut = true
       else if (d < 2.6) input.thrust = true
     }
@@ -52,8 +53,18 @@ test('a clean battle crosses both intermissions and records five distinct deaths
   const waves: number[] = []
   const entries: string[][] = []
   const events: CombatEvent[] = []
+  let countered = false
   for (let i = 0; i < 35 * 120 && match.status === 'playing'; ++i) {
-    match.step(STEP, duelAndAdvance(match, i))
+    // Stand our ground for one parry. Fast attacks can otherwise clear
+    // every wave before a single opponent releases a blade.
+    const guard = match.actors[1]
+    const input = !countered && match.wave === 1
+      ? { ...rest, yaw: aim(match.player, guard),
+          guard: guard.phase === 'windup' && guard.phaseT > 0.88,
+          thrust: match.player.riposte > 0 }
+      : duelAndAdvance(match, i)
+    match.step(STEP, input)
+    if (match.events.some(e => e.type === 'hit' && e.riposte && e.source === 0)) countered = true
     events.push(...match.events)
     if (match.events.some(e => e.type === 'wave')) {
       waves.push(match.wave)
@@ -64,16 +75,16 @@ test('a clean battle crosses both intermissions and records five distinct deaths
     }
     if (match.waveTime < 0) assert.ok(match.actors.slice(1).every(a => a.hp === 0))
   }
-  assert.deepEqual(waves, [1, 2, 3])
+  assert.ok(events.some(e => e.type === 'parry' && e.target === 0), 'the opening parry missed')
+  assert.ok(countered, 'the riposte after the opening parry never connected')
+  assert.deepEqual(waves, [1, 2, 3], 'the battle stalled before the captain')
   assert.deepEqual(entries, [['guard'], ['guard', 'heavy', 'guard'], ['captain']])
-  assert.equal(match.status, 'victory')
-  assert.equal(match.kills, 5)
+  assert.equal(match.status, 'victory', `battle ended on wave ${match.wave} with ${match.player.hp} HP`)
+  assert.equal(match.kills, 5, 'a combatant was skipped or scored twice')
   const deaths = events.filter(e => e.type === 'death').map(e => e.target)
   assert.equal(deaths.length, match.kills)
   assert.equal(new Set(deaths).size, match.kills)
   assert.equal(events.filter(e => e.type === 'victory').length, 1)
-  assert.ok(events.some(e => e.type === 'parry' && e.target === 0))
-  assert.ok(events.some(e => e.type === 'hit' && e.riposte && e.source === 0), 'no counter connected')
 })
 
 test('the same seed and input edges give the same state at 120, 60 and 30 Hz', () => {

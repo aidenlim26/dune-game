@@ -63,6 +63,7 @@ canvas:active { cursor: grabbing }
 .caption { top: 21px; left: 24px; color: #1f2324; pointer-events: none; text-shadow: 0 1px 7px #f8e7d648 }
 h2 { font-size: clamp(21px, 2.1vw, 31px); font-weight: 600; letter-spacing: -0.025em; line-height: 1.15 }
 #phase { display: inline-block; margin-top: 6px; font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: 0.085em }
+#command { display: block; margin-top: 5px; font-weight: 500 }
 .overlay { top: 20px; right: 20px }
 .overlay button { background: #1e2224dc }
 .overlay button[aria-pressed=true] { background: #1e2224ef; border-color: #242629 }
@@ -97,7 +98,10 @@ h3::after { content: ""; height: 1px; background: #414749; flex: 1 }
 #clock, .hints { color: var(--muted) }
 .track { position: relative; height: 33px }
 #spans { display: flex; height: 100%; border-radius: 4px; overflow: hidden; background: var(--button) }
-#spans span { overflow: hidden; text-overflow: clip; white-space: nowrap; text-indent: 8px; font: 500 11px/33px var(--mono); color: #e4e7e7; background: #353b40; border-right: 1px solid #17191b; min-width: 0 }
+#spans > span { container-type: inline-size; overflow: hidden; white-space: nowrap; text-indent: 8px; font: 500 11px/33px var(--mono); color: #e4e7e7; background: #353b40; border-right: 1px solid #17191b; min-width: 0 }
+@container (max-width: 70px) {
+  #spans > span > span { display: none }
+}
 #spans .windup { background: #404b55 }
 #spans .active { background: #855934; color: #ffecd5 }
 #spans .recover { background: #36373f }
@@ -105,7 +109,7 @@ h3::after { content: ""; height: 1px; background: #414749; flex: 1 }
 #needle, #cues i { display: block; position: absolute; pointer-events: none }
 #needle { top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 2px #101010 }
 #needle::before { content: ""; position: absolute; top: -3px; left: -4px; width: 10px; height: 8px; background: white; clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 100%, 0 50%) }
-#cues i { width: 8px; height: 8px; transform: translate(-50%, -50%) rotate(45deg); top: 0; background: var(--accent); border: 1px solid #fff3d0 }
+#cues i { z-index: 1; width: 9px; height: 9px; transform: translate(-50%, -50%) rotate(45deg); top: 0; background: var(--accent); border: 1px solid #51321a }
 #scrub { margin: 0; position: absolute; height: 45px; width: calc(100% + 16px); top: -6px; left: -8px; opacity: 0; cursor: ew-resize }
 #scrub::-webkit-slider-thumb { appearance: none; width: 16px }
 .track:focus-within { outline: 1px solid #8f959b; outline-offset: 4px }

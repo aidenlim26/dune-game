@@ -41,15 +41,25 @@ function fragmentMesh() {
         vec2 axis = span > .00001 ? v / span : vec2(1.,0.);
         vec2 across = vec2(-axis.y,axis.x);
         float radius = max(style.y, min(.008, -eye.z * .00085));
-        float fade = smoothstep(.11, .44, -eye.z);
-        if (style.x == 1.) radius = min(radius, -eye.z * .005);
+        float fade = smoothstep(.15, .50, -eye.z);
+        if (style.x == 0.) radius = min(radius, -eye.z * .009);
+        if (style.x == 1.) {
+          radius = min(radius, -eye.z * .005);
+          // Draw the first millimetres of flight just over the bevel.
+          eye *= 1. + .017 * (1. - smoothstep(.0, .14, style.z)) / eye.z;
+        }
         float width = style.x == 1. ? radius * 3. : radius;
+        span = min(span, -eye.z * .105);
         float extent = radius + .5 * span;
         if (style.x == 2.) {
-          extent = radius * 1.7;
-          fade *= smoothstep(.27, .85, -eye.z);
-          // Put the glint just in front of the metal without disabling the depth test.
-          eye *= 1. + .014 / eye.z;
+          // Use the projected stroke as the glint axis but keep its centre fixed.
+          span = 0.;
+          width = min(radius, -eye.z * .19);
+          extent = width * 1.45;
+          fade *= smoothstep(.18, .66, -eye.z);
+          // Clear the guard at oblique views. Scaling along the view ray
+          // keeps the glint on the exact contact pixel and retains occlusion.
+          eye *= 1. + .055 / eye.z;
         }
         eye.xy += axis * (extent * position.x - .5 * span) + across * width * position.y;
         vec3 key = mat3(viewMatrix) * sun;
@@ -69,12 +79,12 @@ function fragmentMesh() {
         vec3 color;
         if (kind == 0.) {
           float head = smoothstep(-.8, .68, p.x);
-          float width = mix(.43 + .57 * head, .94, smoothstep(.04, .55, age));
-          float bend = .07 * sin(9. * p.x + seed * 15.) * (1. - head);
+          float width = mix(.24 + .76 * head, .97, smoothstep(.015, .28, age));
+          float bend = .045 * sin(8. * p.x + seed * 15.) * (1. - head);
           vec2 q = vec2(p.x, (p.y + bend) / width);
           float d = length(q);
           float aa = clamp(.55 * fwidth(d), .10, .52);
-          gain *= (.66 + head * .31) * (1. - smoothstep(.94 - aa, .94 + aa, d));
+          gain *= (.32 + head * .65) * (1. - smoothstep(.94 - aa, .94 + aa, d));
           vec3 n = normalize(vec3(q, sqrt(max(0., .84 - d * d))));
           float lit = max(0., dot(n, light));
           float wet = pow(max(0., dot(n, normalize(light + vec3(0., 0., 1.001)))), 32.);
@@ -82,19 +92,19 @@ function fragmentMesh() {
             + vec3(.21, .013, .003) * lit + vec3(.56, .39, .24) * wet;
         } else if (kind == 1.) {
           float head = .5 + .5 * p.x;
-          float y = abs(p.y) / (.48 + .52 * head);
+          float y = abs(p.y) / (.35 + .65 * head);
           float core = exp(-y * y * 15.);
           float heat = 1. - smoothstep(.0, .94, age);
           float taper = smoothstep(.0, .42, head) * (1. - smoothstep(.77, 1., head));
-          gain *= (core + .17 * exp(-y * y * 3.8)) * taper * (1. - age * age) * seed;
-          color = mix(vec3(.94,.09,.005), vec3(4.8,1.76,.37), core * heat * head);
+          gain *= (core + .12 * exp(-y * y * 3.8)) * taper * (1. - age * age) * seed;
+          color = mix(vec3(.85,.068,.003), vec3(5.1,2.1,.48), core * heat * head);
         } else {
-          vec2 q = p * vec2(1.7, 1.);
+          vec2 q = p * vec2(1.45, 1.);
           float d = length(q);
           float core = exp(-d * d * 178.);
           float scatter = exp(-d * 4.7) * (1. - smoothstep(.65, 1., d));
-          float flare = exp(-abs(p.y) * 70.) * (1. - smoothstep(.0, .98, abs(p.x)));
-          gain *= (core + .6 * scatter + .43 * flare) * (1. - age) * (1. - age);
+          float flare = exp(-abs(p.y) * 52.) * (1. - smoothstep(.0, .88, abs(p.x)));
+          gain *= (core + .52 * scatter + .32 * flare) * (1. - age) * (1. - age);
           color = mix(vec3(2.4, 1.13, .41), vec3(8., 7., 5.), core);
         }
         gl_FragColor = vec4(color, gain);
@@ -118,6 +128,9 @@ export function fragments() {
   const { mesh, center, motion, style } = fragmentMesh()
   const stains = groundStains()
   const pool = Array.from({ length: CAPACITY }, particle)
+  const across = new THREE.Vector3()
+  const up = new THREE.Vector3()
+  const velocity = new THREE.Vector3()
   let count = 0
   let overwrite = 0
   let blood = true
@@ -131,7 +144,7 @@ export function fragments() {
   }
 
   function launch(kind: number, origin: THREE.Vector3, vx: number, vy: number, vz: number,
-    radius: number, age: number, life: number) {
+    radius: number, life: number) {
     const p = pool[count < CAPACITY ? count++ : overwrite++ % CAPACITY]
     p.kind = kind
     p.x = origin.x
@@ -141,44 +154,49 @@ export function fragments() {
     p.vy = vy
     p.vz = vz
     p.radius = radius
-    p.age = age
+    p.age = 0
     p.life = life
     p.seed = random()
-    p.drag = kind === DROP ? 1.25 + .012 / radius : 2 + p.seed * 2.5
-    p.ground = (vy + Math.sqrt(vy * vy + 2 * G * p.y)) / G
+    p.drag = kind === DROP ? 1.25 + .012 / radius : 4.5 + p.seed * 4
+    p.ground = kind === GLINT ? Infinity : (vy + Math.sqrt(vy * vy + 2 * G * p.y)) / G
   }
 
   function spray(point: THREE.Vector3, direction: THREE.Vector3, power: number) {
     if (!blood) return
-    const total = Math.round(27 * power)
+    const total = Math.round(20 * power)
+    across.set(-direction.z, 0, direction.x)
+    if (across.lengthSq() < .0001) across.set(1, 0, 0)
+    across.normalize()
+    up.crossVectors(across, direction)
     for (let i = 0; i < total; i++) {
-      const jet = i < 4
-      // The leading filaments travel along the cut. Heavier beads fall close
-      // to the body, with a few smaller ones cast back toward the hilt.
-      const speed = (jet ? 4.7 + random() * 1.9 : .5 + random() * 4.5) * power
-      const carry = !jet && random() < .2 ? -speed * .38 : speed
-      const scatter = jet ? 1.46 : 2.9
-      const vx = direction.x * carry + (random() - .5) * scatter
-      const vy = direction.y * speed + (random() - .55) * scatter * 1.36
-      const vz = direction.z * carry + (random() - .5) * scatter
-      const radius = jet ? .010 + random() * .006 : .0032 + random() ** 2 * .010
-      launch(DROP, point, vx, vy, vz, radius, random() * .026, Infinity)
+      // A few leading beads carry through. The slower group fans out around
+      // that tangent. Only fine drops return toward the hilt.
+      const lead = i < 3
+      const back = !lead && i % 6 === 0
+      const speed = (lead ? 4.75 + random() * 1.35 : .65 + random() * 3.85) * power
+      const scatter = lead ? .78 : 2.55
+      velocity.copy(direction).multiplyScalar(back ? -speed * .36 : speed)
+        .addScaledVector(across, (random() - .5) * scatter)
+        .addScaledVector(up, (random() - .54) * scatter * .78)
+      const radius = lead ? .006 + random() * .003 : .0026 + random() ** 2 * (back ? .002 : .006)
+      launch(DROP, point, velocity.x, velocity.y, velocity.z, radius, Infinity)
     }
   }
 
   function clash(point: THREE.Vector3, direction: THREE.Vector3, parry: boolean) {
-    const total = parry ? 34 : 17
+    const total = parry ? 26 : 13
     for (let i = 0; i < total; i++) {
       const scatter = i % 3 === 0 ? 1.35 : .67
-      const speed = (1.7 + random() * 6.8) * (parry ? 1.16 : .88)
+      const speed = (2.3 + random() * 10.1) * (parry ? 1.16 : .88)
       const carry = i % 4 === 0 ? -.73 : 1
       const vx = speed * (direction.x * carry + (random() - .5) * scatter)
-      const vy = speed * (direction.y * .67 + (random() - .5) * scatter * 1.6)
+      const vy = speed * (direction.y * .58 + (random() - .5) * scatter * 1.32)
       const vz = speed * (direction.z * carry + (random() - .5) * scatter)
-      launch(SPARK, point, vx, vy, vz, .002 + random() * .0045, random() * .024,
-        .105 + random() ** 2 * (parry ? .40 : .24))
+      launch(SPARK, point, vx, vy, vz, .0018 + random() * .0036,
+        .085 + random() ** 2 * (parry ? .30 : .18))
     }
-    if (!reduced) launch(GLINT, point, 0, 0, 0, parry ? .32 : .19, 0, parry ? .084 : .052)
+    if (!reduced) launch(GLINT, point, direction.x, direction.y, direction.z,
+      parry ? .235 : .145, parry ? .068 : .046)
   }
 
   function remove(i: number) {
@@ -193,6 +211,14 @@ export function fragments() {
       p.age += dt
       if (p.age >= p.life || (p.kind === GLINT && reduced) || (p.kind === DROP && !blood)) {
         remove(i)
+        continue
+      }
+
+      if (p.kind === GLINT) {
+        center.setXYZ(i, p.x, p.y, p.z)
+        motion.setXYZ(i, p.vx, p.vy, p.vz)
+        style.setXYZW(i, GLINT, p.radius, p.age / p.life, 1)
+        i++
         continue
       }
 
@@ -212,13 +238,14 @@ export function fragments() {
         continue
       }
 
-      const y = p.kind === GLINT ? p.y : p.y + t * (p.vy - .5 * G * t)
-      const exposure = p.kind === SPARK ? .006 + .014 * p.seed :
-        .006 + (.012 + p.seed * .038) * Math.exp(-t * 15)
-      const shutter = p.kind === GLINT ? 0 : Math.min(t, exposure)
+      const y = p.y + t * (p.vy - .5 * G * t)
+      const exposure = p.kind === SPARK ? .004 + .008 * p.seed :
+        .003 + (.004 + p.seed * .013) * Math.exp(-t * 21)
+      const shutter = Math.min(t, exposure)
+      const horizontal = Math.expm1(p.drag * shutter) / p.drag
       const gain = p.kind === SPARK ? (.68 + p.seed * .32) * (reduced ? .34 : 1) : p.seed
       center.setXYZ(i, x, y, z)
-      motion.setXYZ(i, vx * shutter, (p.vy - G * (t - .5 * shutter)) * shutter, vz * shutter)
+      motion.setXYZ(i, vx * horizontal, (p.vy - G * (t - .5 * shutter)) * shutter, vz * horizontal)
       style.setXYZW(i, p.kind, p.radius, t / (p.kind === DROP ? p.ground : p.life), gain)
       i++
     }

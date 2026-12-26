@@ -5,6 +5,7 @@ import { createFighter } from '../../src/fighters/index.ts'
 import { STEP } from '../../src/shared.ts'
 import { record } from '../poses/timeline.ts'
 import { drape, DrapeMotion } from '../../src/fighters/drape.ts'
+import { lengths } from '../../src/fighters/mantle.ts'
 import { dress, Tailor } from '../../src/fighters/tailor.ts'
 
 function pattern(kind: Parameters<typeof drape>[1]) {
@@ -65,12 +66,15 @@ test('both attachment rows follow the chest through running, turning and tucking
   }
 })
 
-test('gathers clear the ribs and belt during the cut, reverse stroke and roll exit', () => {
+test('the cloak clears the ribs and belt, curls on evasion and recovers without snapping', () => {
   const fighter = createFighter('rider')
   const mesh = fighter.root.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh
   const { position, skinIndex } = mesh.geometry.attributes
   const chest = mesh.skeleton.getBoneByName('chest')!
   const hips = mesh.skeleton.getBoneByName('hips')!
+  const hem = mesh.skeleton.getBoneByName('cloth5')!
+  const wrap = mesh.skeleton.getBoneByName('tail5')!
+  const previous = new Vector3()
   const chestFrame = new Matrix4(), hipFrame = new Matrix4()
   const cloth = []
   for (let i = 0; i < position.count; i++) {
@@ -79,10 +83,21 @@ test('gathers clear the ribs and belt during the cut, reverse stroke and roll ex
   assert.ok(cloth.length > 0)
   const p = new Vector3(), q = new Vector3()
   try {
-    for (const clip of ['cut', 'backcut', 'roll'] as const) {
+    let tick = 0
+    for (const clip of ['cut', 'backcut', 'roll', 'emerge', 'flurry', 'charge'] as const) {
       const { frames } = record('rider', clip)
       for (const [frame, actor] of frames.entries()) {
-        fighter.update(actor, STEP, frame * STEP)
+        fighter.update(actor, STEP, tick++ * STEP)
+        p.set(0, -lengths.cloth, 0).applyQuaternion(hem.quaternion).add(hem.position)
+        if (frame && actor.phase === 'recover') {
+          assert.ok(p.distanceTo(previous) < 0.05, clip + ' hem snapped during recovery at ' + frame)
+        }
+        previous.copy(p)
+        if ((actor.action === 'roll' || actor.action === 'burrow') && actor.progress > 0.3 && actor.progress < 0.7) {
+          q.set(0, -lengths.tail, 0).applyQuaternion(wrap.quaternion).add(wrap.position)
+          assert.ok(p.z - hips.position.z < 0.32 && q.z - hips.position.z < 0.32,
+            clip + ' left a straight panel sticking out behind the hips at ' + frame)
+        }
         if (frame % 6) continue
         fighter.root.updateMatrixWorld()
         chestFrame.copy(chest.matrixWorld).invert().multiply(mesh.matrixWorld)

@@ -1,6 +1,6 @@
 {
   "name": "windscar",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,11 +11,11 @@
     "build": "npm run types && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "types": "tsc --noEmit && tsc -p tools/poses/tsconfig.json",
-    "test": "tsx --test tests/*.test.ts tools/poses/*.test.ts tools/qa/*.test.mjs",
+    "test": "tsx --test tests/*.test.ts tools/poses/*.test.ts tools/harness/*.test.ts tools/mantle/*.test.ts tools/materials/*.test.ts tools/weapon/*.test.ts tools/qa/*.test.mjs",
     "lint": "oxlint src tests tools --ignore-pattern '**/*.py'",
     "check": "npm run lint && npm test && npm run build",
     "play": "npm run build && node tools/launch.mjs",
-    "test:browser": "node tools/qa/routes.mjs && node tools/qa/replay.mjs"
+    "test:browser": "node tools/qa/routes.mjs && node tools/qa/replay.mjs && node tools/qa/blades.mjs && node tools/qa/layout.mjs"
   },
   "dependencies": {
     "@fontsource/barlow-semi-condensed": "^6.0.0",

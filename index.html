@@ -123,6 +123,9 @@
         <dl>
           <div><dt>Slash / combo</dt><dd>Left click</dd></div>
           <div><dt>Heavy strike</dt><dd>Hold left</dd></div>
+          <div><dt>Wide sweep</dt><dd>Shift + left click</dd></div>
+          <div><dt>Reverse grip</dt><dd>R / mouse 4</dd></div>
+          <div><dt>High cut</dt><dd>Z / mouse 5</dd></div>
           <div><dt>Block / timed parry</dt><dd>Right click</dd></div>
           <div><dt>Thrust</dt><dd>Q / wheel up</dd></div>
           <div><dt>Overhead</dt><dd>Wheel down / middle</dd></div>
@@ -138,7 +141,11 @@
       </div>
     </div>
     <p class="tip">Guard just before impact to parry. Strike after a block to riposte. Sprint into a thrust for a longer lunge.</p>
-    <button class="back" data-do="back"><span aria-hidden="true">←</span> Back</button>
+    <div class="manual-links">
+      <button class="back" data-do="back"><span aria-hidden="true">←</span> Back</button>
+      <a href="./tools/poses/index.html?kind=rider&amp;clip=flurry&amp;play=1&amp;guides=1" target="_blank" rel="noopener"
+         class="back" aria-label="Move viewer, opens in a new tab">Move viewer <span aria-hidden="true">↗</span></a>
+    </div>
   </section>
 
   <section class="screen panel" id="settings" hidden>
@@ -151,6 +158,7 @@
       <label>Camera motion<input id="pref-shake" type="range" min="0" max="100"><output id="value-shake"></output></label>
       <label>Sound volume<input id="pref-volume" type="range" min="0" max="100"><output id="value-volume"></output></label>
       <label>Invert vertical look<input id="pref-invertY" type="checkbox"></label>
+      <label>Crosshair<input id="pref-crosshair" type="checkbox"></label>
       <label>Blood effects<input id="pref-blood" type="checkbox"></label>
       <label>Reduce flashes<input id="pref-reducedFlash" type="checkbox"></label>
       <label>Combat tips<input id="pref-hints" type="checkbox"></label>

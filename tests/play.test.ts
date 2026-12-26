@@ -134,3 +134,26 @@ test('replay is only available after the result settles and returns to the same 
   assert.ok(flow.watch() && flow.returnToResult() && flow.start('battle'))
   assert.ok(!flow.returnToResult() && !flow.watch())
 })
+
+test('a modified click selects only the sweep even if Shift comes up before the simulation tick', () => {
+  const b = new InputBuffer()
+  for (const shift of ['ShiftLeft', 'ShiftRight']) {
+    b.down(shift)
+    b.down('Mouse0')
+    b.up(shift)
+    b.up('Mouse0')
+    const s = b.consume(0)
+    assert.ok(s.sweep && !s.cut && !s.sprint, 'latch sweep at press time')
+    assert.equal(b.consume(0).sweep, false)
+  }
+  for (const [code, action] of [['KeyR', 'reverse'], ['KeyZ', 'collar']] as const) {
+    b.down(code)
+    assert.equal(b.consume(0)[action], true)
+    assert.equal(b.consume(0)[action], false)
+    b.up(code)
+  }
+  b.down('Mouse0')
+  b.down('ShiftLeft')
+  assert.ok(b.consume(0).cut, 'sprinting after the press must preserve the ordinary cut')
+  b.clear()
+})

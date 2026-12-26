@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { build } from 'vite'
 import { chromium } from 'playwright'
 
-const output = '.playtest/wear-qa'
+const output = '.playtest/wear-v2-contacts/studio'
 await mkdir(output, { recursive: true })
 const result = await build({
   configFile: false, logLevel: 'error', publicDir: false,
@@ -20,7 +20,8 @@ try {
   await page.addScriptTag({ content: result[0].output[0].code })
   console.log(browser.version(), output)
   const states = {}, frames = {}
-  for (const name of ['untouched', 'pristine', 'fresh', 'cut', 'one-edge', 'two', 'neighbour', 'edge', 'edge-only', 'dry-edge',
+  for (const name of ['untouched', 'pristine', 'fresh', 'clean-gear', 'helmet', 'collar', 'reverse', 'sweep',
+    'released', 'turned', 'dry-gear', 'restore-gear', 'clear-gear', 'cut', 'one-edge', 'two', 'neighbour', 'edge', 'edge-only', 'dry-edge',
     'dry', 'restored', 'again', 'fallen', 'reset']) {
     states[name] = await page.evaluate(n => window.studio.shot(n), name)
     assert.deepEqual(errors, [])
@@ -47,6 +48,19 @@ try {
   assert.equal(states.pristine.triangles, states.two.triangles)
   assert.equal(states.reset.textures, states.fallen.textures - 2)
   assert.equal(states.pristine.textures, states.fresh.textures)
+  let previous = 'clean-gear'
+  for (const attack of ['helmet', 'collar', 'reverse', 'sweep']) {
+    assert.ok(!frames[previous].equals(frames[attack]), attack + ' did not leave a visible mark')
+    assert.equal(states[attack].calls, states[previous].calls)
+    assert.equal(states[attack].triangles, states[previous].triangles)
+    assert.equal(states[attack].textures, states['clean-gear'].textures + 1)
+    previous = attack
+  }
+  assert.ok(frames.released.equals(frames.sweep), 'releasing and redrawing the mask changed the image')
+  assert.ok(!frames['dry-gear'].equals(frames.sweep))
+  assert.ok(frames['dry-gear'].equals(frames['restore-gear']))
+  assert.ok(frames['clear-gear'].equals(frames.fresh))
+  assert.equal(states['clear-gear'].textures, states.fresh.textures)
   assert.ok(!frames.cut.equals(frames.two))
   assert.ok(!frames['edge-only'].equals(frames['dry-edge']))
   assert.ok(frames.dry.equals(frames.restored), 'stains reappeared after toggle')

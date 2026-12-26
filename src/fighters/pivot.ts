@@ -6,8 +6,15 @@ const wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x))
 const axis = new Vector3(0, 1, 0)
 const scratch = new Vector3()
 
-/** World-space stance anchors expressed as local headings. As the camera
- * turns, leave one boot planted while the other swings into the new line. */
+// A flick can move the camera half a turn in one frame. Limit the motion
+// of each body segment in world space, never the actor or the view.
+function follow(error: number, dt: number, response: number, speed: number) {
+  return error - clamp(error * (1 - Math.exp(-response * dt)), -speed * dt, speed * dt)
+}
+
+/** Offsets from aim. Remove exactly the yaw delta from both planted feet.
+ * A long turn needs several steps so the swinging foot never passes through
+ * the supporting one. Angles stay continuous across the +/- pi seam. */
 export class Pivot {
   head = 0
   chest = 0
@@ -15,78 +22,87 @@ export class Pivot {
   turn = 0
   shift = 0
   private readonly angle = [0, 0]
-  private readonly lift = [0, 0]
   private yaw = Number.NaN
   private active = -1
   private previous = -1
   private phase = 0
   private amplitude = 0
-  private duration = 0.16
+  private duration = 0
+  private lift = 0
 
   update(actor: Actor, dt: number, walk: number) {
-    const change = Number.isFinite(this.yaw) ? wrap(actor.yaw - this.yaw) : 0
+    const delta = Number.isFinite(this.yaw) ? wrap(actor.yaw - this.yaw) : 0
     this.yaw = actor.yaw
-    const rate = dt > 0 ? clamp(change / dt, -12, 12) : 0
+    // During sustained spins let the stance yield as a unit once a boot
+    // falls half a turn behind. Keep the separation between the two feet.
+    const lo = Math.min(this.angle[0], this.angle[1], this.hips, this.chest)
+    const hi = Math.max(this.angle[0], this.angle[1], this.hips, this.chest)
+    const change = clamp(delta, hi - Math.PI, lo + Math.PI)
+    const rate = dt > 0 ? clamp(delta / dt, -12, 12) : 0
     this.turn += (rate - this.turn) * (1 - Math.exp(-dt * 21))
     const free = actor.action === 'idle' || actor.action === 'guard'
-    // Turn the head before the ribcage. Preserve the actual strike line when
-    // combat starts, even if the preceding camera turn was still settling.
-    this.chest = clamp((this.chest - change) * Math.exp(-dt * (free ? 15 : 27)), -2.48, 2.48)
-    this.head = clamp((this.head - change) * Math.exp(-dt * 31), this.chest - 0.63, this.chest + 0.63)
-    const moving = ease(0.1, 0.66, walk)
-    const align = free ? moving : 1
-    this.hips = clamp((this.hips - change) * Math.exp(-dt * (10 + 6 * align)), -2.72, 2.72)
+    const align = free ? ease(0.08, 0.68, walk) : 1
+    this.chest = follow(this.chest - change, dt, free ? 15 : 30, free ? 15 : 29)
+    this.head = clamp(follow(this.head - change, dt, 32, 21), this.chest - 0.68, this.chest + 0.68)
+
     const relief = Math.exp(-dt * 19 * align)
-    this.angle[0] = clamp((this.angle[0] - change) * relief, -2.73, 2.73)
-    this.angle[1] = clamp((this.angle[1] - change) * relief, -2.73, 2.73)
+    this.angle[0] = (this.angle[0] - change) * relief
+    this.angle[1] = (this.angle[1] - change) * relief
     const error = Math.max(Math.abs(this.angle[0]), Math.abs(this.angle[1]))
-    if (this.active < 0 && error > 0.303 && free && moving < 0.65) {
-      // Open the leading foot first, then let the other catch up.
-      const leftFirst = this.previous < 0 ? this.angle[0] < 0 : this.previous !== 0
-      const side = leftFirst ? 0 : 1
-      this.active = Math.abs(this.angle[side]) > 0.26 ? side : 1 - side
-      this.amplitude = clamp(error * 0.083, 0.035, 0.118)
-      this.duration = clamp(0.177 - error * 0.054, 0.093, 0.17)
+    if (this.active < 0 && error > 0.26 && free && align < 0.65) {
+      const first = this.previous < 0 ? Number(this.angle[0] > 0) : 1 - this.previous
+      this.active = Math.abs(this.angle[first]) > 0.2 ? first : 1 - first
+      this.amplitude = clamp(0.027 + error * 0.046, 0.039, 0.095)
+      this.duration = clamp(0.175 - error * 0.044 - Math.abs(this.turn) * 0.004, 0.101, 0.16)
       this.phase = 0
     }
-    this.shift = 0
+    this.shift = this.lift = 0
     if (this.active >= 0) {
-      const i = this.active, before = ease(0, 1, this.phase)
+      const i = this.active, other = this.angle[1 - i]
+      const before = ease(0, 1, this.phase)
       this.phase = Math.min(1, this.phase + dt / this.duration * (1 + align))
       const step = (ease(0, 1, this.phase) - before) / Math.max(1e-7, 1 - before)
-      const predict = clamp(this.turn * 0.028, -0.15, 0.15) * (1 - align)
-      this.angle[i] += (predict - this.angle[i]) * step
-      this.lift[i] = this.amplitude * Math.sin(this.phase * Math.PI) * (1 - align)
-      this.shift = (i ? -1 : 1) * this.lift[i] * 0.39
+      const predict = clamp(this.turn * 0.027, -0.14, 0.14) * (1 - align)
+      const target = clamp(predict, other - 1.53, other + 1.53)
+      this.angle[i] += (target - this.angle[i]) * step
+      this.lift = this.amplitude * Math.sin(this.phase * Math.PI) ** 2 * (1 - align)
+      this.shift = (i ? -1 : 1) * this.lift * 0.49
       if (this.phase >= 1) {
         this.previous = i
         this.active = -1
-        this.lift[i] = 0
       }
-    } else if (error < 0.152) this.previous = -1
-    // Under small mouse corrections the feet hold and the pelvis shares a
-    // fraction of their rotation instead of sliding the entire silhouette.
-    this.hips += ((this.angle[0] + this.angle[1]) * 0.5 - this.hips) *
-      (1 - Math.exp(-dt * 8)) * (1 - align)
+    } else if (error < 0.115) this.previous = -1
+
+    // Let the pelvis take up the twist within a comfortable angle of the
+    // stance. A run or a committed strike brings it back to the travel line.
+    const middle = (this.angle[0] + this.angle[1]) * 0.5
+    const target = (middle - clamp(middle * 0.62, -0.68, 0.68)) * (1 - align)
+    this.hips = target + follow(this.hips - change - target, dt, 13 + 6 * align, 13 + 6 * align)
   }
 
   place(foot: Vector3, right: boolean, strength: number) {
     const i = right ? 1 : 0
     const yaw = this.angle[i] * strength
+    if (i === this.active) {
+      foot.y += this.lift * strength
+      foot.x += (right ? 1 : -1) * this.lift * strength * 0.26
+    }
     foot.applyAxisAngle(axis, yaw)
-    foot.y += this.lift[i] * strength
     return yaw
   }
 }
 
-/** A planted shoe keeps its world contact through stance. Yield if the
- * simulated body is pushed or turns farther than the leg can accommodate. */
+/** Anchor each sole in world space for the loaded part of a step. If a
+ * shove takes the target beyond reach, pay out only the excess and retire
+ * the old anchor. Returning to the old spot must never pull the foot back. */
 export class FootLock {
+  load = 0
   private readonly anchor = new Vector3()
   private planted = false
   private heading = 0
 
   fit(point: Vector3, facing: number, root: Vector3, angle: number, lock: number) {
+    this.load = lock
     if (lock <= 0) {
       this.planted = false
       return facing
@@ -95,14 +111,18 @@ export class FootLock {
       this.anchor.copy(point).applyAxisAngle(axis, angle).add(root)
       this.heading = angle + facing
       this.planted = true
-    } else {
-      scratch.copy(this.anchor).sub(root).applyAxisAngle(axis, -angle)
-      scratch.y = point.y
-      const distance = point.distanceTo(scratch)
-      const amount = lock * (1 - ease(0.13, 0.347, distance))
-      point.lerp(scratch, amount)
-      facing += clamp(wrap(this.heading - angle - facing), -0.46, 0.46) * amount
+      return facing
     }
-    return facing
+    scratch.copy(this.anchor).sub(root).applyAxisAngle(axis, -angle)
+    scratch.y = point.y
+    const distance = point.distanceTo(scratch)
+    if (distance > 0.435) {
+      scratch.lerp(point, 1 - 0.435 / distance)
+      this.anchor.copy(scratch).applyAxisAngle(axis, angle).add(root)
+    }
+    point.lerp(scratch, lock)
+    const offset = clamp(wrap(this.heading - angle - facing), -0.79, 0.79)
+    this.heading = angle + facing + offset
+    return facing + offset * lock
   }
 }

@@ -3,11 +3,11 @@ import test, { after } from 'node:test'
 import { Quaternion, SkinnedMesh, Vector3 } from 'three'
 import { Fighter } from '../src/combat/fighter.ts'
 import { MOVES } from '../src/combat/moves.ts'
-import { BLADE, BLADE_ROOT } from '../src/combat/path.ts'
+import { BLADE, BLADE_ROOT, bladePose } from '../src/combat/path.ts'
 import { createFighter } from '../src/fighters/index.ts'
 import { digits } from '../src/fighters/digits.ts'
 import { ankleY } from '../src/fighters/kinematics.ts'
-import { STEP, type Kind } from '../src/shared.ts'
+import { STEP, type Attack, type Kind } from '../src/shared.ts'
 
 // Keep the shared garment buffers alive while giving every trial fresh
 // joints, action timing and stance history.
@@ -40,20 +40,29 @@ function rig(kind: Kind = 'rider') {
 
 test('the tip reaches the simulated contact line for every weapon and swing direction', () => {
   for (const kind of ['rider', 'guard', 'heavy', 'captain'] as const) {
-    const { actor, view, pose } = rig(kind)
+    const { actor, view, pose, bone } = rig(kind)
     try {
-      for (const attack of ['cut', 'backcut', 'heavy', 'thrust', 'overhead', 'rise'] as const) {
+      for (const attack of ['cut', 'backcut', 'heavy', 'thrust', 'overhead', 'rise', 'sweep', 'reverse', 'collar'] as const) {
         const move = MOVES[attack]
         actor.action = 'attack'
         actor.attack = attack
         actor.phase = 'active'
+        for (const t of [0, 0.09, 0.19, 0.29, 0.4, 0.51, 0.62, 0.81, 0.94, 1]) {
+          actor.phaseT = t
+          pose()
+          const { x, y, z } = bladePose(attack, t, BLADE[kind].length)
+          const gap = bone('handR').position.distanceTo(new Vector3(x, y, z))
+          assert.ok(gap < 0.002, `${kind} ${attack} at ${t} missed its grip target by ${gap} m`)
+        }
         actor.phaseT = move.sweep ? 0.42 : 0.45
         pose(0.25)
         const tip = view.bladeTip.getWorldPosition(new Vector3())
         const diagnostic = [kind, attack, ...tip.toArray()].join(' ')
         assert.ok(Math.abs(tip.z + move.reach) < 0.032, diagnostic)
         assert.ok(Math.abs(tip.x) < 0.075, diagnostic)
-        assert.ok(tip.y > 1.03 && tip.y < 1.54, diagnostic)
+        const low = attack === 'sweep' ? 0.847 : attack === 'collar' ? 1.413 : 1.01
+        const high = attack === 'sweep' ? 1.055 : attack === 'collar' ? 1.63 : 1.54
+        assert.ok(tip.y > low && tip.y < high, diagnostic)
       }
     } finally {
       view.dispose()
@@ -62,11 +71,14 @@ test('the tip reaches the simulated contact line for every weapon and swing dire
 })
 
 test('stationary strikes transfer support one foot at a time without flipping the elbow', () => {
-  for (const attack of ['cut', 'backcut', 'heavy', 'thrust', 'overhead', 'kick', 'charge'] as const) {
+  for (const attack of ['cut', 'backcut', 'heavy', 'thrust', 'overhead', 'kick', 'charge', 'sweep', 'reverse', 'collar'] as const) {
     const { actor, view, bone, advance } = rig()
     try {
       const limbs = ['upperL', 'lowerL', 'upperR', 'lowerR'].map(bone)
       const last = limbs.map(b => b.quaternion.clone())
+      const hands = ['R', 'L'].map(side => ({
+        wrist: bone('wrist' + side), elbow: bone('lower' + side), fist: bone('hand' + side),
+      }))
       if (attack === 'charge') {
         actor.strike('cut')
         actor.strike('cut', { holdCut: true })
@@ -78,6 +90,12 @@ test('stationary strikes transfer support one foot at a time without flipping th
         charged ||= actor.attack === 'heavy'
         const low = Math.min(bone('footL').position.y, bone('footR').position.y)
         assert.ok(low <= ankleY + 0.005, attack + ' lost support on frame ' + frame)
+        for (const { wrist, elbow, fist } of hands) {
+          const forearm = wrist.position.clone().sub(elbow.position)
+          const hand = fist.position.clone().sub(wrist.position)
+          assert.ok(forearm.angleTo(hand) < Math.PI / 2,
+            `${attack} folded ${wrist.name} back on frame ${frame}`)
+        }
         for (let i = 0; i < limbs.length; i++) {
           const joint = limbs[i]
           assert.ok(last[i].angleTo(joint.quaternion) < 0.88, [attack, joint.name, frame].join(' '))
@@ -91,8 +109,37 @@ test('stationary strikes transfer support one foot at a time without flipping th
   }
 })
 
+test('the draw cut reverses the hilt inside a closed hand and recovers the normal grip', () => {
+  const { actor, bone, view, advance } = rig()
+  try {
+    actor.strike('reverse')
+    const hand = bone('handR'), weapon = bone('weapon')
+    const last = hand.quaternion.clone()
+    let release = 0
+    for (let i = 0; i < 84; i++) {
+      advance()
+      assert.ok(hand.position.distanceTo(weapon.position) < 0.0001)
+      assert.ok(last.angleTo(hand.quaternion) < 0.84, 'abrupt regrip on frame ' + i)
+      last.copy(hand.quaternion)
+      if (actor.phase !== 'active') continue
+      const palm = new Vector3(0, 1, 0).applyQuaternion(hand.quaternion)
+      const blade = new Vector3(0, 1, 0).applyQuaternion(weapon.quaternion)
+      assert.ok(blade.y < -0.55 && palm.dot(blade) < -0.995)
+      release++
+    }
+    assert.ok(release > 8)
+    assert.equal(actor.action, 'idle')
+    const palm = new Vector3(0, 1, 0).applyQuaternion(hand.quaternion)
+    const blade = new Vector3(0, 1, 0).applyQuaternion(weapon.quaternion)
+    assert.ok(palm.dot(blade) > 0.999, 'did not return to a forward grip')
+  } finally {
+    view.dispose()
+  }
+})
+
 test('one roll completes exactly one rotation including the return to idle', () => {
-  for (const heading of [0, Math.PI / 2, -Math.PI / 4, Math.PI]) {
+  for (let i = 0; i < 16; i++) {
+    const heading = i * Math.PI / 8
     const { actor, view, mesh, advance, bone } = rig()
     try {
       const previous = new Quaternion()
@@ -100,6 +147,8 @@ test('one roll completes exactly one rotation including the return to idle', () 
       actor.roll(heading)
       for (let frame = 0; frame < 93; frame++) {
         advance()
+        assert.ok(view.bladeTip.getWorldPosition(new Vector3()).y > 0,
+          'blade entered sand during roll at ' + heading + ' on frame ' + frame)
         travel += previous.angleTo(mesh.quaternion)
         previous.copy(mesh.quaternion)
       }
@@ -151,6 +200,32 @@ test('a raised guard presents the curved part of the blade at the forecast conta
   } finally {
     view.dispose()
   }
+})
+
+test('an impact follows its side and height, then returns to a stable stance', () => {
+  function react(attack: Attack, yaw = Math.PI) {
+    const { actor, view, bone, advance, pose } = rig()
+    try {
+      const head = bone('head')
+      const before = head.position.clone()
+      actor.impulse(yaw, 0, 0.72, attack)
+      actor.stagger(0.24)
+      pose(0)
+      assert.ok(before.distanceTo(head.position) < 0.001, 'moved before hit stop ended')
+      for (let i = 0; i < 10; i++) advance()
+      const result = { x: head.position.x, pitch: head.rotation.x, turn: head.rotation.y }
+      for (let i = 0; i < 52; i++) advance()
+      assert.equal(actor.action, 'idle')
+      assert.ok(before.distanceTo(head.position) < 0.035, 'failed to recover from ' + attack)
+      return result
+    } finally {
+      view.dispose()
+    }
+  }
+  assert.ok(react('cut').turn < react('backcut').turn - 0.23, 'blade direction should turn the head')
+  assert.ok(react('collar').pitch > react('sweep').pitch + 0.2, 'head should lift on a high cut')
+  assert.ok(react('thrust', -Math.PI / 2).x > 0.15, 'rightward knockback')
+  assert.ok(react('thrust', Math.PI / 2).x < -0.15, 'leftward knockback')
 })
 
 test('the buried rider emerges into a rising cut, then falls from the live pose and settles', () => {

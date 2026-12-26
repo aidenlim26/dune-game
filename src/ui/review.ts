@@ -163,6 +163,9 @@ export class Review {
         this.stage.event(e, match)
         if (!this.paused) this.audio.event(e, match)
       }
+      // The contact marker represents this tick, including both weapons.
+      if (match.events.some(e => e.type === 'hit' || e.type === 'parry' ||
+          e.type === 'block' || e.type === 'break')) this.stage.frameBegin(match)
       this.remainder = Math.max(0, this.remainder - STEP)
       seconds += STEP
     }

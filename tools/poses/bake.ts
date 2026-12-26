@@ -55,5 +55,13 @@ export function bake(model: Model, take: Take) {
       offset += 11
     }
   }
-  return { show, tips, bases }
+  // Use the rig's actual tip in world space, including reverse grips and
+  // lunges. The collision ray starts at the moving root on the same tick.
+  function measure(index: number) {
+    const actor = take.frames[index], tip = tips[index], ray = take.rays[index]
+    const x = tip.x - actor.x, z = tip.z - actor.z
+    const gap = ray && actor.attack !== 'kick' ? Math.hypot(x - ray.x, z - ray.z) : null
+    return { tipY: tip.y, reach: Math.hypot(x, z), gap }
+  }
+  return { show, tips, bases, measure }
 }

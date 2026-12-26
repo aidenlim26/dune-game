@@ -1,5 +1,6 @@
 import type { BufferGeometry } from 'three'
-import { blade, size } from './surface.ts'
+import type { Attack } from '../shared.ts'
+import { belt, blade, chest, helmet, shoulder, size } from './surface.ts'
 
 // Trace the actual cutting edge once per shared weapon, including the bow
 // and taper. Each forged cross section has a common Y and a -Z cutting edge.
@@ -35,7 +36,8 @@ export function brush(pixels: Uint8Array, seed: number, blood: boolean) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
     return seed / 4294967296
   }
-  let bottom = 4, top = 248
+  let bottom = 0, top = 0, left = 0, right = size
+  let wrap = size
 
   function dab(x: number, y: number, radius: number, channel: number, strength: number) {
     const end = Math.min(top, y + radius + 0.5)
@@ -45,9 +47,17 @@ export function brush(pixels: Uint8Array, seed: number, blood: boolean) {
         const d = (i - x) ** 2 + dy * dy
         const alpha = (radius * radius + radius - d) / (2 * radius)
         if (alpha <= 0) continue
-        if (bottom > 4 && (i < 0 || i >= size)) continue
-        const idx = 4 * (j * size + (i & (size - 1))) + channel
-        pixels[idx] = Math.max(pixels[idx], strength * Math.min(1, alpha))
+        if (!wrap && (i < left || i >= right)) continue
+        const column = wrap ? left + ((i - left) & (wrap - 1)) : i
+        const idx = 4 * (j * size + column) + channel
+        const value = Math.max(pixels[idx], strength * Math.min(1, alpha))
+        pixels[idx] = value
+        // A small wrap gutter keeps the helmet's rear seam continuous
+        // under filtering without painting either independent shoulder.
+        if (wrap === helmet.width) {
+          if (column < left + 4) pixels[idx + 4 * wrap] = value
+          if (column >= left + wrap - 4) pixels[idx - 4 * wrap] = value
+        }
       }
     }
   }
@@ -74,10 +84,25 @@ export function brush(pixels: Uint8Array, seed: number, blood: boolean) {
     }
   }
 
-  function armour(x: number, y: number, angle: number, length: number, force: number, kick = false) {
+  function armour(part: typeof chest, x: number, y: number, angle: number, length: number, force: number, attack: Attack) {
+    bottom = part.bottom
+    top = part.top
+    wrap = part === helmet ? helmet.width : size
+    left = (size - wrap) / 2
+    // Keep the same physical width in the shorter belt strip.
+    if (part === belt) force *= .74
+    if (part === helmet) {
+      length *= .52
+      force *= .8
+    }
+    cut(x, y, angle, length, force, attack, part === helmet)
+  }
+
+  function cut(x: number, y: number, angle: number, length: number, force: number, attack: Attack, dry: boolean) {
+    const kick = attack === 'kick'
     const dx = Math.cos(angle), dy = Math.sin(angle)
     // Stagger the broken chips and expose a fine bright lip along one side.
-    for (let i = 0; i < 27; i++) {
+    for (let i = 0; i < (dry ? 12 : 27); i++) {
       const t = (random() - .5) * length, w = (random() - .5) * (kick ? 43 : 21) * force
       const channel = kick || i % 3 === 0 ? dust : i % 2 ? groove : lip
       streak(x + t * dx - w * dy, y + t * dy + w * dx, angle + random() * .24 - .12,
@@ -85,16 +110,28 @@ export function brush(pixels: Uint8Array, seed: number, blood: boolean) {
         channel, 50 + random() * 125)
     }
     if (kick) return
-    streak(x, y, angle, length, 4.7 * force, dust, 162)
-    streak(x + dy * 2 * force, y - dx * 2 * force, angle, length * .98, 1.12 * force, lip, 255)
-    streak(x, y, angle, length, 1.62 * force, groove, 255)
-    if (!blood) return
+    function score(offset: number, span: number, width: number) {
+      const u = x + dx * offset, v = y + dy * offset
+      streak(u, v, angle, span, 4.7 * width, dust, 162)
+      streak(u + dy * 2 * width, v - dx * 2 * width, angle, span * .98, 1.12 * width, lip, 255)
+      streak(u, v, angle, span, 1.62 * width, groove, 255)
+    }
+    // The edge skips, briefly catches, then lifts away. Keep the main
+    // bevel on the measured contact and the second nick much shallower.
+    const partial = attack === 'reverse' || dry
+    if (partial) {
+      score(-.092 * length, .76 * length, force)
+      score(.399 * length, .184 * length, .6 * force)
+    } else score(0, length, force)
+    if (!blood || dry) return
     // Keep the following pauldron scuff independent of the blood setting.
     const nextSeed = seed
+    if (partial) length *= .63
+    if (attack === 'collar' || partial) force *= .75
     const centre = (random() - .5) * length * .48
     const startX = x + centre * dx, startY = y + centre * dy
     streak(startX, startY, angle, length * .52, 1.86 * force, red, 229)
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < (partial ? 5 : 12); i++) {
       const t = (random() - .5) * length * .75
       const w = (random() - .46) * (i < 3 ? 12 : 63) * force
       const r = (i < 3 ? 2.3 + random() * 2.4 : .9 + random() * 1.8) * force
@@ -103,22 +140,28 @@ export function brush(pixels: Uint8Array, seed: number, blood: boolean) {
     seed = nextSeed
   }
 
-  function pauldron(x: number, y: number, angle: number) {
+  function pauldron(side: number, z: number, y: number, angle: number, level: boolean) {
     bottom = 390
     top = 507
-    armour(x, y, angle, 36 + 28 * random(), .68)
+    wrap = 0
+    left = side - 56
+    right = side + 56
+    const span = level ? 64 : 23 + 17 * random()
+    cut(side + z * shoulder.across, shoulder.middle + y * shoulder.scale, angle, span, level ? 1 : .72, 'cut', true)
   }
 
-  function weapon(edge: number[], centre: number, force: number) {
+  function weapon(edge: number[], centre: number, force: number, attack: Attack) {
     bottom = 262
     top = 378
-    const span = (52 + 41 * random()) * force
+    wrap = 0
+    const spread = attack === 'sweep' ? 1.34 : attack === 'reverse' ? .61 : attack === 'collar' ? .86 : 1
+    const span = (52 + 41 * random()) * force * spread
     const start = Math.max(8, Math.round(centre - span))
     const end = Math.min(Math.round(centre + span), edge.length)
     const chips = 3 + Math.floor(6 * random())
     for (let i = 0; i < chips; i++) {
       const x = Math.floor(start + random() * (end - start))
-      const angle = .54 + random() * .9, length = 5 + random() ** 2 * 14
+      const angle = (attack === 'reverse' ? 1.81 : .54) + random() * .9, length = 5 + random() ** 2 * 14
       streak(x, edge[x] + 2, angle, length, 1.1, groove, 199)
       streak(x + 1, edge[x] + 2, angle, length, .81, lip, 255)
     }

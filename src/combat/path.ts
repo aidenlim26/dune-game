@@ -38,15 +38,34 @@ export function bladePose(attack: Exclude<Attack, 'kick'>, t: number, length: nu
   const yaw = bladeYaw(move, t)
   const u = yaw / (move.sweep * rad) * 0.5 + 0.5
   const pulse = Math.sin(u * Math.PI)
-  const elevation = rise ? -19 + 53 * u : back ? -22 + 53 * u : heavy ? 19 - 48 * u : 13 - 34 * u
+  let elevation: number, gripHeight: number, roll: number
+  if (attack === 'reverse') {
+    // The edge leaves the underside of the fist. Keep the wrist above the
+    // line of impact as the elbow draws an inside-out hook across the body.
+    elevation = -37 - 19 * u
+    gripHeight = 1.63 - 0.20 * u + 0.021 * pulse
+    roll = 32 + 23 * pulse
+  } else if (attack === 'sweep') {
+    elevation = -9 + 16 * u
+    gripHeight = 0.94 + 0.12 * u - 0.042 * pulse
+    roll = -72 - 15 * pulse
+  } else if (attack === 'collar') {
+    elevation = 2 - 4 * u
+    gripHeight = 1.49 + 0.05 * u
+    roll = -77 - 11 * pulse
+  } else {
+    elevation = rise ? -19 + 53 * u : back ? -22 + 53 * u : heavy ? 19 - 48 * u : 13 - 34 * u
+    gripHeight = rise ? 0.463 + 1.284 * u + 0.135 * pulse : back ? 1.073 + 0.353 * u
+      : heavy ? 1.58 - 0.767 * u : 1.416 - 0.386 * u
+    roll = (back ? 1 : -1) * (42 + 18 * pulse)
+  }
   // The spine and grip travel different arcs. At the contact frame both
   // agree with the simulation ray and effective blade length.
-  const handRadius = sweepReach(move, yaw) - length * Math.cos(elevation * rad)
+  const handRadius = sweepReach(move, yaw, t) - length * Math.cos(elevation * rad)
   return {
     x: -handRadius * Math.sin(yaw * 0.973),
-    y: rise ? 0.463 + 1.284 * u + 0.135 * pulse : back ? 1.073 + 0.353 * u
-      : heavy ? 1.58 - 0.767 * u : 1.416 - 0.386 * u,
+    y: gripHeight,
     z: -handRadius * Math.cos(yaw * 0.973),
-    yaw, elevation, roll: (back ? 1 : -1) * (42 + 18 * pulse),
+    yaw, elevation, roll,
   }
 }
