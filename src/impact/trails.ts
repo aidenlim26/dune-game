@@ -1,13 +1,18 @@
 import * as THREE from 'three'
 import type { Actor } from '../shared.ts'
+import { MOVES } from '../combat/moves.ts'
 import { batch, display, sun } from './mesh.ts'
 
 const HISTORY = 20
-const EXPOSURE = 0.084
+const MAX_EXPOSURE = .046
+const MAX_TRAVEL = .70
 const MAX_SLICES = 384
 
 function pose() {
-  return { base: new THREE.Vector3(), tip: new THREE.Vector3(), time: 0, strength: 0 }
+  return {
+    base: new THREE.Vector3(), tip: new THREE.Vector3(), time: 0, strength: 0,
+    exposure: MAX_EXPOSURE, distance: 0, length: 0,
+  }
 }
 
 class Track {
@@ -40,7 +45,10 @@ function ribbon() {
       void main() {
         vec4 eye = viewMatrix * vec4(position, 1.);
         point = position;
-        blade = vec3(stroke.xy, stroke.z * smoothstep(.10, .50, -eye.z));
+        // A few centimetres fill the frame beside the player's eyes.
+        float room = smoothstep(.42, 1.95, -eye.z);
+        float gain = mix(.55, 1., room) * smoothstep(.14, .47, -eye.z);
+        blade = vec3(stroke.x, stroke.y * mix(1.6, 1., room), stroke.z * gain);
         gl_Position = projectionMatrix * eye;
       }
     `,
@@ -52,20 +60,23 @@ function ribbon() {
         vec3 plane = cross(dFdx(point), dFdy(point));
         vec3 halfDir = normalize(sun + normalize(cameraPosition - point));
         float shine = abs(dot(plane, halfDir)) * inversesqrt(max(dot(plane,plane), 1.e-14));
-        float glint = pow(clamp(shine, 0., 1.), 9.);
+        float glint = pow(clamp(shine, 0., 1.), 8.);
         float x = blade.x;
         float age = blade.y;
-        float width = max(.006, fwidth(x));
-        float thread = 1. - smoothstep(.0, width * 1.2, abs(x - .976));
-        thread *= sqrt(.006 / width);
-        float bevel = exp(-abs(x - .895) * 80.);
-        float veil = smoothstep(.07, .87, x) * (1. - smoothstep(.95, 1., x));
+        float width = max(.009, fwidth(x));
+        float thread = 1. - smoothstep(.0, width * 1.55, abs(x - .973));
+        thread *= sqrt(.009 / width);
+        float bevel = exp(-abs(x - .83) * 31.);
+        float body = smoothstep(.18, .72, x) * (1. - smoothstep(.78, 1., x));
         float tail = 1. - smoothstep(.0, 1., age);
-        float gain = tail * blade.z * (.75 + .55 * glint);
-        float alpha = gain * (.145 * veil + .087 * bevel + .32 * thread);
-        float reflection = gain * (.027 * veil + .045 * bevel + .19 * thread);
-        vec3 tint = mix(vec3(.77, .83, .92), vec3(1.85, 1.38, .85), glint);
-        gl_FragColor = vec4(tint + thread * .45, alpha);
+        // Let the sand and armour read through the darker flat. A thin
+        // reflection on the bevel catches more light at grazing angles.
+        float gain = tail * blade.z;
+        float edge = .11 * thread + .04 * bevel;
+        float alpha = gain * (.064 * body * tail + edge * (.75 + .72 * glint));
+        float reflection = gain * edge * (.22 + .68 * glint);
+        vec3 tint = mix(vec3(.19, .205, .235), vec3(.80, .62, .38), glint);
+        gl_FragColor = vec4(tint + vec3(.51, .42, .30) * (thread + bevel), alpha);
         ${display}
         gl_FragColor.rgb *= alpha + reflection;
       }
@@ -103,16 +114,24 @@ export function bladeTrails() {
       actor.kind === 'rider' ? .10 : actor.kind === 'captain' ? .08 : 0
     // A camera switch can move the view-model much farther than the arm
     // could travel in one step. Never bridge that gap with a bright triangle.
-    if (!continuous || dt > 0.055 || base.distanceToSquared(prev.base) > Math.min(.75, 34 * dt) ** 2 ||
-        tip.distanceToSquared(prev.tip) > Math.min(1.5, 57 * dt) ** 2) track.size = 0
+    const length = base.distanceTo(tip)
+    const distance = tip.distanceTo(prev.tip)
+    if (!continuous || dt > .055 || Math.abs(prev.length - length) > .035 ||
+        base.distanceToSquared(prev.base) > Math.min(.75, 34 * dt) ** 2 ||
+        distance > Math.min(1.5, 57 * dt)) track.size = 0
     track.head = (track.head + 1) % HISTORY
     const p = track.at(0)
     p.time = now + dt
     p.base.copy(base)
     p.tip.copy(tip)
-    const cutting = actor.action === 'attack' && actor.phase === 'active' && actor.attack !== 'kick'
+    p.distance = distance
+    p.length = length
+    const attack = actor.attack
+    const cutting = actor.action === 'attack' && actor.phase === 'active' && !actor.bladeClash &&
+      attack && attack !== 'kick' && !(attack === 'thrust' && actor.phaseT > .45)
     p.strength = cutting && track.size && dt > 0
-      ? THREE.MathUtils.smoothstep(p.tip.distanceTo(prev.tip) / dt, 1.4, 11) : 0
+      ? THREE.MathUtils.smoothstep(distance / dt, 2.2, 13) : 0
+    p.exposure = cutting ? Math.min(MAX_EXPOSURE, MOVES[attack].active * .29) : MAX_EXPOSURE
     track.size = Math.min(track.size + 1, HISTORY)
   }
 
@@ -155,27 +174,32 @@ export function bladeTrails() {
     direction.lerp(tangent, weight * .45).normalize()
   }
 
-  // Interpolate both moving endpoints with the same Catmull-Rom weights. This keeps
-  // the outer thread smooth even when a fast swing has only a few rendered poses.
-  function slice(track: Track, i: number, now: number) {
+  // Fit a quadratic to the previous two intervals. Never change an old arc
+  // when the next sample arrives. Limit the slope so neither end doubles back.
+  function slice(track: Track, i: number, now: number, travelled: number) {
     const a = track.at(i + 1), b = track.at(i)
     const before = i + 2 < track.size && a.strength ? track.at(i + 2) : a
-    const after = i > 0 && track.at(i - 1).strength ? track.at(i - 1) : b
-    const count = Math.min(5, Math.ceil((b.time - a.time) * 135))
+    const dt = b.time - a.time
+    const count = Math.min(5, Math.ceil(dt * 135))
+    const ratio = before === a ? 0 : dt / (a.time - before.time)
+    const curvature = dt / (b.time - before.time)
     for (let j = 0; j < count && slices < MAX_SLICES; j++, slices++) {
       for (let side = 0; side < 2; side++) {
         const t = (j + side) / count
         const u = 1 - t
-        const k0 = -.5 * t * u * u
-        const k3 = -.5 * u * t * t
-        const k1 = u - 2 * k0 + k3
-        const k2 = t - 2 * k3 + k0
-        const age = (now - (a.time * u + b.time * t)) / EXPOSURE
+        const age = Math.max((now - b.time + dt * u) / b.exposure,
+          (travelled + b.distance * u) / MAX_TRAVEL)
         const gain = (a.strength || b.strength) * u + b.strength * t
         for (let h = 0; h < 2; h++) {
           const key = h ? 'tip' : 'base'
-          edge.copy(before[key]).multiplyScalar(k0).addScaledVector(a[key], k1)
-            .addScaledVector(b[key], k2).addScaledVector(after[key], k3)
+          edge.lerpVectors(a[key], b[key], t)
+          if (ratio && t && u) {
+            next.subVectors(b[key], a[key])
+            tangent.subVectors(a[key], before[key]).multiplyScalar(ratio)
+            if (tangent.dot(next) > 0 && tangent.lengthSq() < 4 * next.lengthSq()) {
+              edge.addScaledVector(tangent.sub(next), t * u * curvature)
+            }
+          }
           const n = slices * 4 + side * 2 + h
           positions.setXYZ(n, edge.x, edge.y, edge.z)
           stroke.setXYZ(n, h, age, gain)
@@ -187,14 +211,18 @@ export function bladeTrails() {
   function update(now: number) {
     slices = 0
     for (const [id, track] of tracks) {
-      if (now - track.at(0).time > EXPOSURE) {
+      if (now - track.at(0).time > MAX_EXPOSURE) {
         tracks.delete(id)
         continue
       }
+      let travelled = 0
       for (let i = 0; i + 1 < track.size; i++) {
         const p = track.at(i)
-        if (now - p.time >= EXPOSURE) break
-        if (p.strength) slice(track, i, now)
+        if (now - p.time >= p.exposure || travelled >= MAX_TRAVEL) break
+        if (p.strength) {
+          slice(track, i, now, travelled)
+          travelled += p.distance
+        }
       }
     }
     frame++
