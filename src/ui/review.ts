@@ -83,7 +83,7 @@ export class Review {
   get info() {
     const clip = this.clip
     return clip && { time: clip.position, paused: this.paused, speed: speeds[this.speedIndex],
-      duration: clip.duration, impact: clip.impact }
+      duration: clip.duration, impact: clip.impact, attacker: clip.attackerId, victim: clip.victimId }
   }
 
   private sync() {

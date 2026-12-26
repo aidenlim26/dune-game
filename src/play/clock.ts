@@ -15,7 +15,9 @@ export class BattleClock {
     this.pending = this.stopped = this.slow = 0
   }
 
-  impact(event: CombatEvent) {
+  impact(event: CombatEvent, playerId = 0) {
+    // Other fighters trade blows independently of the local player's inputs.
+    if (event.source !== playerId && event.target !== playerId) return
     const { type, attack } = event
     const stop = type === 'death' ? 0.072 :
       type === 'parry' ? 0.054 : type === 'block' ? 0.023 :
