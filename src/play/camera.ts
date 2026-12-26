@@ -190,9 +190,9 @@ export class CameraRig {
     return depth
   }
 
-  update(dt: number, match: Match, outro = 0, px = match.player.x, pz = match.player.z) {
+  update(dt: number, match: Match, outro = 0, player = match.player) {
     const cam = this.camera
-    const player = match.player
+    const { x: px, z: pz } = player
     const pov = this.isFirst && player.hp > 0
     const foe = this.target(match)
     const motion = this.prefs.shake / 100
@@ -222,7 +222,7 @@ export class CameraRig {
     // on a shallow arc as opponents close, to see their hands over the hood.
     let nearest = 4.2
     for (const a of match.actors) {
-      if (a === player || a.hp <= 0) continue
+      if (a.id === player.id || a.hp <= 0) continue
       const d = distance(a, player)
       if (d < nearest && Math.abs(signedAngle(bearing(player, a) - yaw)) < 1.25) nearest = d
     }
