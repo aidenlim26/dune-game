@@ -1,4 +1,4 @@
-import { companion, type Actor, type CombatEvent, type Match } from '../shared.ts'
+import { companion, type Actor, type Army, type CombatEvent, type Match } from '../shared.ts'
 import { MOVES } from '../combat/moves.ts'
 import { stroke } from './blade.ts'
 import { Mixer } from './mixer.ts'
@@ -6,6 +6,8 @@ import { Footfalls } from './scene.ts'
 
 export interface CombatSound {
   unlock(): void
+  /** Select once per battle. Replaying the same battle resets cues but keeps the world. */
+  setArmy(army: Army | undefined): void
   setVolume(level: number): void
   setActive(on: boolean): void
   event(e: CombatEvent, match: Match): void
@@ -212,6 +214,7 @@ export function createSound(): CombatSound {
   let ctx: AudioContext | undefined
   let mix: Mixer | undefined
   let bank: AudioBuffer | undefined
+  let army: Army | undefined
   let active = false
   let volume = 1
   let yaw: number | undefined
@@ -263,8 +266,13 @@ export function createSound(): CombatSound {
       }
       resume()
       mix = new Mixer(ctx)
+      mix.setArmy(army)
       if (bank) mix.load(bank)
       if (active) mix.volume(volume)
+    },
+    setArmy(next) {
+      army = next
+      mix?.setArmy(next)
     },
     setVolume(level) {
       volume = Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0

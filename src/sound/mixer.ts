@@ -1,8 +1,9 @@
-import type { Actor } from '../shared.ts'
+import type { Actor, Army } from '../shared.ts'
 import { locate } from './scene.ts'
 import { synthesize, transient } from './synthesis.ts'
 import type { Sound } from './synthesis.ts'
 import { takes, type Cue } from './takes.ts'
+import { atmosphere, wetSteps, type Climate } from './world.ts'
 
 type Point = { x: number, z: number }
 type Listener = Pick<Actor, 'x' | 'z' | 'rank'>
@@ -13,7 +14,7 @@ type Placement = {
   local?: boolean // player's grip, release or sand
 }
 
-// Three continuous wind layers plus at most 17 one-shots.
+// Three continuous weather layers plus at most 17 one-shots.
 const MAX_VOICES = 17
 const MAX_SECONDARY = 8
 const impacts = new Set<Sound>(['body', 'slash', 'block', 'parry', 'dive', 'erupt'])
@@ -92,6 +93,12 @@ export class Mixer {
   private readonly field: BiquadFilterNode
   private readonly weather: GainNode
   private readonly upwind: StereoPannerNode
+  private readonly crosswind: GainNode
+  private readonly skies: Partial<Record<Climate, ReturnType<typeof atmosphere>>> = {}
+  private climate?: Climate
+  private bed?: { gain: AudioParam, loops: AudioBufferSourceNode[] }
+  private shore?: StereoPannerNode
+  private wet?: AudioBuffer
   private readonly duck: GainNode
   private readonly core
   private readonly pool: Voice[] = []
@@ -109,10 +116,11 @@ export class Mixer {
     this.weather = ctx.createGain()
     this.weather.gain.value = 0.088
     this.upwind = ctx.createStereoPanner()
+    this.crosswind = ctx.createGain()
     const grains = ctx.createBufferSource()
     grains.buffer = this.core.wind
     grains.loop = true
-    grains.connect(this.upwind).connect(this.weather)
+    grains.connect(this.upwind).connect(this.crosswind).connect(this.weather)
     grains.start()
     this.duck = ctx.createGain()
     this.field = ctx.createBiquadFilter()
@@ -134,23 +142,69 @@ export class Mixer {
   load(buffer: AudioBuffer) {
     if (this.bank) return
     this.bank = buffer
-    // Decoding may finish after the gesture. Fade in from the procedural wind.
-    const bed = this.ctx.createGain()
+    this.wet = undefined
+    // The FLAC can finish decoding during a storm. Only the desert uses its wind.
+    if (!this.climate) this.changeWeather()
+  }
+
+  setArmy(army: Army | undefined) {
+    const climate = army === 'guard' ? undefined : army
+    if (this.climate === climate) return
+    this.climate = climate
+    this.changeWeather()
+  }
+
+  private changeWeather() {
+    const { ctx, climate, bank } = this
+    const sky = climate && (this.skies[climate] ??= atmosphere(ctx, climate))
+    const now = ctx.currentTime
+    const start = this.bed && !this.muted ? now + 0.025 : now
+    if (this.bed) {
+      if (!this.muted) ramp(this.bed.gain, 0, now, 0.024)
+      for (const source of this.bed.loops) source.stop(start)
+      this.bed = undefined
+    }
+    this.shore = undefined
+    const strength = climate === 'heavy' ? 0.27 : climate === 'captain' ? 0.54 : 1
+    ramp(this.crosswind.gain, strength, now, 0.025)
+    if (!climate && !bank) return
+
+    const bed = ctx.createGain()
+    const loops: AudioBufferSourceNode[] = []
+    this.bed = { gain: bed.gain, loops }
     bed.gain.value = 0
     bed.connect(this.weather)
-    ramp(bed.gain, 1, this.ctx.currentTime, 0.12)
-    // Two seamless, decorrelated field recordings. Different rates keep gusts drifting.
-    for (const [i, [offset, duration]] of takes.wind.entries()) {
-      const source = this.ctx.createBufferSource()
-      const pan = this.ctx.createStereoPanner()
+    ramp(bed.gain, 1, start, 0.12)
+    function layer(buffer: AudioBuffer) {
+      const source = ctx.createBufferSource()
       source.buffer = buffer
       source.loop = true
-      source.loopStart = offset
-      source.loopEnd = offset + duration
-      source.playbackRate.value = i ? 0.813 : 0.895
-      pan.pan.value = i ? 0.76 : -0.76
-      source.connect(pan).connect(bed)
-      source.start(this.ctx.currentTime, offset + i * 3.7)
+      source.onended = () => source.disconnect()
+      loops.push(source)
+      return source
+    }
+    if (sky) {
+      const wide = layer(sky.air)
+      wide.connect(bed)
+      wide.start(start)
+      const distant = layer(sky.horizon)
+      if (climate === 'captain') {
+        this.shore = ctx.createStereoPanner()
+        distant.connect(this.shore).connect(bed)
+      } else distant.connect(bed)
+      distant.start(start)
+    } else if (bank) {
+      // Preserve the original two decorrelated desert takes and playback rates.
+      for (const [i, [offset, duration]] of takes.wind.entries()) {
+        const source = layer(bank)
+        const pan = ctx.createStereoPanner()
+        source.loopStart = offset
+        source.loopEnd = offset + duration
+        source.playbackRate.value = i ? 0.813 : 0.895
+        pan.pan.value = i ? 0.76 : -0.76
+        source.connect(pan).connect(bed)
+        source.start(start, offset + i * 3.7)
+      }
     }
   }
 
@@ -178,6 +232,8 @@ export class Mixer {
     }
     // World sand travels toward -X. Preserve its bearing as the camera turns.
     glide(this.upwind.pan, 0.61 * Math.cos(this.yaw), now, 0.018)
+    // The opening to the sea is 30 degrees right of -Z (world/tide-air).
+    if (this.shore) glide(this.shore.pan, 0.34 * Math.sin(this.yaw + Math.PI / 6), now, 0.012)
     glide(this.weather.gain, 0.084 + 0.033 * speed + 0.012 * Math.sin(now * 0.57), now, 0.004)
     if (submerged !== this.submerged || defeated !== this.defeated) {
       this.submerged = submerged
@@ -252,19 +308,25 @@ export class Mixer {
     this.last.set(key, now)
     let offset = 0
     let duration: number
+    let buffer: AudioBuffer
     if (!recorded(cue) || !this.bank) {
-      source.buffer = this.core[transient(cue)]
-      duration = source.buffer.duration
+      buffer = this.core[transient(cue)]
+      duration = buffer.duration
     } else {
       const group = takes[cue]
       const last = this.previous.get(cue)
       const index = last === undefined ? Math.floor(Math.random() * group.length) :
         (last + 1 + Math.floor(Math.random() * (group.length - 1))) % group.length
       this.previous.set(cue, index)
-      source.buffer = this.bank
+      buffer = this.bank
       offset = group[index][0]
       duration = group[index][1]
     }
+    if (cue === 'foot' && this.climate === 'captain') {
+      this.wet ??= wetSteps(ctx, buffer, !!this.bank)
+      buffer = this.wet
+    }
+    source.buffer = buffer
     const pitch = rate * (0.963 + 0.074 * Math.random())
     source.playbackRate.value = pitch
     slot.source = source
