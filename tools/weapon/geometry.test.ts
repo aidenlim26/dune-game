@@ -20,6 +20,9 @@ for (const kind of ['rider', 'guard', 'heavy', 'captain'] as const) {
     assert.equal(armIndices.length, index.count, 'first-person mesh is missing weapon faces')
     geometry.computeBoundingBox()
     assert.ok(Math.abs(geometry.boundingBox!.max.y - tip.y) < 1e-6)
+    const measured = Math.round(geometry.boundingBox!.getSize(new Vector3()).y * 1000)
+    const displayed = { rider: 482, guard: 789, heavy: 837, captain: 949 }
+    assert.equal(measured, displayed[kind], 'check the real pommel and refresh the Armory length in millimeters')
     if (kind === 'rider') {
       const overall = geometry.boundingBox!.getSize(new Vector3()).y
       assert.ok(Math.abs(overall - .48) < .004, 'measure the complete knife from pommel to tip, not just the edge')
