@@ -1,4 +1,5 @@
 import { companion, type Actor, type CombatEvent, type Match } from '../shared.ts'
+import { MOVES } from '../combat/moves.ts'
 import { stroke } from './blade.ts'
 import { Mixer } from './mixer.ts'
 import { Footfalls } from './scene.ts'
@@ -24,6 +25,18 @@ const technique = {
 const fronts = [{ x: -16, z: -24 }, { x: 24, z: -1 }, { x: -19, z: 19 },
   { x: 9, z: -26 }, { x: -23, z: 0 }, { x: 17, z: 15 }]
 
+// Windups have no target. Allow a straight attack to turn up to 60 degrees.
+// A wide cut aimed at the next rider can still catch us beyond that cone.
+function threatens(e: CombatEvent, player: Actor) {
+  const dx = e.x - player.x, dz = e.z - player.z
+  const distance = Math.hypot(dx, dz)
+  if (distance > 2.85) return false
+  if (player.rank === undefined) return true
+  const forward = dx * Math.sin(e.yaw) + dz * Math.cos(e.yaw)
+  const straight = e.attack && MOVES[e.attack].sweep === 0
+  return forward >= (straight ? 0.5 : -0.45) * distance
+}
+
 /** Consume the event now. Only actor references or copied world coordinates reach the mixer. */
 function combat(mix: Mixer, e: CombatEvent, match: Match) {
   const player = match.player
@@ -33,15 +46,16 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
   const victim = match.actors.find(a => a.id === e.target)
   const pitch = source ? weight[source.kind] : 1
   const pos = { x: e.x, z: e.z }
-  // Windups have no target. Inside the crossfire radius a blade aimed at
-  // another rider can still catch the player. Keep those warnings intact.
-  const squad = match.actors.some(companion)
+  const army = player.rank !== undefined
+  const squad = army || match.actors.some(companion)
   const ally = source && companion(source)
+  const attacking = e.type === 'windup' || e.type === 'swing'
   const other = squad && !own && !incoming && (ally || (victim && companion(victim)) ||
-    ((e.type === 'windup' || e.type === 'swing') && Math.hypot(pos.x - player.x, pos.z - player.z) > 2.85))
+    (attacking && !threatens(e, player)) || (army && e.type === 'roll'))
   const local = squad && own
   const secondary = other ? e.source : undefined
-  const from = { at: own ? undefined : source ?? pos, secondary }
+  const threat = army && attacking && !own && !other ? e.source : undefined
+  const from = { at: own ? undefined : source ?? pos, secondary, threat }
   const contact = { at: pos, secondary }
   const heavy = e.attack === 'heavy' || e.attack === 'overhead' || e.attack === 'rise'
   const kick = e.attack === 'kick'
@@ -58,8 +72,8 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
         const pan = reverse ? -0.23 : 0.23
         mix.play('fabric', variant === 'sweep' ? 0.196 : 0.147,
           (style?.cloth ?? 1.1) * (e.riposte ? 1.22 : 1), { pan, local })
-        if (variant === 'reverse') mix.play('clink', 0.152, 1.47, { pan })
-        else if (e.riposte) mix.play('clink', 0.16, 1.19, { pan })
+        if (variant === 'reverse') mix.play('clink', 0.152, 1.47, { pan, local: army })
+        else if (e.riposte) mix.play('clink', 0.16, 1.19, { pan, local: army })
       } else {
         // Each starts with the hilt snap. A longer drag, short catch or boot scuff reveals the move.
         const tell = style?.tell ?? (heavy ? 'draw' : thrust ? 'jab' : kick ? 'brace' : 'warning')
@@ -70,8 +84,7 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
       }
       break
     case 'swing': {
-      // An ally's eruption already covers the rising blade. Keep its
-      // contact audible when all three riders surface together.
+      // An ally's eruption already covers the rising blade.
       if (other && e.attack === 'rise') break
       const blade = { ...from, bladeOf: e.source, local }
       const horizontal = variant ?? (e.attack === 'cut' || e.attack === 'backcut' ? e.attack : undefined)
@@ -146,14 +159,14 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
     case 'burrow':
       mix.play('dive', 0.58, 1, from)
       if (other) break
-      mix.play('rush', 0.34, 0.83, { pan: -0.77, sweepTo: 0.71 })
+      mix.play('rush', 0.34, 0.83, { pan: -0.77, sweepTo: 0.71, local: army })
       mix.accent(0.25)
       break
     case 'emerge':
       mix.play('erupt', 0.654, 1, other ? contact : from)
       if (other) break
       mix.play('pulse', 0.35, 0.846)
-      mix.play('rush', 0.385, 0.59, { pan: 0.68, sweepTo: -0.73 })
+      mix.play('rush', 0.385, 0.59, { pan: 0.68, sweepTo: -0.73, local: army })
       mix.accent(0.2)
       break
     case 'wave':
@@ -180,7 +193,8 @@ function movement(mix: Mixer, a: Actor, state: Footfalls, dt: number) {
   const self = a.id === 0
   const charged = self && a.attack === 'heavy' && a.phase === 'windup'
   if (side || guarding !== state.guarding || charged !== state.charged) {
-    const from = { at: self ? undefined : a, secondary: companion(a) ? a.id : undefined }
+    const support = !self && (a.rank !== undefined || companion(a))
+    const from = { at: self ? undefined : a, secondary: support ? a.id : undefined }
     if (guarding && !state.guarding) mix.play('clink', self ? 0.142 : 0.108, weight[a.kind], from)
     if (charged && !state.charged) mix.play('rush', 0.184, 1.21, { pan: 0.34 })
     if (side) {
