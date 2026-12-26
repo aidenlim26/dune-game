@@ -22,10 +22,10 @@ function pauldron(g: Tailor, kind: Kind, s: number) {
     const reaching = heavy ? .046 : lord ? .029 : rider ? .064 : .038
     // A rounded cap rather than an extruded band. The lip descends to
     // a point on the deltoid, leaving a curved cutout at the armpit.
-    const theta = .177 + v * (1.373 + reaching * 10 - .42*t*t)
+    const theta = .028 + v * (1.522 + reaching * 10 - .42*t*t)
     const radius = .115 + d
-    return [(.018 * (v-1) + .005) * s + sin(a)*radius*sin(theta),
-      (.089 + d)*cos(theta) - .004 - .012*t*t*(1-v),
+    return [(.036 * (v-1) + .012) * s + sin(a)*radius*sin(theta),
+      (.092 + d)*cos(theta) - .004 - .006*t*t*(1-v),
       -cos(a) * (radius+.017)*sin(theta)]
   }
   for (let i = count - 1; i >= 0; i--) {
@@ -152,11 +152,34 @@ function bracer(g: Tailor, kind: Kind, s: number) {
   }
 }
 
+// A hinged outer sleeve cut away under the arm. Keep the raised seam and
+// the inset within the lip so the elbow can fold into the checking pose.
+function upperSleeve(g: Tailor, s: number) {
+  const p = kit.rider
+  const face: Cut = (u, v, d) => {
+    const t = 2 * u - 1
+    const a = s * 1.128 + t * (1.601 - .367 * v)
+    const r = .101 - .022 * v - .009 * t ** 4 + d
+    const y = -.073 - .194 * v + .037 * t * t * v - .019 * s * t * v
+    return [sin(a) * r, y, -cos(a) * (r + .006)]
+  }
+  panel(g, p.lining, face, .241, .198, 10, 4, .007)
+  const insetFace: Cut = (u, v, d) => face(.036 + .928 * u,
+    .045 + .872 * v - .125 * v * (u*2-1)**2, .005 + d)
+  panel(g, p.shell, insetFace, .223, .166, 10, 4, .006)
+  for (const u of [.152, .848]) {
+    tape(g, p.webbing, insetFace, [u, .103], [u, .885], .012, .0011, 5)
+    stud(g, p.webbing, insetFace(u, .834, .001), .0034, s * 1.128 + (2*u-1)*1.32)
+  }
+  for (const v of [.347, .414]) tape(g, p.edge, insetFace, [.18,v], [.771,v+.258*s], .014, .0014, 8)
+  tape(g, p.edge, face, [.07,.945], [.934,.945], .022, .002, 14)
+}
+
 function sleeves(g: Tailor, kind: Kind) {
   const p = kit[kind], rider = kind === 'rider', heavy = kind === 'heavy'
   for (const s of [-1, 1]) {
     const side = s === -1 ? 'L' : 'R'
-    g.at(`upper${side}`, heavy ? .79 : .755, .813)
+    g.at(`upper${side}`, heavy ? .735 : rider ? .707 : .692, .813)
     g.shell(p.under, [
       [0.071, 0.003, 0.003], [0.054, 0.044, 0.056], [0.023, 0.069, 0.081],
       [-0.021, 0.089, 0.097], [-0.048, 0.089, 0.093], [-0.097, 0.074, 0.083],
@@ -173,8 +196,18 @@ function sleeves(g: Tailor, kind: Kind) {
         [-.178,.078,.082],[-.203,.079,.084],[-.241,.074,.08],[-.279,.067,.067],[-.285,.052,.052],
       ],{sides:12})
     }
-    rim(g, kind === 'guard' ? p.lining : gasket, -0.169, 0.079, 0.083, 0.041, s * 0.088, 0, 12)
-    rim(g, rider ? p.lining : p.textile, -0.167, 0.082, 0.086, rider ? 0.02 : 0.019, s * 0.088, 0, 12)
+    if (rider) upperSleeve(g, s)
+    else if (kind === 'guard') {
+      for (let i = 0; i < 4; i++) {
+        const width = .083 - .0035 * i
+        rim(g, p.textile, -.156 - i * .035, width, width + .004, .041, s * .118, 0, 14)
+      }
+    } else if (heavy) {
+      rim(g, gasket, -.155, .081, .088, .046, s * .167, 0, 14)
+      rim(g, p.textile, -.144, .085, .089, .017, s * .167, 0, 14)
+    } else {
+      for (const y of [-.196,-.228]) rim(g, p.under, y, .074, .078, .032, s * .163, 0, 14)
+    }
     pauldron(g, kind, s)
     g.at(`lower${side}`, .766, .814)
     g.oval(p.under, [0, 0, 0], [0.055, 0.057, 0.061], 10, 5)
