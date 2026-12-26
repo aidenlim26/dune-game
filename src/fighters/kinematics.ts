@@ -108,6 +108,23 @@ export function copyGrip(rig: Rig) {
   weapon.quaternion.copy(handR.quaternion)
 }
 
+function elbowGuide(pose: Pose, s: number) {
+  const lift = Math.max(0, pose.elbow)
+  pole.set(
+    s * (0.78 + 0.362 * pose.reach + 0.964 * pose.elbow),
+    -1.26 + 0.54 * pose.tuck + lift * (s > 0 ? 1.32 : 0.92),
+    0.76 + 0.23 * lift,
+  )
+  if (s < 0 && pose.support) {
+    // The supporting arm crosses the chest. Guide that elbow forward,
+    // clear of the rearward pole as it passes under the hilt.
+    const open = clamp((pose.elbow + 0.83) / 1.85)
+    pole.x += pose.support * (-0.27 - 0.38 * open - pole.x)
+    pole.y += pose.support * (-1.26 + 1.386 * open - pole.y)
+    pole.z += pose.support * (0.76 - 1.92 * open - pole.z)
+  }
+}
+
 /** The heel of the fist must stay on the elbow side of the grip. Estimate
  * the elbow with the hand included in the lower segment, then turn the
  * knuckles around the hilt before solving the actual wrist and forearm.
@@ -116,7 +133,7 @@ export function copyGrip(rig: Rig) {
 function seatGrip(rig: Rig, pose: Pose, twist: number, elbowTurn: number) {
   const { upperR, lowerR, handR } = rig.joint
   armRoot(rig, 1, start)
-  pole.set(0.78 + 0.362 * pose.reach, -1.26 + 0.54 * pose.tuck, 0.76)
+  elbowGuide(pose, 1)
   hinge(upperR, lowerR, start, pose.knife, pole, upper, lower + 0.063, elbowTurn)
   forearm.subVectors(middle, pose.knife).normalize()
   inverse.copy(handR.quaternion).invert()
@@ -126,7 +143,7 @@ function seatGrip(rig: Rig, pose: Pose, twist: number, elbowTurn: number) {
   const old = 2 * Math.atan2(lastGrip.y, lastGrip.w)
   const angle = Math.atan2(Math.sin(target - old), Math.cos(target - old))
   const gain = ease(0.011, 0.194, heel.x * heel.x + heel.z * heel.z)
-  const step = twist * 1.33
+  const step = twist * (1.33 - 0.86 * pose.support)
   handR.rotateY(twist >= Math.PI ? target : old + clamp(angle * gain, -step, step))
   heel.set(0.022, -0.037, 0.056).applyQuaternion(handR.quaternion).normalize()
   const flex = 0.29 + 0.34 * ease(0.76, -0.47, forearm.dot(heel))
@@ -168,9 +185,9 @@ function arms(rig: Rig, pose: Pose, twist: number, actor: Actor) {
   seatGrip(rig, pose, twist, elbowTurn)
   lastCheck.copy(handL.quaternion)
   handL.rotation.set(
-    (-6 - pose.tuck * 24 + pose.protect * 49 - 18 * pose.checkTurn) * rad,
-    (-13 - pose.protect * 8 + pose.tuck * 26 + 24 * pose.checkTurn) * rad,
-    (-39 - pose.protect * 27 + pose.tuck * 29 + 17 * pose.reach) * rad, 'YXZ',
+    (-6 - pose.tuck * 24 + pose.protect * 49 - 18 * pose.checkTurn + 13 * pose.support) * rad,
+    (-13 - pose.protect * 8 + pose.tuck * 26 + 24 * pose.checkTurn - 36 * pose.support) * rad,
+    (-39 - pose.protect * 27 + pose.tuck * 29 + 17 * pose.reach - 101 * pose.support) * rad, 'YXZ',
   )
   if (twist < Math.PI) handL.quaternion.copy(lastCheck.rotateTowards(handL.quaternion, twist * 1.72))
   solveArms(rig, pose, pose.knife, pose.check, elbowTurn, undefined, heel)
@@ -193,7 +210,9 @@ export function solveArms(
       out.set(1, 0, 0)
     } else {
       armRoot(rig, s, start)
-      out.set(1, 0, 0).applyQuaternion(j.chest.quaternion)
+      // Roll the pauldron up as the sword elbow opens. The chest's bare
+      // lateral axis becomes parallel to that arm midway through levelling.
+      out.set(1, right ? pose.support * (0.79 + 0.41 * pose.elbow) : 0, 0).applyQuaternion(j.chest.quaternion)
     }
     if (right && palm) offset.copy(palm)
     else offset.set(right ? 0.022 : 0, right ? -0.037 : 0, right ? 0.056 : 0.026).applyQuaternion(hand.quaternion)
@@ -217,7 +236,7 @@ export function solveArms(
       end.sub(start).setLength(limit).add(start)
     }
     hand.position.copy(end).sub(offset)
-    pole.set(s * (0.78 + 0.362 * pose.reach), -1.26 + 0.54 * pose.tuck, 0.76)
+    elbowGuide(pose, s)
     let turn = twist
     if (!right && !mount) {
       // When the new reach points along the old upper arm, the projected
