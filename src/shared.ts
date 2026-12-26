@@ -8,7 +8,7 @@ export type Attack = 'cut' | 'backcut' | 'sweep' | 'reverse' | 'collar' | 'thrus
 export type Action = 'idle' | 'guard' | 'attack' | 'roll' | 'burrow' | 'stagger' | 'dead'
 export type Phase = 'none' | 'windup' | 'active' | 'recover'
 export type Difficulty = 'recruit' | 'veteran' | 'master'
-export type Mode = 'battle' | 'duel' | 'gauntlet' | 'rush' | 'war'
+export type Mode = 'battle' | 'duel' | 'gauntlet' | 'rush' | 'war' | 'objective' | 'training'
 export type Army = Exclude<Kind, 'rider'>
 export type Rank = 0 | 1 | 2
 export interface Actor {
@@ -102,7 +102,26 @@ export interface CombatEvent {
   riposte?: boolean
   opening?: boolean
 }
+export interface Objective {
+  army: Army
+  zone: { name: string, x: number, z: number, radius: number, hold: number }
+  phase: 1 | 2
+  progress: number
+  remaining: number
+  reason: string
+  instruction: string
+  squad: number[]
+  escort?: number
+}
+export interface Lesson {
+  stage: 1 | 2 | 3
+  passed: number
+  attempt: number
+  feedback: string
+}
 export interface Match {
+  readonly lesson?: Lesson
+  readonly objective?: Objective
   player: Actor
   /** Includes player and any visible fallen. */
   actors: Actor[]

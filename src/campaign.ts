@@ -9,5 +9,5 @@ export const destinations = {
 } as const satisfies Record<Army, { world: string; site: string }>
 
 export function opposition(mode: Mode, opponent: Army): Army | undefined {
-  return mode === 'war' || mode === 'duel' ? opponent : undefined
+  return mode === 'war' || mode === 'objective' || mode === 'duel' || mode === 'training' ? opponent : undefined
 }

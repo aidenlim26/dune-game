@@ -1,5 +1,6 @@
 import type { CombatEvent, Difficulty, Input, Kind, Match, Mode } from '../shared.ts'
-import { RADIUS, STEP } from '../shared.ts'
+import { RADIUS } from '../shared.ts'
+import { substeps } from './steps.ts'
 import { resolve, separate } from './contact.ts'
 import { Controller } from './controller.ts'
 import { Fighter } from './fighter.ts'
@@ -7,6 +8,7 @@ import { heading, offset } from './geometry.ts'
 import { SKILL } from './moves.ts'
 import { Opponent } from './opponent.ts'
 import { createFront, Rush, type Front } from './rush.ts'
+import { Training } from './training.ts'
 import { War } from './war.ts'
 
 type Enemy = Exclude<Kind, 'rider'>
@@ -179,7 +181,7 @@ class Encounter implements Match {
     }
   }
 
-  private tick(dt: number, input: Input) {
+  private readonly tick = (dt: number, input: Input) => {
     const live = this.status === 'playing'
     if (live) {
       if (this.time === 0) this.announce()
@@ -214,21 +216,13 @@ class Encounter implements Match {
 
   step(dt: number, input: Input) {
     this.events.length = 0
-    if (!Number.isFinite(dt) || dt <= 0) return
-    // Normal gameplay calls once per fixed tick. Bound the sweep on coarser
-    // test or replay ticks, consuming input edges exactly once per call.
-    const steps = Math.ceil(Math.min(dt, 0.25) / STEP)
-    if (steps === 1) return this.tick(dt, input)
-    const substep = Math.min(dt, 0.25) / steps
-    this.tick(substep, input)
-    const held = { ...input, cut: false, thrust: false, overhead: false, kick: false,
-      sweep: false, reverse: false, collar: false, evade: false, burrow: false }
-    for (let i = 1; i < steps; ++i) this.tick(substep, held)
+    substeps(dt, input, this.tick)
   }
 }
 
 export function createMatch(mode: Mode, difficulty: Difficulty, seed = 17419, opponent: Enemy = 'guard'): Match {
-  if (mode === 'war') return new War(opponent, difficulty, stream(seed))
+  if (mode === 'training') return new Training(opponent, difficulty)
+  if (mode === 'war' || mode === 'objective') return new War(opponent, difficulty, stream(seed), mode === 'objective')
   if (mode === 'rush') return new Encounter('rush', difficulty, seed)
   if (mode === 'duel') return new Encounter([[[opponent, 0, 3.9]]], difficulty, seed)
   return new Encounter(mode === 'gauntlet' ? GAUNTLET : BATTLE, difficulty, seed)
