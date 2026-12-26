@@ -75,7 +75,7 @@ async function measure(duration: number, drain = 0) {
 async function blades() {
   const results = []
   for (const [attack, key, outcome] of [
-    ['sweep', 'Mouse0', 'hit'], ['reverse', 'KeyR', 'parry'], ['collar', 'KeyZ', 'block'],
+    ['sweep', 'Mouse0', 'hit'], ['reverse', 'KeyR', 'parry'], ['collar', 'KeyE', 'block'],
   ] as const) {
     sound.reset()
     await measure(0.02, 0.12)

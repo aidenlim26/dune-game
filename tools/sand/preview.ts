@@ -1,7 +1,7 @@
-// Fixed-step local capture fixture. E dives, Q rolls, W walks, Shift+W sprints.
+// Fixed-step local capture fixture. Z dives, Q rolls, W walks, Shift+W sprints.
 // Step with Right (1 tick), Space (0.1 s) or Down (1 s). R restarts the match.
 // 1–5 switch between chase, eyes, three-quarter, footprints and wide views.
-// ?rush starts Breakthrough with two wing riders. E dives on the first tick.
+// ?rush starts Breakthrough with two wing riders. Z dives on the first tick.
 import * as THREE from 'three'
 import { createMatch } from '../../src/combat/index.ts'
 import { createFighter } from '../../src/fighters/index.ts'
@@ -126,7 +126,7 @@ function handleKey(e: KeyboardEvent) {
     view = Number(e.key)
     settings.view = view === 2 ? 'eyes' : defaultSettings.view
     pose(0)
-  } else if (e.code === 'KeyE') advance(36, { burrow: true })
+  } else if (e.code === 'KeyZ') advance(36, { burrow: true })
   else if (e.code === 'KeyQ') advance(30, { evade: true, forward: 1 })
   else if (e.code === 'KeyW') advance(108, { forward: 1, yaw: -1.1, sprint: e.shiftKey })
   else if (e.code === 'Space') advance(12)

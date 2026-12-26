@@ -11,7 +11,7 @@ Three riders face five defenders in one fight. You control the centre rider from
                             You 0
 ```
 
-Aim straight ahead and press **E** to strike the captain from the sand. The opening hit leaves the captain alive. Watch the weapon hand for a change of line, parry just before contact and answer with **Q**. When a flank opens, turn to help the other rider.
+Aim straight ahead and press **Z** to strike the captain from the sand. The opening hit leaves the captain alive. Watch the weapon hand for a change of line, parry just before contact and answer with **Q**. When a flank opens, turn to help the other rider.
 
 ## Result and score
 

@@ -14,4 +14,4 @@ The three instanced layers hold 224 impressions, 320 plumes and 4,096 grains. A 
 
 Run `node --import tsx --test tests/sand.test.ts tests/sand-squad.test.ts`. The squad tests cover three quality levels, delayed and sideways dives, a replay starting during the dive, and eight interpolated poses.
 
-For a visual check open `/tools/sand/?rush` on the local development server. Press **E** and then **Space** six times to see the rising strike at 0.9 s. Use **1** for chase, **2** for eyes and **5** for the fixed overview. Use **Right** for one simulation tick. **R** resets the same formation. Remove `?rush` to check the solo dive.
+For a visual check open `/tools/sand/?rush` on the local development server. Press **Z** and then **Space** six times to see the rising strike at 0.9 s. Use **1** for chase, **2** for eyes and **5** for the fixed overview. Use **Right** for one simulation tick. **R** resets the same formation. Remove `?rush` to check the solo dive.

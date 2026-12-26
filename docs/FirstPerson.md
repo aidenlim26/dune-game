@@ -14,10 +14,10 @@ In the original Chrome captures, the guard covered the locked opponent's helmet.
 | A or D | The hands lag slightly against travel. The blade remains ready during a change of direction. |
 | Left click, then left click | The first swing finishes low on the left. The next draw begins there and opens to the right. |
 | Hold left click | The wrist climbs above a normal draw. A charged backcut takes the remaining preparation time to change sides. |
-| Shift + left click, R, Z | The broad sweep passes low. The reverse grip turns below the sightline and draws outward. The collar cut crosses high. |
+| Shift + left click, R, E | The broad sweep passes low. The reverse grip turns below the sightline and draws outward. The collar cut crosses high. |
 | Q, middle click | A thrust extends and withdraws. An overhead shows the pommel high on the right, then carries the point down past the opponent. |
 | Right click | The guard moves to the predicted crossing. A block recoils more than a timed parry. Press Q to see the quick reply. |
-| Space, E | The hands fold into a roll. During the sand burst the grip leaves the bottom of the frame, then rises through the target. |
+| Space, Z | The hands fold into a roll. During the sand burst the grip leaves the bottom of the frame, then rises through the target. |
 
 ## Timing and contact
 
