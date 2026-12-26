@@ -193,6 +193,7 @@ export class Menu {
     }
     if (e.code === 'KeyM' && !e.repeat) { this.mute(); return }
     if ((screen === 'victory' || screen === 'defeat') && e.code === 'KeyR' && !e.repeat) {
+      e.preventDefault()
       this.handlers.run(this.flow.mode)
       return
     }
