@@ -6,20 +6,11 @@ export const joint = { body: 0, head: 1, left: 2, right: 7, blade: 12, count: 13
 export const thigh = 0, boot = 2, sleeve = 3
 const shin = 1, bracer = 4
 
-// Night company, bone company, specular strength.
-type Dye = [number, number, number]
-const coat: Dye = [0x302b2c, 0x807464, 0]
-const plate: Dye = [0x413d3b, 0xcfc5b1, 0.13]
-const trim: Dye = [0x745544, 0xa08b73, 0.18]
-const glove: Dye = [0x2b2424, 0x463c35, 0]
-const hood: Dye = [0x252328, 0xb5a997, 0]
-const shadow: Dye = [0x101018, 0x191819, 0]
-const sash: Dye = [0x703f2f, 0x784732, 0]
-const wrap: Dye = [0x3c3434, 0x887763, 0]
-const steel: Dye = [0x928e83, 0xa19e93, 0.64]
-const bevel: Dye = [0xd8d4c6, 0xe3ddd2, 0.97]
-// Palette slots correspond to the near fighters' leather, cloth and metal.
-const swatches = [coat, plate, trim, glove, hood, shadow, sash, wrap, steel, bevel]
+// Material slots and specular weights are shared by every crowd.
+const coat = 0, plate = 1, trim = 2, glove = 3, hood = 4
+const shadow = 5, sash = 6, wrap = 7, steel = 8, bevel = 9
+const specular = [0, .13, .18, 0, 0, 0, 0, 0, .64, .97] as const
+type Dye = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
 export const colours = {
   flax: [0x635b50, 0xb9a98e, 0x897558, 0x393431, 0xb9ad97, 0x151820, 0x9c8768, 0x95816d, 0xe9d8af, 0xffefcb],
   stone: [0x5f574e, 0xb3a48b, 0x8a775d, 0x393737, 0xafa48f, 0x151820, 0x9c8768, 0x887b69, 0xe9d8af, 0xffefcb],
@@ -32,15 +23,12 @@ type Ring = [height: number, width: number, depth: number, back?: number, light?
 
 export function makeFigure() {
   const points: number[] = [], indices: number[] = []
-  const dark: number[] = [], light: number[] = [], rig: number[] = []
+  const rig: number[] = []
   const dyeData: number[] = []
-  const color = new THREE.Color()
   function vertex(bone: number, dye: Dye, x: number, y: number, z: number, value: number, cloth?: number) {
     points.push(x, y, z)
-    dark.push(...color.setHex(dye[0]).multiplyScalar(value).toArray())
-    light.push(...color.setHex(dye[1]).multiplyScalar(value).toArray())
-    rig.push(bone, dye[2], cloth ?? 0)
-    dyeData.push(swatches.indexOf(dye), value, Number(cloth !== undefined))
+    rig.push(bone, specular[dye], cloth ?? 0)
+    dyeData.push(dye, value, Number(cloth !== undefined))
   }
 
   // Cross-sections run from hem to collar along the joint's local Y.
@@ -182,8 +170,6 @@ export function makeFigure() {
   }
   const geometry = new THREE.InstancedBufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
-  geometry.setAttribute('night', new THREE.Float32BufferAttribute(dark, 3))
-  geometry.setAttribute('boneDye', new THREE.Float32BufferAttribute(light, 3))
   geometry.setAttribute('rig', new THREE.Float32BufferAttribute(rig, 3))
   geometry.setAttribute('pigment', new THREE.Float32BufferAttribute(dyeData, 3))
   geometry.setIndex(indices)

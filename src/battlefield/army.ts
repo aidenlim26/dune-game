@@ -1,5 +1,5 @@
 import type { Army } from '../shared.ts'
-import { ramp, recruit, type Warrior } from './motion.ts'
+import { closeDistance, ramp, recruit, type Warrior } from './motion.ts'
 
 // Each file runs along an unobstructed strip. Adjacent files share a clock,
 // so a thrust can travel down the line before an individual breaks through.
@@ -39,26 +39,9 @@ const companies: Company[] = [
   [-Math.cos(flank), -Math.sin(flank), [[24, 3, 3.6]]],
 ]
 
-// Both ends of a file close around the same crossing point, 1.66 m apart.
-export const attackMark = .937
-export const blockMark = .723
-export const closeDistance = attackMark + blockMark
 const tau = 2 * Math.PI
 const ranks = [1, 3, 2]
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
-
-// The common blade spans 1.215 local metres including its grip. Compensate
-// for instance height so a taller soldier still carries the same pattern.
-const length = { rider: .481, guard: .789, heavy: .837, captain: .949 }
-function muster(seed: number, army: Army, side: number) {
-  const kind = side > 0 ? army : 'rider'
-  const member = recruit(seed, side > 0, kind)
-  member.breadth = 1 + (member.breadth - 1) * .39
-  member.reach = length[kind] / (1.215 * member.scale)
-  if (kind === 'heavy') member.cape = 0.95 + 0.05 * Math.sin(seed)
-  if (kind === 'guard') member.guard *= 0.44
-  return member
-}
 
 function file(army: Army, block: number, column: number, dx: number, dz: number, strip: Strip) {
   const [x, z, length] = strip
@@ -70,8 +53,8 @@ function file(army: Army, block: number, column: number, dx: number, dz: number,
   const advance = army === 'heavy' ? 1.91 : army === 'guard' ? 2.21 : 2.04
   const offset = block * 3.39 + column * (army === 'guard' ? 0.095 : 0.38)
     + (army === 'guard' ? 0.035 : 0.55) * (1 + Math.sin(seed))
-  const allies = Array.from({ length: 3 }, (_, i) => muster(seed + i * 8.75, army, -1))
-  const enemies = Array.from({ length: 3 }, (_, i) => muster(seed + i * 8.75 + 3.62, army, 1))
+  const allies = Array.from({ length: 3 }, (_, i) => recruit(seed + i * 8.75, 'rider'))
+  const enemies = Array.from({ length: 3 }, (_, i) => recruit(seed + i * 8.75 + 3.62, army))
   return {
     army, block, column, x, z, dx, dz, length, seed, tempo, strikes, impact, advance, offset,
     allies, enemies, quality: ranks[column % ranks.length],

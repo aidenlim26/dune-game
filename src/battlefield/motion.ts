@@ -38,13 +38,24 @@ export function ramp(a: number, b: number, x: number) {
   return smooth(Math.min(1, Math.max(0, (x - a) / (b - a))))
 }
 
-export function recruit(seed: number, pale: boolean, troop?: Kind) {
+// Both ends of a file close around the same crossing point, 1.66 m apart.
+export const attackMark = .937
+export const blockMark = .723
+export const closeDistance = attackMark + blockMark
+
+// Preserve one physical weapon length per uniform across both background
+// formations. The instanced weapon covers 1.215 local meters with its grip.
+const length = { rider: .4815, guard: .789, heavy: .837, captain: .949 }
+export function recruit(seed: number, troop: Kind) {
   const pick = (n: number) => 0.5 + 0.5 * Math.sin(n * seed)
+  const scale = .946 + .11 * pick(8.2)
   return {
-    pale, seed, troop, fall: 0, finish: 0, presence: 1, plume: 0,
-    scale: 0.946 + 0.11 * pick(8.2), breadth: 0.90 + 0.20 * pick(4.8),
-    cape: (pale ? 0.54 : 0.73) + 0.35 * pick(9.1), tint: 0.73 + 0.38 * pick(5.9),
-    guard: Math.sin(seed * 2.73), reach: 0.88 + 0.15 * pick(7.35),
+    pale: troop !== 'rider', seed, troop, fall: 0, finish: 0, presence: 1, plume: 0,
+    scale, breadth: .961 + .078 * pick(4.8),
+    cape: troop === 'heavy' ? .95 + .05 * Math.sin(seed) : .73 + .35 * pick(9.1),
+    tint: .73 + .38 * pick(5.9),
+    guard: Math.sin(seed * 2.73) * (troop === 'guard' ? .44 : 1),
+    reach: length[troop] / (1.215 * scale),
     x: 0, z: 0, fx: 1, fz: 0,
     run: 0, stride: 0, stepX: 0, stepZ: 0, pivot: 0, lunge: 0,
     windup: 0, cut: 0, parry: 0, flinch: 0, thrust: false, sweep: false,
@@ -67,7 +78,7 @@ function engagement([x, z, endX, endZ, offset = 0]: Strip, i: number) {
   const pale = Math.cos(seed * 5.1) < 0
   return {
     x, z, length, dx, dz, seed, beat, rest: beat * exchanges, chase, offset: seed * 12.7 + offset,
-    a: recruit(seed, pale), b: recruit(seed + 1.34, !pale),
+    a: recruit(seed, pale ? 'guard' : 'rider'), b: recruit(seed + 1.34, pale ? 'rider' : 'guard'),
   }
 }
 
@@ -119,7 +130,7 @@ function advance(e: Engagement, who: Warrior, side: number, time: number, leg: n
     if (leading) turn = Math.PI * ramp(0, 0.39, seconds) * ramp(0, 0.39, duration - seconds)
   }
 
-  const space = 1.12 - 0.355 * who.cut - 0.05 * who.parry + 0.23 * who.flinch
+  const space = 1.12 - (2.24 - closeDistance - .05) * who.cut - .05 * who.parry + .23 * who.flinch
   const arc = 1.36 * time + e.seed
   const circle = 0.30 * Math.sin(arc) * (1 - who.run)
   const c = Math.cos(circle), s = Math.sin(circle)

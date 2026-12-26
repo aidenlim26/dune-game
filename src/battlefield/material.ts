@@ -7,7 +7,7 @@ const palette = (key: keyof typeof colours) => colours[key].map(value => new THR
 export const companies = { guard: 1, heavy: 2, captain: 3 }
 export function selectCompany(material: THREE.ShaderMaterial, army?: Army) {
   material.uniforms.company.value = army ? companies[army] : 0
-  if (army) material.uniforms.armour.value = palette(army)
+  material.uniforms.armour.value = palette(army ?? 'guard')
 }
 
 export const display = /* glsl */`
@@ -43,7 +43,7 @@ export function warriorMaterial(bones: THREE.DataTexture) {
       uniform float clock;
       uniform int company;
       uniform vec3 armour[10], flax[10], stone[10];
-      attribute vec3 night, boneDye, rig, pigment;
+      attribute vec3 rig, pigment;
       attribute vec4 anchor, facing, cloth, state;
       varying vec3 light;
       varying float coverage;
@@ -75,7 +75,7 @@ export function warriorMaterial(bones: THREE.DataTexture) {
             p = vec3(0.,0.30,0.);
             wind = 0.;
           }
-          if (company == ${companies.guard}) {
+          if (company <= ${companies.guard}) {
             if (head && p.z < -0.045 && p.y > 0.05 && p.y < 0.216) dye = armour[5];
             if ((shoulder || (part == 4 && !head)) && p.z < -0.09 && abs(p.x)<0.02) dye = armour[6];
             if (part == 6) dye = armour[3];
@@ -113,10 +113,7 @@ export function warriorMaterial(bones: THREE.DataTexture) {
         vec3 p = position;
         float v = rig.z;
         coverage = state.x > 0. ? 1. : state.y;
-        vec3 colour = mix(night, boneDye, facing.z);
-        if (company != 0) {
-          colour = equip(p, v);
-        }
+        vec3 colour = equip(p, v);
         if (v > 0.) {
           float trail = v * v;
           float wave = sin(6.8 * clock + cloth.x - v * 6. + p.x * 4.2);

@@ -1,7 +1,6 @@
 import { Vector3 } from 'three'
-import { attackMark, blockMark } from './army.ts'
 import { boot, joint, sleeve, thigh } from './figure.ts'
-import type { Warrior } from './motion.ts'
+import { attackMark, blockMark, type Warrior } from './motion.ts'
 
 export type Height = (x: number, z: number) => number
 const blend = (a: number, b: number, t: number) => a + t * (b - a)
@@ -174,11 +173,10 @@ export class Poses {
     // Keep the edge inside the real point on uneven terrain. First bring
     // the wrist inside the weapon radius, then respect the elbow limit.
     const meet = Math.max(cut, parry) * (1 - w.fall)
-    const target = cut > 0 ? (w.troop ? attackMark : 1.104) + 0.46 * w.finish
-      : (w.troop ? blockMark : .731)
+    const target = cut > 0 ? attackMark + 0.46 * w.finish : blockMark
     if (side > 0 && meet > 0) {
       this.contact.set(0, contactY - 0.12 * w.finish, -target / w.scale)
-      if (w.troop && !w.finish) {
+      if (!w.finish) {
         const gap = this.contact.distanceTo(end)
         const radius = .91 * w.reach
         if (gap > radius) end.lerp(this.contact, meet ** 2 * (1 - radius / gap))
@@ -239,7 +237,7 @@ export class Poses {
     this.leg(w, -1, joint.left, this.leftFoot)
     this.leg(w, 1, joint.right, this.rightFoot)
     const slope = otherGround - ground
-    const handHeight = (w.thrust ? 1.302 : 1.42) - (w.troop ? .24 * Math.abs(slope) : 0)
+    const handHeight = (w.thrust ? 1.302 : 1.42) - .24 * Math.abs(slope)
     const contactY = (handHeight + slope * .5) / w.scale
     this.arm(w, time, -1, joint.left, contactY)
     this.arm(w, time, 1, joint.right, contactY)

@@ -1,10 +1,10 @@
 import * as THREE from 'three'
 import type { Army } from '../shared.ts'
-import { arrangeArmy, closeDistance, maximum, moveFile } from './army.ts'
+import { arrangeArmy, maximum, moveFile } from './army.ts'
 import { createDust } from './dust.ts'
 import { joint, makeFigure } from './figure.ts'
 import { selectCompany, warriorMaterial } from './material.ts'
-import { arrangeFronts, movePair, type Warrior } from './motion.ts'
+import { arrangeFronts, closeDistance, movePair, type Warrior } from './motion.ts'
 import { Poses, type Height } from './pose.ts'
 
 const levels = { low: 1, medium: 2, high: 3 }

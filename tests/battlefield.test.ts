@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { createBattlefield } from '../src/battlefield/index.ts'
 import { arrangeArmy, maximum, moveFile } from '../src/battlefield/army.ts'
 import { boot, joint } from '../src/battlefield/figure.ts'
-import { arrangeFronts, movePair, type Warrior } from '../src/battlefield/motion.ts'
+import { arrangeFronts, closeDistance, movePair, type Warrior } from '../src/battlefield/motion.ts'
 import { Poses } from '../src/battlefield/pose.ts'
 import { canStage, groundHeight, SUN_DIR } from '../src/world/index.ts'
 
@@ -89,7 +89,7 @@ test('pursuits and lunges stay beyond the arena and clear of terrain obstacles',
         assert.ok(Math.abs(Math.hypot(w.fx, w.fz) - 1) < 1e-6)
         if (w.run > 0.9) runs++
       }
-      assert.ok(Math.hypot(pair.a.x - pair.b.x, pair.a.z - pair.b.z) > 1.7)
+      assert.ok(Math.hypot(pair.a.x - pair.b.x, pair.a.z - pair.b.z) >= closeDistance - 1e-6, 'crossed the shared blade mark')
     }
   }
   assert.ok(runs > 0)
@@ -343,7 +343,7 @@ test('the distant formations keep human shoulder widths and the right weapon len
     for (const f of arrangeArmy(army)) {
       for (const person of [...f.allies, ...f.enemies]) {
         const length = person.scale * person.reach * (1.05 + .165)
-        assert.ok(Math.abs(lengths[person.troop!] - length) < .002, person.troop + ' grip to tip')
+        assert.ok(Math.abs(lengths[person.troop] - length) < .002, person.troop + ' grip to tip')
         assert.ok(person.breadth >= .96 && person.breadth <= 1.04, person.troop + ' shoulder spread')
         assert.ok(person.scale >= .94 && person.scale <= 1.06, person.troop + ' stature')
       }
@@ -368,4 +368,17 @@ test('short blades meet steel on all nonlethal exchanges in the rear companies',
       assert.ok(p.distanceTo(meetPoint(b, by, rig.data)) < .001, army + ' missed at ' + t)
     }
   }
+})
+
+test('small skirmishes use the fitted rider knife and pale legion sword after leaving any army', () => {
+  const { field, figures } = fixture()
+  for (const pair of arrangeFronts().flat()) for (const w of [pair.a, pair.b]) {
+    assert.equal(w.troop, w.pale ? 'guard' : 'rider')
+    assert.ok(Math.abs(w.scale * w.reach * 1.215 - (w.pale ? .789 : .4815)) < .002)
+  }
+  const initial = figures.material.uniforms.armour.value
+  field.setArmy('heavy')
+  field.setArmy(undefined)
+  assert.deepEqual(figures.material.uniforms.armour.value, initial)
+  field.dispose()
 })
