@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
 import type { Actor, CombatEvent, Match } from '../src/shared.ts'
+import { BLADE, bladePose } from '../src/combat/path.ts'
 import { createImpacts } from '../src/impact/index.ts'
 
 const step = 1 / 120
@@ -40,7 +41,7 @@ function fixture() {
     }), match)
   }
   function update(dt = step) { fx.update(dt, camera) }
-  return { scene, fx, update, player, target, trail, flying, stains, strike }
+  return { scene, fx, match, update, player, target, trail, flying, stains, strike }
 }
 
 test('only blade contact emits a spray, and a lethal hit emits it once, even during hit-stop', () => {
@@ -92,6 +93,52 @@ test('each strike directs its spray, yaw rotates it, and droplets fall under gra
   assert.ok(meanDisplacement('overhead', 0).y < -0.2)
   assert.ok(meanDisplacement('rise', 0).y > 0.05)
   assert.ok(meanDisplacement('thrust', 0).z < -0.1)
+  assert.ok(meanDisplacement('sweep', 0).x < -0.1)
+  assert.ok(meanDisplacement('reverse', 0).x > 0.1)
+  assert.ok(meanDisplacement('collar', Math.PI / 2).z > 0.1)
+})
+
+test('all particles start at the exact blade crossing, including a broken guard', () => {
+  const { fx, match, update, player, target, flying } = fixture()
+  fx.blade(target, new THREE.Vector3(-.2, 1.31, .12), new THREE.Vector3(.2, 1.31, .12), step)
+  update()
+  const contact = new THREE.Vector3(.07, 1.52, -.09)
+  for (const type of ['hit', 'break', 'block', 'parry'] as const) {
+    fx.event(Object.freeze({ type, source: player.id, target: target.id, attack: 'collar',
+      yaw: 0, x: contact.x, y: contact.y, z: contact.z }), match)
+  }
+  update(0)
+  const center = flying.geometry.getAttribute('center')
+  const style = flying.geometry.getAttribute('style')
+  const counts = [0, 0, 0]
+  for (let i = 0; i < flying.geometry.instanceCount; i++) {
+    counts[style.getX(i)]++
+    assert.ok(new THREE.Vector3().fromBufferAttribute(center, i).distanceTo(contact) < 1e-6)
+  }
+  assert.equal(counts[2], 3)
+  assert.ok(counts[0] && counts[1])
+})
+
+test('the spray follows the contact point around a moving sweep, even with no rendered pose', () => {
+  function travel(t: number, forward = 0) {
+    const { player, fx, match, update, flying } = fixture()
+    player.attack = 'sweep'
+    player.phaseT = t
+    player.vz = -forward
+    const pose = bladePose('sweep', t, BLADE.rider.length)
+    const contact = new THREE.Vector3(0, .5, 0)
+      .applyEuler(new THREE.Euler((pose.elevation - 90) * Math.PI / 180, pose.yaw, 0, 'YXZ'))
+      .add(new THREE.Vector3(pose.x, pose.y, pose.z + player.z))
+    fx.event({ type: 'hit', attack: 'sweep', source: 0, target: 1,
+      x: contact.x, y: contact.y, z: contact.z, yaw: 0 }, match)
+    update(.05)
+    const center = flying.geometry.getAttribute('center')
+    return new THREE.Vector3().fromBufferAttribute(center, 0).sub(contact)
+  }
+  const early = travel(.29), late = travel(.57)
+  assert.ok(early.x < -.1 && late.x < -.1)
+  assert.ok(early.z < -.05 && late.z > .05, 'the cast must turn with the broad arc')
+  assert.ok(travel(.42, 5).z < travel(.42).z - .025, 'the lunge carries the spray forward')
 })
 
 test('coarse and fine simulation steps put each stain at the same landing point', () => {
@@ -285,5 +332,57 @@ test('a rapid change of camera cannot smear a view-model jump across a swing', (
   update()
   fx.blade(player, base, new THREE.Vector3(-.23, 1.35, .79), step)
   update()
+  assert.ok(!trail.visible)
+})
+
+test('a deflected blade leaves a short fading edge without tracing the rebound', () => {
+  const { fx, player, update, trail } = fixture()
+  player.attack = 'reverse'
+  function sample(x: number) {
+    fx.blade(player, new THREE.Vector3(x, 1.5, .5), new THREE.Vector3(x, 1.1, .2), step)
+    update()
+  }
+  sample(0)
+  sample(.17)
+  assert.ok(trail.visible)
+  const n = trail.geometry.drawRange.count
+  player.bladeClash = { attack: 'reverse', phaseT: player.phaseT }
+  sample(.04)
+  assert.equal(trail.geometry.drawRange.count, n)
+  update(.048)
+  assert.ok(!trail.visible)
+})
+
+test('a short release does not redraw old arcs or double back between uneven samples', () => {
+  const { fx, player, update, trail } = fixture()
+  player.attack = 'collar'
+  const xyz = trail.geometry.getAttribute('position')
+  function draw(x: number, dt: number) {
+    fx.blade(player, new THREE.Vector3(x, 1.51, .53), new THREE.Vector3(x, 1.51, 0), dt)
+    update(dt)
+  }
+  draw(0, step)
+  draw(.16, step)
+  const n = trail.geometry.drawRange.count * 4 / 6
+  const start = xyz.array.slice(0, n * 3)
+  draw(.22, 2 * step)
+  const end = trail.geometry.drawRange.count * 4 / 6 - n
+  assert.ok(n > 0 && end > 0)
+  assert.deepEqual(xyz.array.slice(end * 3, (end + n) * 3), start)
+  for (let i = 2; i < end; i += 2) {
+    assert.ok(xyz.getX(i) >= xyz.getX(i - 2), 'the blade must keep moving forward')
+  }
+})
+
+test('a small view switch with a different blade scale also cuts the trail', () => {
+  const { fx, player, update, trail } = fixture()
+  function sample(x: number, length: number) {
+    fx.blade(player, new THREE.Vector3(x, 1, length), new THREE.Vector3(x, 1, 0), 2 * step)
+    update(2 * step)
+  }
+  sample(0, .532)
+  sample(.16, .532)
+  assert.ok(trail.visible)
+  sample(.25, .484)
   assert.ok(!trail.visible)
 })
