@@ -5,7 +5,7 @@ import type { Finish, Part, Tailor } from './tailor'
 
 export const lengths = { cloth: 1.025, tail: 0.873 }
 type Chain = keyof typeof lengths
-type Cut = 'rider' | 'captain'
+type Cut = 'rider' | 'heavy'
 const { sin, cos, exp } = Math
 const ease = MathUtils.smoothstep
 
@@ -98,8 +98,8 @@ function wrap(u: number, v: number, lord: boolean) {
  * lower lip hides the two attachments and casts a shadow on the gathers. */
 function yoke(u: number, v: number) {
   const w = 2 * u - 1, arch = 1 - w * w
-  const drop = 0.12 + 0.131 * arch - 0.042 * w + 0.019 * sin(7 * u - 0.74)
-  const x = w * (0.144 + 0.095 * ease(v, 0, 0.72)) - 0.009 * v
+  const drop = 0.081 + 0.107 * arch - 0.042 * w + 0.019 * sin(7 * u - 0.74)
+  const x = w * (0.128 + 0.076 * ease(v, 0, 0.72)) - 0.009 * v
   const s = v + (0.088 * w + 0.083 * sin(5 * u + v)) * sin(Math.PI * v)
   const fold = 0.021 * pleat(s - 0.19, 0.143) + 0.023 * pleat(s - 0.435 - 0.12 * w, 0.095)
     + 0.017 * pleat(s - 0.707 + 0.078 * sin(u * 5), 0.086)
@@ -107,7 +107,7 @@ function yoke(u: number, v: number) {
     - 0.015 * falloff(u + v * 0.14 - 0.372, 0.028) * falloff(v - 0.43, 0.33)
     + 0.006 * sin(36 * s + 6 * u) + 0.003 * cos(15 * s - 31 * u)
   const y = 0.042 - 0.054 * w * w - drop * v ** 1.27 + fold * cos(1.57 * v)
-  const z = -0.173 + 0.274 * (1 - (1 - v) ** 3) - (0.151 - 0.044 * v) * w * w
+  const z = -0.173 + 0.224 * (1 - (1 - v) ** 3) - (0.151 - 0.044 * v) * w * w
     + fold * sin(1.57 * v) - 0.084 * w ** 8 * ease(v, 0.3, 0.88) - 0.008 * ease(v, 0.934, 1)
   return point('cloth', x, y, z, 0.97 + 16 * fold - 0.27 * ease(v, 0.938, 1) - 0.39 * (1 - ease(v, 0.13, 0.33)))
 }
@@ -123,7 +123,7 @@ function binding(g: Tailor, cols: number, mat: Finish) {
     return point('cloth', a.x, a.y - dy, a.z + dz, shade)
   })
   // A line of short, sun-bleached pick stitches follows the folded binding.
-  const yarn = cloth(0xc9a77a)
+  const yarn = cloth(0x615d54)
   for (let i = 1; i < cols - 1; i++) {
     const a = yoke(1 - i / cols, 1), b = yoke(1 - (i + 1) / cols, 1)
     const wear = thread(i / cols)
@@ -170,24 +170,49 @@ function fringe(g: Tailor, chain: Chain, panel: Surface, cols: number, mat: Fini
   }
 }
 
-export function cutMantle(g: Tailor, kind: Cut) {
-  const p = kit[kind], lord = kind === 'captain'
-  const face = lord ? p.textile : cloth(0xab9070)
-  const lining = lord ? p.lining : cloth(0x87674a)
-  const bindingDye = lord ? cloth(0xbf6e3c) : cloth(0x997753)
-  g.at('cloth0')
-  // Reverse U so the outward normals used for contact shade face the camera.
+// Short paired shoulder ties leave the shaped back and spinal closures
+// uncovered. Each half folds over the attachment and settles independently.
+function ties(g: Tailor) {
+  const p = kit.rider
   for (const chain of ['cloth', 'tail'] as const) {
     const tail = chain === 'tail'
-    const pattern = tail ? wrap : cloak
-    const surface: Surface = (u, v) => pattern(u, v, lord)
-    const cols = tail ? 22 : 70, rows = tail ? 26 : 36
-    const width = tail ? 0.16 : 0.63, mat = tail ? lining : face
-    g.panel(mat, cols, rows, width, lengths[chain], (u, v) => surface(1 - u, v))
-    selvage(g, chain, surface, rows, tail ? face : p.lining)
-    fringe(g, chain, surface, cols, mat, lord ? 0.38 : 1)
+    const fabric = tail ? p.lining : p.textile
+    const cols = tail ? 16 : 28, rows = tail ? 24 : 37
+    const surface: Surface = (u,v) => {
+      const t = 2*u-1
+      const y = -.023 - v*(tail ? .453 : .623) + .032*v*t + .013 * v**8 * thread(u)
+      const twist = .7*v + .23 * sin(6.2*v)
+      const w = (tail ? .025 : .05) * (.46 + .54*ease(v,0,.29))
+      const x = -.101 + t*w*cos(twist) - .021*v + .011*sin(9*v) + (tail ? .034 : 0)
+      const roll = .006*sin(17*u+.88*sin(3*v)) + .0037*cos(28*u-v*6.2)
+      const z = -.113 + .099*ease(v, .006, .19) + roll + t*w*sin(twist)
+        + (tail ? .013 : 0) + .007*v*sin(17*v)
+      return point(chain,x,y,z,.73 + roll*29 + .14*sin(8*u+3*v) - .18*t**8)
+    }
+    g.panel(fabric,cols,rows,tail ? .055 : .11,tail ? .453 : .623,(u,v)=>surface(1-u,v))
+    selvage(g,chain,surface,rows,p.lining)
+    fringe(g,chain,surface,cols,fabric,.49)
   }
-  const cols = 44
-  g.panel(p.textile, cols, 29, 0.54, 0.36, (u, v) => yoke(1 - u, v))
-  binding(g, cols, bindingDye)
+}
+
+export function cutMantle(g: Tailor, kind: Cut) {
+  g.at('cloth0')
+  if (kind === 'rider') return ties(g)
+  const p = kit.heavy
+  for (const chain of ['cloth', 'tail'] as const) {
+    const tail = chain === 'tail'
+    const surface: Surface = (u,v) => {
+      const cut = tail ? wrap(u,v,false) : cloak(u,v,false)
+      // Both layers begin inside the shoulder roll, above the first free row.
+      return point(chain, cut.x*.914, cut.y+.046, cut.z*.792, cut.light)
+    }
+    const cols = tail ? 20 : 58, rows = tail ? 24 : 32
+    const mat = tail ? p.lining : p.textile
+    g.panel(mat, cols, rows, tail ? .132 : .57, lengths[chain], (u, v) => surface(1 - u, v))
+    selvage(g, chain, surface, rows, tail ? p.textile : p.lining)
+    fringe(g, chain, surface, cols, mat, 1)
+  }
+  const cols = 36
+  g.panel(p.textile,cols,22,.48,.312,(u,v)=>yoke(1-u,v))
+  binding(g,cols,p.lining)
 }
