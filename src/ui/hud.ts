@@ -186,7 +186,8 @@ export class Hud {
       c.restore()
       return
     }
-    if (locked) {
+    const clearOfReticle = !this.prefs.crosshair || Math.hypot(center.x - this.width / 2, center.y - this.height / 2) > 34 * this.unit
+    if (locked && clearOfReticle) {
       c.save()
       c.translate(center.x, center.y)
       c.scale(this.unit, this.unit)
@@ -236,6 +237,50 @@ export class Hud {
       c.lineTo(x + sign * 8 * this.unit, y + 10 * this.unit)
       c.stroke()
     }
+  }
+
+  /** Screen-space sight. Keep an open gap around the point so the blade
+   * stays readable against both dark armor and backlit sand. */
+  private sight(player: Actor) {
+    if (!this.prefs.crosshair) return
+    const c = this.ctx
+    const guarding = player.action === 'guard'
+    const gap = guarding ? 6 : player.sprinting ? 8 : 5.3
+    const color = player.riposte > 0 ? '#ffd486' : '#fffdf0'
+    c.save()
+    c.translate(this.width * .5, this.height * .5)
+    c.scale(this.unit, this.unit)
+    c.lineCap = 'round'
+    c.beginPath()
+    for (let i = 0; i < 4; i++) {
+      c.moveTo(gap, 0)
+      c.lineTo(gap + 5.3, 0)
+      c.rotate(Math.PI / 2)
+    }
+    c.lineWidth = 3.7
+    c.strokeStyle = '#21170eb8'
+    c.stroke()
+    c.lineWidth = 1.8
+    c.strokeStyle = color
+    c.stroke()
+    c.beginPath()
+    c.arc(0, 0, 1.85, 0, Math.PI * 2)
+    c.strokeStyle = '#251707bd'
+    c.lineWidth = 2.3
+    c.stroke()
+    c.fillStyle = color
+    c.fill()
+    if (guarding) {
+      c.beginPath()
+      c.arc(0, 0, 14, 0.22 * Math.PI, .78 * Math.PI)
+      c.strokeStyle = '#24130790'
+      c.lineWidth = 3.6
+      c.stroke()
+      c.lineWidth = 1.8
+      c.strokeStyle = color
+      c.stroke()
+    }
+    c.restore()
   }
 
   private drawImpact(rig: CameraRig) {
@@ -294,5 +339,6 @@ export class Hud {
     const foe = rig.target(match)
     for (const actor of match.actors) this.enemy(actor, match, rig, foe)
     this.drawImpact(rig)
+    this.sight(match.player)
   }
 }

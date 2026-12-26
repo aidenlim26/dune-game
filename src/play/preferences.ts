@@ -11,6 +11,7 @@ export interface Preferences {
   sensitivity: number
   sharpness: number
   shake: number
+  crosshair: boolean
   blood: boolean
   reducedFlash: boolean
   fps: boolean
@@ -20,7 +21,7 @@ export interface Preferences {
 
 export const defaultSettings: Readonly<Preferences> = {
   difficulty: 'veteran', view: 'chase', quality: 'high',
-  volume: 72, sensitivity: 45, shake: 65, sharpness: 60, blood: true,
+  volume: 72, sensitivity: 45, shake: 65, sharpness: 60, crosshair: true, blood: true,
   reducedFlash: false, fps: false, hints: true, invertY: false,
 }
 const KEY = 'windscar.prefs.1'
@@ -38,7 +39,7 @@ export function validateSettings(raw: unknown, reducedMotion = false): Preferenc
       base[key] = Math.max(0, Math.min(100, Math.round(value)))
     }
   }
-  for (const key of ['blood', 'reducedFlash', 'fps', 'hints', 'invertY'] as const) {
+  for (const key of ['crosshair', 'blood', 'reducedFlash', 'fps', 'hints', 'invertY'] as const) {
     if (typeof prefs[key] === 'boolean') base[key] = prefs[key]
   }
   base.difficulty = oneOf(prefs.difficulty, ['recruit', 'veteran', 'master'], base.difficulty)

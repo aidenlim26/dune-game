@@ -133,17 +133,21 @@ h2 {
   font-size: clamp(15px, 2.12vh, 28px);
 }
 .panel h2 { font-size: clamp(34px, 6.5vh, 82px); margin: 0 0 4vh }
+#controls { padding-block: 5.5vh 2.8vh }
+#controls h2 { margin-bottom: 3.2vh }
+#controls .tip { margin-top: 3.4vh }
+#controls .back { margin-top: 2.9vh }
 .panel h3 { font-size: .9em; font-weight: 600; letter-spacing: .23em; text-transform: uppercase; color: var(--gold); margin-bottom: 1.25vh }
 .manual { display: grid; grid-template-columns: 1fr 1fr; gap: 6vw; width: min(73vw, 121vh) }
 .manual dl + h3 { margin-top: 3.8vh }
 .manual dl>div, .options label {
   display: flex; align-items: center; gap: 1em;
-  min-height: max(31px, 4.6vh); border-bottom: 1px solid #eed9b52b;
+  min-height: max(23px, 3.88vh); border-bottom: 1px solid #eed9b52b;
 }
 .manual dd { margin-left: auto; text-align: right; color: var(--gold); font-weight: 600; font-size: .94em; letter-spacing: .035em }
 .tip { color: #e7dacc; margin: 4.4vh 0 0; max-width: 75vw; line-height: 1.5 }
 .options { width: min(51vw,76vh) }
-.options label { min-height: max(34px,5.6vh) }
+.options label { min-height: max(32px,5.09vh) }
 .options input, .options select { margin: 0 0 0 auto }
 .options select { border: none; background: #221910; padding: .15em .45em .15em .6em; text-align: right; color: var(--gold) }
 .options input[type='checkbox'] { width: 1em; height: 1em }
@@ -188,7 +192,12 @@ h2 {
   left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap;
   font-size: 1.1em; letter-spacing: .065em;
 }
-#hint { bottom: 13vh; background: linear-gradient(90deg, transparent, #1a130fd1 15% 85%, transparent); padding: .46em 3.7em .55em; color: #fff7e8 }
+#hint {
+  left: 3.5vw; transform: none; text-align: left;
+  bottom: calc(5.4vh + 3.9em); font-size: 1.03em;
+  background: linear-gradient(90deg, #1a130fb8, #1a130f89 81%, transparent);
+  padding: .45em 2.7em .53em .58em; color: #fff7e8;
+}
 #hint:empty, #notice:empty { display:none }
 #hint kbd { display: inline-block; font-family: var(--body); font-size: .95em; font-weight: 600; padding: .03em .45em .09em; border: 1px solid #f9d29a; color:#ffe4b7; margin-right: .54em; text-transform: uppercase }
 #feedback { top: 64%; color: #fff2d6; text-transform: uppercase; font-size: .94em; letter-spacing: .21em; font-weight: 600 }
@@ -216,7 +225,7 @@ h2 {
   .score dd { font-size: 2em }
   .difficulty { gap: .6em }
   h2 { font-size: 9vw }
-  #hint { font-size: 13px; white-space: normal; width: 95vw }
+  #hint { font-size: 13px; white-space: normal; max-width: 91vw }
   #notice { bottom: 16vh }
   #ability { gap: .3em }
   #vitals { gap: .4em }
