@@ -1,4 +1,4 @@
-import type { Attack } from '../shared.ts'
+import { companion, type Attack } from '../shared.ts'
 import type { Fighter } from './fighter.ts'
 import { clamp, heading, signedAngle, steer } from './geometry.ts'
 import { MOVES, ROLE, ROLL_COST, SKILL } from './moves.ts'
@@ -35,16 +35,21 @@ export class Opponent {
   private readonly skill
 
   constructor(
-    readonly fighter: Fighter, player: Fighter, now: number, delay: number,
+    readonly fighter: Fighter, private target: Fighter, now: number, delay: number,
     private readonly random: () => number,
   ) {
-    this.x = player.x
-    this.z = player.z
+    this.x = target.x
+    this.z = target.z
     this.side = fighter.id % 2 ? -1 : 1
     this.pivotAt = now + 1.7 + random()
     this.advanceAfter = now + delay
     this.role = ROLE[fighter.kind]
     this.skill = SKILL[fighter.difficulty]
+  }
+
+  brace(until: number) {
+    this.fighter.guard(true, false)
+    this.braceUntil = this.defensiveUntil = until
   }
 
   private defend(now: number, player: Fighter, distance: number) {
@@ -89,6 +94,14 @@ export class Opponent {
 
   observe(now: number, player: Fighter) {
     const f = this.fighter
+    // Attack sequences are local to each rider. A new threat needs a fresh
+    // sighting and cannot inherit a defence roll or aim from the previous one.
+    if (this.target !== player) {
+      this.target = player
+      this.seeAt = now
+      this.lastSight = this.noticedAttack = -1
+      this.lastThreat = this.plan = this.redirect = null
+    }
     if (now < this.seeAt || f.hp <= 0) return
     this.seeAt = now + 0.085 + this.random() * 0.046
     const dx = player.x - f.x
@@ -141,7 +154,10 @@ export class Opponent {
       if (f.stamina < MOVES[this.plan].cost) return Infinity
     }
     const move = MOVES[this.plan]
-    const trigger = Math.min(2.35, move.reach + move.lunge + 0.17)
+    // The wings step out between cuts. Close a little farther before
+    // committing or both blades repeatedly whistle past each other.
+    const margin = companion(this.target) ? 0.05 : 0.17
+    const trigger = Math.min(2.35, move.reach + move.lunge + margin)
     if (d > trigger) return Infinity
     // A fresh fighter eventually outranks a pair of alternating flankers.
     const rested = clamp((now - this.advanceAfter) * 0.6, 0, 1.1)
@@ -226,8 +242,7 @@ export class Opponent {
     // long before contact, rather than appearing only after the player swings.
     if (f.kind === 'heavy' && f.action === 'idle' && this.canSee && !this.flanking &&
         d < 2.74 && now >= this.braceAfter && f.stamina >= 35 && f.riposte <= 0) {
-      f.guard(true, false)
-      this.braceUntil = this.defensiveUntil = now + 0.85
+      this.brace(now + 0.85)
       this.braceAfter = now + 3.4
     }
     const defending = now < this.defensiveUntil && f.riposte <= 0
@@ -242,7 +257,7 @@ export class Opponent {
     // Everyone closes into reach. The heavy holds the centre and the others
     // move away from occupied attack angles, even before bodies would touch.
     const standOff = defending && now < this.braceUntil ? 1.51 :
-      waiting || defending ? 2.33 : this.plan === 'reverse' ? 1.26 : 1.42
+      waiting || defending ? 2.33 : this.plan === 'reverse' || companion(this.target) ? 1.26 : 1.42
     let towards = clamp((d - standOff) * 2.45, -1.88, this.role.speed)
     let lateral = this.side * (f.kind === 'captain' ? 0.94 : 0.53)
     if (this.canSee && f.kind !== 'heavy') {
