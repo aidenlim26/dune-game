@@ -4,12 +4,13 @@ import { citadel, flags } from './keep.ts'
 import { escarpments, scree } from './stone.ts'
 import { SUN_DIR, groundGeometry } from './field.ts'
 import { palette, groundMaterial } from './materials.ts'
-import { skyProbe, skyDome, blowingSand, drift, smoke } from './sky.ts'
+import { skyDome, blowingSand, drift, smoke } from './sky.ts'
+import { createLighting, type WorldQuality } from './keylight.ts'
 
 export { SUN_DIR }
 export { elevation as groundHeight } from './field.ts'
 export { canStage } from './stone.ts'
-export type WorldQuality = 'low' | 'medium' | 'high'
+export type { WorldQuality }
 
 export function createWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   const previous = {
@@ -19,24 +20,14 @@ export function createWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   const world = new THREE.Group()
   world.name = 'The Salt Pass'
   const p = palette(renderer)
-  const probe = skyProbe()
+  const lighting = createLighting()
+  const { sun, sky, probe } = lighting
   scene.environment = probe
   scene.environmentIntensity = 0.52
   scene.fog = new THREE.FogExp2(0xf6c492, 0.0085)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
 
-  const sun = new THREE.DirectionalLight(0xffdeb1, 5.05)
-  sun.name = 'Low sun'
-  sun.position.copy(SUN_DIR).multiplyScalar(64)
-  sun.castShadow = true
-  sun.shadow.bias = -0.000085
-  sun.shadow.normalBias = 0.014
-  sun.shadow.radius = 1.7
-  Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 12, bottom: -12, near: 1, far: 109 })
-  sun.shadow.camera.updateProjectionMatrix()
-  const sky = new THREE.HemisphereLight(0xd5e5ff, 0xe5ab79, 1.12)
-  sky.name = 'Sky and bounce'
   const ground = new THREE.Mesh(groundGeometry(), groundMaterial(p))
   ground.name = 'Windward dunes'
   ground.receiveShadow = true
@@ -50,9 +41,7 @@ export function createWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   scene.add(world)
 
   function setQuality(quality: WorldQuality) {
-    const size = quality === 'high' ? 2048 : quality === 'medium' ? 1536 : 1024
-    sun.shadow.mapSize.set(size, size)
-    sun.shadow.radius = quality === 'low' ? 1.2 : 1.7
+    lighting.setQuality(quality)
     p.uniforms.detail.value = quality === 'low' ? 0 : 1
     grains.visible = quality !== 'low'
     veils.geometry.setDrawRange(0, quality === 'low' ? 26 * 6 : Infinity)
