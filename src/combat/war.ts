@@ -24,7 +24,7 @@ const ARMY: readonly Slot[] = [
 // Divide out the duel role multiplier once. Contact applies it on every hit.
 const TROOPS = {
   rider:   { hp: 40, damage: 0.34 },
-  guard:   { hp: 124, damage: 0.30 },
+  guard:   { hp: 124, damage: 0.32 },
   heavy:   { hp: 132, damage: 0.29 },
   captain: { hp: 114, damage: 0.24 },
 }

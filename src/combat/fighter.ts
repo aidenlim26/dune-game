@@ -36,6 +36,7 @@ export class Fighter implements Actor {
   progress = 0
   phase: Phase = 'none'
   phaseT = 0
+  drawIn = 0
   moveYaw = 0
   hitYaw = 0
   hitAge = 10
@@ -198,6 +199,7 @@ export class Fighter implements Actor {
     this.nextBackcut = attack === 'cut' || attack === 'collar' || attack === 'sweep'
     this.combo = 1.04
     this.contacted.clear()
+    this.drawIn = 0
     this.deflected = false
     this.sequence++
     this.spend(quick ? 0 : data.cost + (drive ? 6 : 0))

@@ -94,19 +94,23 @@ export const ROLE = {
 // The arm crosses the center at 42% of release. Use a single continuous
 // function so opposite cuts mirror and the contact frame follows the rig.
 export function bladeYaw(move: Move, t: number) {
-  const u = clamp(t)
+  // On emergence the wrist snaps up as the lead boot breaks the surface.
+  const release = move === MOVES.rise ? .024 * smooth((t - .019) / .057) * (1 - smooth(t / .274)) : 0
+  const u = clamp(t + release)
   return move.sweep * Math.PI / 180 * (2 * smooth(u / (0.72414 + u * 0.27586)) - 1)
 }
 
-export function sweepReach(move: Move, yaw: number, phase: number) {
+export function sweepReach(move: Move, yaw: number, phase: number, drawIn = 0) {
   const compact = move === MOVES.cut || move === MOVES.backcut
-  const chamber = compact ? 0.095 * (1 - smooth(phase / 0.12)) : 0
-  return move.reach - 0.087 * (yaw / (move.sweep * Math.PI / 180)) ** 2 - chamber
+  const chamber = compact ? 0.095 * (1 - smooth(phase / 0.12))
+    : move === MOVES.rise ? 0.04 * (1 - smooth(phase / 0.073)) : 0
+  const tucked = drawIn * smooth((phase - .105) / .179) * (1 - smooth((phase - .565) / .304))
+  return move.reach - tucked - 0.087 * (yaw / (move.sweep * Math.PI / 180)) ** 2 - chamber
 }
 
-export function bladeReach(attack: Attack, t: number) {
+export function bladeReach(attack: Attack, t: number, drawIn = 0) {
   const move = MOVES[attack]
-  if (move.sweep) return sweepReach(move, bladeYaw(move, t), t)
+  if (move.sweep) return sweepReach(move, bladeYaw(move, t), t, drawIn)
   // At the start of an overhead the weapon points into the air. The edge
   // must descend to shoulder height before its forward reach can count.
   if (attack === 'overhead' && t < 0.45) return move.reach * smooth((t - 0.16) / 0.29)
