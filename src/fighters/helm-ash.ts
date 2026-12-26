@@ -5,7 +5,7 @@ import { panel, stud, tape, type Cut } from './harness'
 const { sin, cos, abs, PI } = Math
 const p = kit.heavy
 const ceramic = hide(0x161718)
-const bright = metal(0x979996)
+const bright: Finish = [0xa3a9a7, .285, .74]
 const seal = metal(0x292829)
 const screen: Finish = [0x202324, .213, .58, grain.mesh]
 
@@ -39,6 +39,25 @@ export function ash(g: Tailor) {
   panel(g, p.shell, neck, .636, .081, 34, 4, .008)
   for (const v of [.12, .82]) tape(g, p.edge, neck, [.018, v], [.982, v], .039, .002, 33)
   for (const s of [-1, 1]) {
+    // A two-piece cowl seats the lens against the receiver. Its angled
+    // ears appear in silhouette at the temples, just above the air line.
+    const yoke: Cut = (u,v,d) => {
+      const q = s > 0 ? u : 1-u
+      const a = .212 + .507*q - .068*v
+      const r = .111 - .009*v + d
+      return [s*r*sin(a), -.046 + .035*q - v*(.026+.021*q),
+        -cos(a)*(r+.033) - .008*v]
+    }
+    panel(g, p.shell, yoke,.083,.045,7,4,.006)
+    tape(g, p.edge,yoke,[.047,.108],[.953,.108],.043,.001,8)
+    tape(g, seal,yoke,[.116,.72],[.884,.72],.094,.001,8)
+    for (let i=0;i<3;i++) {
+      const a = s * (2.105 - .154*i)
+      const t = .884 + i * .232
+      const r = .112 * sin(t)
+      g.case(seal, [r*sin(a), .143 * cos(t), -r*1.224*cos(a)], [.01,.009,.008], -a)
+      stud(g, p.edge, [(r+.008)*sin(a),.143*cos(t),-(r+.008)*1.224*cos(a)],.0036,a)
+    }
     const rail: Point[] = [[s * .025, -.089, -.149], [s * .043, -.094, -.137],
       [s * .062, -.086, -.119], [s * .077, -.066, -.102], [s * .096, -.055, -.065],
       [s * .105, -.046, -.028], [s * .106, -.044, .003], [s * .098, -.036, .054],
