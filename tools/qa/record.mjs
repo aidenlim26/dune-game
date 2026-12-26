@@ -6,7 +6,8 @@ import { browse } from './browse.mjs'
 // Capture the game canvas and the game's own Web Audio mix. This does not
 // request a microphone, desktop capture, or access to an existing profile.
 const take = process.argv[2] ?? 'ambush'
-assert.ok(['ambush', 'duel', 'battle', 'eyes', 'wide', 'footwork', 'rush'].includes(take))
+const army = ['guard', 'heavy', 'captain'].includes(take)
+assert.ok(army || ['ambush', 'duel', 'battle', 'eyes', 'wide', 'footwork', 'rush'].includes(take))
 const label = 'record-' + take
 const early = (take === 'ambush' || take === 'footwork')
 const duelist = take === 'duel' || take === 'eyes'
@@ -89,7 +90,10 @@ await browse(label, async ({ page, state, click, press, screen, until, output, j
   await page.locator('#pref-sharpness').fill('73')
   await page.locator('#pref-hints').uncheck()
   await click('back')
-  if (duelist || take === 'ambush') {
+  if (army) {
+    await click('armies')
+    await click(take)
+  } else if (duelist || take === 'ambush') {
     await click('duel')
     await click(take === 'ambush' ? 'guard' : 'captain')
   } else await click(take === 'rush' ? 'rush' : 'battle')
@@ -116,8 +120,8 @@ await browse(label, async ({ page, state, click, press, screen, until, output, j
       if (key === 'sweep') await page.keyboard.up('Shift')
     } else await press(key)
   }
-  const moves = take === 'eyes' ? ['r', 'z', 'q', 'sweep', 'r', 'cut'] :
-    take === 'duel' ? ['sweep', 'r', 'z', 'cut', 'z', 'r'] : ['z', 'r', 'sweep', 'cut', 'r', 'q']
+  const moves = take === 'eyes' ? ['r', 'e', 'q', 'sweep', 'r', 'cut'] :
+    take === 'duel' ? ['sweep', 'r', 'e', 'cut', 'e', 'r'] : ['e', 'r', 'sweep', 'cut', 'r', 'q']
   while (true) {
     await until(old => window.windscar().time - old > .015 || window.windscar().screen !== 'playing', step)
     const s = await state()
@@ -131,7 +135,7 @@ await browse(label, async ({ page, state, click, press, screen, until, output, j
     }
     if (s.screen !== 'playing' || s.time > 38) break
     if (take === 'ambush') {
-      if (s.time > .82 && !s.player.cooldown) await press('e')
+      if (s.time > .82 && !s.player.cooldown) await press('z')
       continue
     }
     if (take === 'footwork' && !rolled) {
@@ -160,7 +164,7 @@ await browse(label, async ({ page, state, click, press, screen, until, output, j
     await advance(!dive && gap > 1.13)
     if (!['idle','guard'].includes(s.player.action) && !(s.player.phase === 'recover' && s.player.phaseT > .57)) continue
     if (step - last < .29) continue
-    if (dive) await press('e')
+    if (dive) await press('z')
     else if (enemy.action === 'guard' && gap < 1.46 && !counter) await press('f')
     else if (gap < 1.61) await strike(moves[swing++ % moves.length])
     else if (gap < 2.15 && !duelist) await press('q')
