@@ -6,7 +6,7 @@ Only a confirmed hit or guard break leaves a mark. The [combat event](../src/sha
 | --- | --- |
 | Shift + left click · Sweep | A broad, low score across the belt and pouches, with a longer wipe along the cutting edge. If the target ducks, the same attack can catch a higher plate. |
 | R · Reverse | A short diagonal score with a gap before the last nick. The blade chips lean in the direction of the draw. |
-| Z · Collar | A nearly level scrape on the upper armour. A lateral hit can also nick the near shoulder. A raised shoulder can sit beside the helmet during windup. |
+| E · Collar | A nearly level scrape on the upper armour. A lateral hit can also nick the near shoulder. A raised shoulder can sit beside the helmet during windup. |
 | High contact | A short dry chip on a helmet plate or visor. On the hooded rider the mark stays on the collar. |
 
 The [brush](../src/wear/paint.ts) tapers the two ends of a cut. The shader uses the material and bevel values already on the mesh to expose brighter chips where a stroke crosses a rivet or buckle. The fittings remain attached. All damage is cosmetic. A contact selects a surface by joint and height, so the mark can span multiple overlapping pieces on that joint.
@@ -44,4 +44,4 @@ node tools/wear/capture.mjs
 
 The [Chrome check](../tools/wear/capture.mjs) writes comparisons to `.playtest/wear-v2-contacts/studio/`. Compare `clean-gear.png`, `helmet.png`, `collar.png`, `reverse.png` and `sweep.png` in order. The contacts accumulate. Compare `turned.png` with `sweep.png` to check that only the helmet mark follows the head. The test also checks redraw after release, the blood toggle, disposal and a second fighter sharing the same geometry. Its 150-contact timing measures both brush calls together and excludes rendering.
 
-For a live check, enter battle, lock on with Tab and strike at close range. Press V after contact to inspect the blade. Restart between attacks to isolate the marks. Use the blood setting to check that dry chips remain.
+For a live check, choose The Salt Pass, lock on with Tab and strike at close range. Press V after contact to inspect the blade. Restart between attacks to isolate the marks. Use the blood setting to check that dry chips remain.

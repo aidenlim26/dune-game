@@ -24,8 +24,9 @@
       <h1><img src="/title.svg" alt="Windscar"></h1>
     </div>
     <nav class="menu" aria-label="Main menu">
-      <button data-do="battle" id="begin">Enter battle</button>
+      <button data-do="armies" id="begin">Army clash <span class="formation">12 v 12</span></button>
       <button data-do="rush">Breakthrough <span class="formation">3 v 5</span></button>
+      <button data-do="battle">The Salt Pass <span class="formation">3 waves</span></button>
       <button data-do="duel">Practice duel</button>
       <button data-do="gauntlet">Gauntlet</button>
       <button data-do="controls">Controls</button>
@@ -41,6 +42,18 @@
       </div>
     </div>
   </main>
+
+  <section class="screen side" id="armies" hidden>
+    <div class="kicker">Army clash &nbsp; / &nbsp; 12 v 12</div>
+    <h2>Enemy army</h2>
+    <nav class="menu" aria-label="Choose a defending army">
+      <button data-do="guard">Ivory Legion</button>
+      <button data-do="heavy">Ash Guard</button>
+      <button data-do="captain">Vermilion Court</button>
+    </nav>
+    <div class="mode-note" id="army-note" aria-live="polite"></div>
+    <button class="back" data-do="back"><span aria-hidden="true">←</span> Back</button>
+  </section>
 
   <section class="screen side" id="duel" hidden>
     <div class="kicker">Practice duel</div>
@@ -71,6 +84,7 @@
     <h2 id="result-heading" aria-live="polite"></h2>
     <dl class="score">
       <div><dt id="stat-kills-label">Defeated</dt><dd id="stat-kills"></dd></div>
+      <div id="own-score" hidden><dt>Your kills</dt><dd id="stat-own"></dd></div>
       <div><dt>Parries</dt><dd id="stat-parries"></dd></div>
       <div><dt>Time</dt><dd id="stat-time"></dd></div>
     </dl>
@@ -107,7 +121,7 @@
           <div><dt>Sprint</dt><dd>Shift</dd></div>
           <div><dt>Roll</dt><dd>Direction + Space</dd></div>
           <div><dt>Backstep roll</dt><dd>Space</dd></div>
-          <div><dt>Sand ambush</dt><dd>E</dd></div>
+          <div><dt>Sand ambush</dt><dd>Z</dd></div>
         </dl>
         <h3>Camera</h3>
         <dl>
@@ -126,7 +140,7 @@
           <div><dt>Heavy strike</dt><dd>Hold left</dd></div>
           <div><dt>Wide sweep</dt><dd>Shift + left click</dd></div>
           <div><dt>Reverse grip</dt><dd>R / mouse 4</dd></div>
-          <div><dt>High cut</dt><dd>Z / mouse 5</dd></div>
+          <div><dt>High cut</dt><dd>E / mouse 5</dd></div>
           <div><dt>Block / timed parry</dt><dd>Right click</dd></div>
           <div><dt>Thrust</dt><dd>Q / wheel up</dd></div>
           <div><dt>Overhead</dt><dd>Wheel down / middle</dd></div>
@@ -199,7 +213,7 @@
       </div>
       <div id="charge">
         <svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="27"/><circle id="cool" cx="30" cy="30" r="27" pathLength="100"/></svg>
-        <b>E</b>
+        <b>Z</b>
       </div>
     </div>
     <div id="feedback" role="status"></div>

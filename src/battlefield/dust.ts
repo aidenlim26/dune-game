@@ -32,7 +32,16 @@ function sandMaterial() {
           vec2 at = origin.xz + right * (st.x * 0.62) - key * along;
           float y = shape[row] + st.x * origin.y;
           mvPosition = viewMatrix * vec4(at.x, y + 0.022, at.y, 1.);
-          dust = vec3(-1.,0.,0.);
+          dust = vec3(-1.,-origin.w,0.);
+        } else if (shape.z != 0.) {
+          // Front-line impacts throw up a low sheet of sand. At the rear,
+          // reinforcements run out of the taller bow wave of their own rank.
+          bool back = shape.z > 0.;
+          vec2 size = back ? vec2(1.69,1.56) : vec2(1.83,0.61);
+          mvPosition = viewMatrix * vec4(origin.xyz,1.);
+          mvPosition.xy += st*size;
+          mvPosition.z += back ? 0.66 : 0.45;
+          dust = vec3(2.+origin.w,shape.x,shape.z);
         } else {
           float age = origin.w;
           float phase = shape.x + 4.4 * age;
@@ -72,7 +81,14 @@ function sandMaterial() {
             smoothstep(-0.56,0.04,st.y) * (1. - smoothstep(0.52,1.,st.y));
           vec2 feet = (st + vec2(0.,0.39)) * vec2(1.02,1.98);
           float contact = max(0., 1. - dot(feet, feet));
-          gl_FragColor = vec4(0.048,0.026,0.024,0.43*contact*contact + 0.29*longShade);
+          gl_FragColor = vec4(0.048,0.026,0.024,(0.43*contact*contact + 0.29*longShade)*dust.y);
+        } else if (dust.x > 1.5) {
+          vec2 p = st * vec2(2.47,2.89) + vec2(dust.x + dust.y, -dust.x);
+          float billow = 0.56*noise(p) + 0.31*noise(2.42*p) + 0.13*noise(6.3*p);
+          float centre = 1.-smoothstep(0.03,1.1,dot(st,st) + (0.5-billow)*0.66);
+          float ground = dust.z > 0. ? -0.50 : -0.27;
+          float fringe = smoothstep(ground,ground+0.31,st.y);
+          gl_FragColor = vec4(vec3(0.92,0.547,0.273)*(0.7+0.57*billow), abs(dust.z)*centre*fringe*0.82);
         } else {
           float age = dust.x;
           vec2 warp = st * vec2(2.7,1.95) + dust.y + vec2(age,-age);
@@ -104,10 +120,16 @@ export function createDust(capacity: number, height: Height) {
   const trails = new Map<Warrior, Float32Array>()
   let count = 0
 
-  function add(w: Warrior, ground: number, time: number, puffs: number) {
+  function add(w: Warrior, ground: number, time: number, level: number) {
     const { x, z } = w
+    const puffs = w.troop ? Math.max(1, level - 1) : level + 1
+    if (w.plume) {
+      origin.setXYZW(count, x, ground + (w.plume > 0 ? 0.77 : 0.15), z, time % 128)
+      shape.setXYZW(count++, w.seed % 5, 0, w.plume, 0)
+    }
+    if (w.presence <= 0) return
     const side = height(x + sun.y * 0.62, z - sun.x * 0.62) - ground
-    origin.setXYZW(count, x, side, z, -1)
+    origin.setXYZW(count, x, side, z, -w.presence * (1 - 0.76 * w.fall))
     for (let row = 0; row < 4; row++) {
       const along = shadowSamples[row]
       shape.array[4 * count + row] = height(x - along * sun.x, z - along * sun.y)
@@ -143,5 +165,9 @@ export function createDust(capacity: number, height: Height) {
     count = 0
   }
 
-  return { mesh, add, flush }
+  function reset() {
+    trails.clear()
+    geometry.instanceCount = count = 0
+  }
+  return { mesh, add, flush, reset }
 }

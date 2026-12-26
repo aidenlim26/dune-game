@@ -1,7 +1,7 @@
 import type { CombatEvent } from '../shared.ts'
 import { opposed } from '../shared.ts'
 import type { Fighter, Notify } from './fighter.ts'
-import { arcTouches, heading, smooth } from './geometry.ts'
+import { arcTouches, heading, offset, smooth } from './geometry.ts'
 import { inGuardCone, previewGuards, riseLegHeight, worldContact } from './intercept.ts'
 import { bladeReach, bladeYaw, BODY_RADIUS, MOVES, ROLE, SKILL, TARGET_DEPTH, targetProfile, touches } from './moves.ts'
 
@@ -46,9 +46,29 @@ export function separate(actors: Fighter[]) {
   }
 }
 
-/** A recoiling torso moves before the feet do. Follow its displacement so
- * a counter-thrust reaches the armour even at point-blank range. */
-function torso(target: Fighter) {
+/** The high draw cut takes the ribs left of the feet, leaving the other
+ * shoulder clear. A heavy punish sweeps across that turned chest. The
+ * pauldron and elbow return to the usual profile before the wrist settles. */
+function collarTorso(target: Fighter) {
+  const t = target.phaseT
+  // Match the braking step in attackPose. At full follow-through the
+  // shoulder midpoint is about 21 cm left, with the chest turned 79°.
+  const brake = t / 0.431
+  const recovering = target.phase === 'recover'
+  const weight = recovering ? 1 - smooth(brake - 0.5) : smooth(t)
+  const stop = recovering ? Math.sin(Math.PI * smooth(brake)) : 0
+  const forward = 0.06 * (Math.sin(Math.PI * weight) - weight ** 3)
+  const shift = offset(-0.21 * weight - 0.035 * stop, forward, target.yaw)
+  return {
+    x: target.x + shift.x, z: target.z + shift.z,
+    yaw: target.yaw + 1.38 * weight + 0.105 * stop,
+  }
+}
+
+function torso(target: Fighter, heavy: boolean) {
+  if (heavy && target.attack === 'collar' && !target.bladeClash &&
+      (target.phase === 'active' || target.phase === 'recover')) return collarTorso(target)
+  // A recoiling torso moves before the feet do.
   if (target.action !== 'stagger') return target
   const recoil = smooth(target.elapsed / (target.bladeClash ? 0.14 : 0.068))
   const recover = 1 - smooth((target.progress - 0.32) / 0.68)
@@ -56,6 +76,7 @@ function torso(target: Fighter) {
   return {
     x: target.x - Math.sin(target.hitYaw) * offset,
     z: target.z - Math.cos(target.hitYaw) * offset,
+    yaw: target.yaw,
   }
 }
 
@@ -64,7 +85,7 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
   const move = MOVES[attack]
   const yaw = heading(center.x - source.x, center.z - source.z)
   const rider = source.kind === 'rider'
-  const power = ROLE[source.kind].damage * (rider ? 1 : SKILL[source.difficulty].damage)
+  const power = source.force * ROLE[source.kind].damage * (rider ? 1 : SKILL[source.difficulty].damage)
   const punish = rider && attack === 'heavy' && target.leavesOpening
   const plated = target.kind === 'heavy' || target.kind === 'captain'
   const seam = attack === 'collar' && plated
@@ -143,14 +164,14 @@ export function resolve(actors: Fighter[], emit: Notify) {
     for (const target of actors) {
       if (!opposed(source, target) || target.hp <= 0 || source.contacted.has(target.id)) continue
       const legHeight = source.attack === 'rise' && !target.evading ? riseLegHeight(source, target) : undefined
-      const center = source.attack === 'kick' || legHeight !== undefined ? target : torso(target)
+      const center = source.attack === 'kick' || legHeight !== undefined ? target : torso(target, source.attack === 'heavy')
       const dx = center.x - source.x
       const dz = center.z - source.z
       // A planted shin can extend past the chest. Keep the same outer
       // radius and let the narrow leg test select the actual contact.
       const close = legHeight !== undefined
         ? arcTouches(dx, dz, start, end, reach, targetProfile(source.attack).width)
-        : touches(source.attack, dx, dz, target.yaw, start, end, reach)
+        : touches(source.attack, dx, dz, center.yaw, start, end, reach)
       if (!close) continue
       // The edge has passed, even if the defender rolled under it. Don't
       // award a second contact as the same swing retracts.

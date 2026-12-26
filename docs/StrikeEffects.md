@@ -6,7 +6,7 @@ The moving blade gives the direction of the strike. The point of contact tells t
 | --- | --- | --- |
 | Sweep | Shift + left click | The point travels in a broad arc near the belt. Drops leave in the direction the edge was moving at each hit. |
 | Reverse | R | The wrist stays high and the cut draws out to the right. The short trace ends before the hand returns. |
-| Collar | Z | The edge passes across the upper armour. The spray stays near the height of the cut before gravity pulls it down. |
+| Collar | E | The edge passes across the upper armour. The spray stays near the height of the cut before gravity pulls it down. |
 
 ## Reference observations
 

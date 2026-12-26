@@ -27,7 +27,7 @@ await browse('recovery', async ({ press, click, page, shot, state, until, screen
   }
   await click('battle')
   await until(() => window.windscar().time > .2)
-  await press('e')
+  await press('z')
   await until(() => window.windscar().wave === 2)
   await press('v')
   await until(() => window.windscar().view === 'eyes')

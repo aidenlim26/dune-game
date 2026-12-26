@@ -9,7 +9,7 @@ await browse('layout', async ({ page, click, press, until, shot, screen, journal
   journal.layout = []
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height })
-    for (const panel of ['title', 'settings', 'controls']) {
+    for (const panel of ['title', 'armies', 'settings', 'controls']) {
       if (panel !== 'title') await click(panel)
       await shot(width + '-' + panel, true)
       const result = await page.locator('#' + panel).evaluate(el => {

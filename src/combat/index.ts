@@ -7,6 +7,7 @@ import { heading, offset } from './geometry.ts'
 import { SKILL } from './moves.ts'
 import { Opponent } from './opponent.ts'
 import { createFront, Rush, type Front } from './rush.ts'
+import { War } from './war.ts'
 
 type Enemy = Exclude<Kind, 'rider'>
 type Formation = readonly [kind: Enemy, right: number, forward: number][]
@@ -227,6 +228,7 @@ class Encounter implements Match {
 }
 
 export function createMatch(mode: Mode, difficulty: Difficulty, seed = 17419, opponent: Enemy = 'guard'): Match {
+  if (mode === 'war') return new War(opponent, difficulty, stream(seed))
   if (mode === 'rush') return new Encounter('rush', difficulty, seed)
   if (mode === 'duel') return new Encounter([[[opponent, 0, 3.9]]], difficulty, seed)
   return new Encounter(mode === 'gauntlet' ? GAUNTLET : BATTLE, difficulty, seed)

@@ -116,7 +116,7 @@ test('remote impacts leave the lens still while player attacks and incoming hits
   assert.notDeepEqual(lens(), rest)
 })
 
-test('E dives past a rider toward a defender and escapes straight if no defender remains', () => {
+test('Z dives past a rider toward a defender and escapes straight if no defender remains', () => {
   for (const hasFoe of [false, true]) {
     const { match, events, add } = field()
     const ally = add('rider', 0, -1.2)

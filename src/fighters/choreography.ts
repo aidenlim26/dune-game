@@ -2,6 +2,7 @@ import { Vector3 } from 'three'
 import { MOVES } from '../combat/moves'
 import { BLADE, BLADE_ROOT, bladePose } from '../combat/path'
 import type { Actor, Attack, Kind } from '../shared'
+import { advance } from './stance'
 
 export const rad = Math.PI / 180
 export const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v))
@@ -35,6 +36,8 @@ export class Pose {
   reverse = 0
   pivot = 0
   checkTurn = 0
+  support = 0
+  elbow = 0
 
   blend(to: Pose, t: number) {
     this.hips.lerp(to.hips, t)
@@ -56,6 +59,8 @@ export class Pose {
     this.reverse = mix(this.reverse, to.reverse, t)
     this.pivot = mix(this.pivot, to.pivot, t)
     this.checkTurn = mix(this.checkTurn, to.checkTurn, t)
+    this.support = mix(this.support, to.support, t)
+    this.elbow = mix(this.elbow, to.elbow, t)
     return this
   }
 }
@@ -566,6 +571,12 @@ export class Choreography {
     } else if (a.action === 'burrow') {
       p.blend(dive, ease(0, 0.29, a.progress))
       p.sink = -1.34 * ease(0.045, 0.49, a.progress)
+    }
+    if (a.rank !== undefined && a.drill && (a.action === 'idle' || a.action === 'guard')) {
+      const target = this.helper.blend(stances[a.kind], 1)
+      advance(target, a, gait, move, run, time)
+      const available = a.guardIntercept ? ease(0, 0.154, a.guardIntercept.timeToImpact) : 1
+      p.blend(target, clamp(a.drill) * available)
     }
     if (!drawing && a.phase !== 'active' && this.elapsed < this.duration) {
       const progress = ease(0, this.duration, this.elapsed)

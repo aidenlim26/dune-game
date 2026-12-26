@@ -25,7 +25,7 @@ In the [Pose lab sequence viewed from behind](http://127.0.0.1:5173/tools/poses/
 | --- | --- | --- |
 | [Sweep · Shift + left click](http://127.0.0.1:5173/tools/poses/index.html?kind=rider&clip=flurry&view=back&light=silhouette&frame=23) | Widen the stance. Keep the weapon low and the free elbow high. | Let the hips lead the broad turn. Carry the shoulder past centre and let the trailing boot catch up during the first third of recovery. |
 | [Reverse · R](http://127.0.0.1:5173/tools/poses/index.html?kind=rider&clip=flurry&view=back&light=silhouette&frame=81) | Show the tip below the fist beside the hood. Finish the grip change here. Keep the step short. | Draw out to the opposite side. Keep the point down through the first quarter of recovery, then restore the ready grip as the elbow folds. |
-| [Collar · Z](http://127.0.0.1:5173/tools/poses/index.html?kind=rider&clip=flurry&view=back&light=silhouette&frame=128) | Raise the elbow to the armour line. Leave a sliver of sky between glove and hood. | Keep the high pass nearly level and the feet close. Brake the shoulder early. Lower the hand once the tip has cleared the hood. |
+| [Collar · E](http://127.0.0.1:5173/tools/poses/index.html?kind=rider&clip=flurry&view=back&light=silhouette&frame=128) | Raise the elbow to the armour line. Leave a sliver of sky between glove and hood. | Keep the high pass nearly level and the feet close. Brake the shoulder early. Lower the hand once the tip has cleared the hood. |
 
 ## How to review the motion
 

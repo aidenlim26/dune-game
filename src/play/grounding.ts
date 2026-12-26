@@ -56,8 +56,8 @@ export function createGrounding(scene: Scene) {
   const map = new DataTexture(data, n, n, RGBAFormat)
   map.minFilter = map.magFilter = LinearFilter
   map.needsUpdate = true
-  // Even retaining every gauntlet body would use only 19 rigs.
-  const capacity = 20 * supports.size
+  // All twenty-four combatants remain in the arena through the last fall.
+  const capacity = 24 * supports.size
   const colors = new InstancedBufferAttribute(new Uint8Array(capacity * 4).fill(255), 4, true)
   colors.setUsage(DynamicDrawUsage)
   const geometry = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2)

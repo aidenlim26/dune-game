@@ -28,11 +28,11 @@ export type Contacts = ReturnType<typeof findContacts>
 
 /** Only the first substantial mass to hit the floor starts the plume. A light
  * arm tap or dropped sword should not make the whole body appear to land. */
-export function impact(spray: Spray, a: Actor, joints: Contacts, now: number, fallback: number) {
+export function impact(spray: Spray, a: Actor, joints: Contacts, now: number, fallback: number, distanceSq: number) {
   if (!joints) {
     if (now < fallback) return false
     spray.fall(a.x - Math.sin(a.hitYaw) * 0.68, a.z - Math.cos(a.hitYaw) * 0.68,
-      a.hitYaw, fallback, a.kind === 'heavy', false)
+      a.hitYaw, fallback, a, false, distanceSq)
     return true
   }
   const hip = joints.hips.matrixWorld.elements, head = joints.head.matrixWorld.elements
@@ -41,6 +41,6 @@ export function impact(spray: Spray, a: Actor, joints: Contacts, now: number, fa
   if (!hipFirst && head[13] > 0.16 && shoulder > 0.128) return false
   const dx = head[12] - hip[12], dz = head[14] - hip[14]
   const yaw = dx * dx + dz * dz > 0.04 ? Math.atan2(-dx, -dz) : a.hitYaw
-  spray.fall(hip[12] + dx * 0.39, hip[14] + dz * 0.39, yaw, now, a.kind === 'heavy', hipFirst)
+  spray.fall(hip[12] + dx * 0.39, hip[14] + dz * 0.39, yaw, now, a, hipFirst, distanceSq)
   return true
 }

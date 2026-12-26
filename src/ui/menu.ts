@@ -10,10 +10,17 @@ export const node = <T extends HTMLElement = HTMLElement>(id: string): T => {
 }
 
 export type Duelist = Exclude<Kind, 'rider'>
-export const modeName = { battle: 'The Salt Pass', rush: 'Breakthrough', gauntlet: 'Gauntlet', duel: 'Practice duel' } as const
+export const modeName = { battle: 'The Salt Pass', rush: 'Breakthrough', war: 'Army clash', gauntlet: 'Gauntlet', duel: 'Practice duel' } as const
 export const titles = { guard: 'Sentinel', heavy: 'Ironclad', captain: 'Blade captain' } as const
+export const armies = { guard: 'Ivory Legion', heavy: 'Ash Guard', captain: 'Vermilion Court' } as const
+const tactics = {
+  guard: 'They advance in ranks with level blades. Turn their flank before they close.',
+  heavy: 'Heavy infantry break the line with kicks and overhead blows. Sidestep and strike as they recover.',
+  captain: 'These swordsmen circle and counter. Feint a cut, then change to a thrust.',
+}
 
 const notes: Record<string, string> = {
+  armies: 'Lead eleven riders against an army of your choice.',
   battle: 'Break through three waves and defeat the captain.',
   rush: 'Join two riders and take down five defenders.',
   duel: 'Choose a single opponent and perfect your timing.',
@@ -34,7 +41,7 @@ interface Handlers {
 }
 
 const formatTime = (seconds: number) => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
-const screens = ['loading', 'title', 'paused', 'duel', 'settings', 'controls', 'result', 'replay'] as const
+const screens = ['loading', 'title', 'paused', 'armies', 'duel', 'settings', 'controls', 'result', 'replay'] as const
 
 export class Menu {
   private opener: HTMLElement | null = null
@@ -132,6 +139,7 @@ export class Menu {
     const key = button.dataset.do!
     if (this.flow.screen === 'title') node('mode-note').textContent = notes[key] ?? ''
     if (this.flow.screen === 'duel') node('opponent-note').textContent = notes[key] ?? ''
+    if (this.flow.screen === 'armies') node('army-note').textContent = tactics[key as Duelist] ?? ''
   }
 
   private changeDifficulty(direction: number) {
@@ -152,7 +160,7 @@ export class Menu {
     if (this.flow.active || !this.loaded || button.closest('[hidden]')) return
     const key = button.dataset.do
     switch (key) {
-      case 'settings': case 'controls': case 'duel':
+      case 'settings': case 'controls': case 'duel': case 'armies':
         if (this.flow.open(key)) {
           this.opener = button
           this.show()
@@ -161,11 +169,13 @@ export class Menu {
       case 'battle': case 'rush': case 'gauntlet':
         this.handlers.run(key)
         break
-      case 'guard': case 'heavy': case 'captain':
+      case 'guard': case 'heavy': case 'captain': {
+        const mode = this.flow.screen === 'armies' ? 'war' : 'duel'
         this.flow.back()
         this.opener = null
-        this.handlers.run('duel', key)
+        this.handlers.run(mode, key)
         break
+      }
       case 'title': this.handlers.menu(); break
       case 'resume': this.handlers.resume(); break
       case 'replay': this.handlers.watch(); break
@@ -213,7 +223,7 @@ export class Menu {
     if ((e.code === 'Enter' || e.code === 'Space') && e.repeat) e.preventDefault()
   }
 
-  show(match?: Match, parries = 0) {
+  show(match?: Match, parries = 0, personal = 0) {
     const screen: Screen = this.flow.screen
     const result = screen === 'defeat' || screen === 'victory'
     const visible = result ? 'result' : screen
@@ -228,12 +238,17 @@ export class Menu {
       return
     }
     if (match) {
-      const label = modeName[this.flow.mode] + (match.waves > 1 ? '  /  Wave ' + match.wave + ' of ' + match.waves : '')
+      const rival = this.flow.mode === 'war' && match.actors.find(a => a.kind !== 'rider')
+      const label = modeName[this.flow.mode] + (rival ? '  /  ' + armies[rival.kind as Duelist] :
+        match.waves > 1 ? '  /  Wave ' + match.wave + ' of ' + match.waves : '')
       node('pause-wave').textContent = label
       if (result) {
         node('result-detail').textContent = label
         node('result-heading').textContent = screen === 'victory' ? 'Victory' : 'Defeat'
-        node('stat-kills-label').textContent = this.flow.mode === 'rush' ? 'Team kills' : 'Defeated'
+        const team = this.flow.mode === 'rush' || this.flow.mode === 'war'
+        node('stat-kills-label').textContent = team ? 'Team kills' : 'Defeated'
+        node('own-score').hidden = !team
+        node('stat-own').textContent = String(personal)
         node('stat-kills').textContent = String(match.kills)
         node('stat-parries').textContent = String(parries)
         node('stat-time').textContent = formatTime(match.time)

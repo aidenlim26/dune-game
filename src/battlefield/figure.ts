@@ -18,18 +18,29 @@ const sash: Dye = [0x703f2f, 0x784732, 0]
 const wrap: Dye = [0x3c3434, 0x887763, 0]
 const steel: Dye = [0x928e83, 0xa19e93, 0.64]
 const bevel: Dye = [0xd8d4c6, 0xe3ddd2, 0.97]
+// Palette slots correspond to the near fighters' leather, cloth and metal.
+const swatches = [coat, plate, trim, glove, hood, shadow, sash, wrap, steel, bevel]
+export const colours = {
+  teal: [0x363537, 0x443f3a, 0xa78d6b, 0x242529, 0x35635e, 0x151820, 0x60cec1, 0x79a097, 0xd8c79c, 0xffefcb],
+  blue: [0x363537, 0x443f3a, 0xa78d6b, 0x242529, 0x506d80, 0x151820, 0x60cec1, 0x293c4c, 0xd8c79c, 0xffefcb],
+  guard: [0x3e3c39, 0xd9d1bd, 0x978e7e, 0x302d2a, 0xd9d1bd, 0x141519, 0xa74127, 0xafa491, 0xaba9a7, 0xece4d7],
+  heavy: [0x2a292a, 0x4a4846, 0x817967, 0x242529, 0x534d46, 0x121319, 0xbd592e, 0x655548, 0x868587, 0xd3cfc1],
+  captain: [0x282323, 0x392e2b, 0xd3a36a, 0x201b18, 0x902f20, 0x140e0b, 0xce5e30, 0x762918, 0x98908b, 0xf2cd91],
+}
 
 type Ring = [height: number, width: number, depth: number, back?: number, light?: number]
 
 export function makeFigure() {
   const points: number[] = [], indices: number[] = []
   const dark: number[] = [], light: number[] = [], rig: number[] = []
+  const dyeData: number[] = []
   const color = new THREE.Color()
-  function vertex(bone: number, dye: Dye, x: number, y: number, z: number, value: number, cloth = 0) {
+  function vertex(bone: number, dye: Dye, x: number, y: number, z: number, value: number, cloth?: number) {
     points.push(x, y, z)
     dark.push(...color.setHex(dye[0]).multiplyScalar(value).toArray())
     light.push(...color.setHex(dye[1]).multiplyScalar(value).toArray())
-    rig.push(bone, dye[2], cloth)
+    rig.push(bone, dye[2], cloth ?? 0)
+    dyeData.push(swatches.indexOf(dye), value, Number(cloth !== undefined))
   }
 
   // Cross-sections run from hem to collar along the joint's local Y.
@@ -165,6 +176,7 @@ export function makeFigure() {
   geometry.setAttribute('night', new THREE.Float32BufferAttribute(dark, 3))
   geometry.setAttribute('boneDye', new THREE.Float32BufferAttribute(light, 3))
   geometry.setAttribute('rig', new THREE.Float32BufferAttribute(rig, 3))
+  geometry.setAttribute('pigment', new THREE.Float32BufferAttribute(dyeData, 3))
   geometry.setIndex(indices)
   geometry.computeVertexNormals()
   return geometry

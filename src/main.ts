@@ -92,9 +92,9 @@ async function boot() {
     frameClock.reset()
   }
 
-  function run(mode: Mode, duel?: Duelist) {
+  function run(mode: Mode, rival?: Duelist) {
     if (lost || !flow.start(mode)) return
-    if (duel) opponent = duel
+    if (rival) opponent = rival
     match = createMatch(mode, prefs.difficulty, Math.floor(Math.random() * 0x100000000), opponent)
     tape.reset(match)
     tickLog.length = 0
@@ -121,7 +121,7 @@ async function boot() {
   function endReview() {
     if (!flow.returnToResult()) return
     review.close()
-    menu.show(match, hud.parries)
+    menu.show(match, hud.parries, hud.personal)
   }
 
   function resume() {
@@ -175,9 +175,10 @@ async function boot() {
   function update(dt: number) {
     menu.step(dt)
     if (flow.base === 'title') {
-      const kind = flow.screen === 'duel'
-        ? document.querySelector<HTMLButtonElement>('#duel .chosen')?.dataset.do as Kind ?? 'captain' : 'rider'
-      stage.drawPortrait(dt, portrait, kind)
+      const selecting = flow.screen === 'duel' || flow.screen === 'armies'
+      const kind = selecting
+        ? document.querySelector<HTMLButtonElement>('#' + flow.screen + ' .chosen')?.dataset.do as Kind ?? 'guard' : 'rider'
+      stage.drawPortrait(dt, portrait, kind, flow.screen === 'armies')
     } else if (flow.reviewing) {
       review.render(dt, redraw)
     } else if (flow.active) {
@@ -189,7 +190,7 @@ async function boot() {
       if (flow.playing) hud.draw(dt, match, rig)
       if (flow.settle(seconds)) {
         audio.setActive(false)
-        menu.show(match, hud.parries)
+        menu.show(match, hud.parries, hud.personal)
         node('fps').hidden = true
       }
     } else if (redraw) {
@@ -250,12 +251,13 @@ async function boot() {
       id: a.id, kind: a.kind, x: a.x, z: a.z, yaw: a.yaw, vx: a.vx, vz: a.vz,
       hp: a.hp, stamina: a.stamina, action: a.action, attack: a.attack, progress: a.progress,
       phase: a.phase, phaseT: a.phaseT, cooldown: a.sandCooldown, riposte: a.riposte,
+      rank: a.rank, drill: a.drill, level: a.level, maxHp: a.maxHp, maxStamina: a.maxStamina,
     })
     Object.defineProperty(window, 'windscar', {
       value: () => ({
         screen: flow.screen, mode: flow.mode, view: prefs.view, replay: review.info,
         quality: prefs.quality, difficulty: prefs.difficulty, muted: !prefs.volume,
-        time: match.time, wave: match.wave, waveTime: match.waveTime, kills: match.kills,
+        time: match.time, wave: match.wave, waveTime: match.waveTime, kills: match.kills, personal: hud.personal,
         player: sample(match.player), enemies: match.actors.filter(hostile).map(sample),
         allies: match.actors.filter(companion).map(sample),
         camera: { position: rig.camera.position.toArray(), fov: rig.camera.fov, pitch: rig.camera.rotation.x },

@@ -8,8 +8,15 @@ export type Attack = 'cut' | 'backcut' | 'sweep' | 'reverse' | 'collar' | 'thrus
 export type Action = 'idle' | 'guard' | 'attack' | 'roll' | 'burrow' | 'stagger' | 'dead'
 export type Phase = 'none' | 'windup' | 'active' | 'recover'
 export type Difficulty = 'recruit' | 'veteran' | 'master'
-export type Mode = 'battle' | 'duel' | 'gauntlet' | 'rush'
+export type Mode = 'battle' | 'duel' | 'gauntlet' | 'rush' | 'war'
+export type Army = Exclude<Kind, 'rider'>
+export type Rank = 0 | 1 | 2
 export interface Actor {
+  /** Battle-specific equipment and fighting style. A missing rank is a solo or squad fighter. */
+  rank?: Rank
+  /** Weight of characteristic advance posture and its transition from raised to level. */
+  drill?: number
+  level?: number
   id: number
   kind: Kind
   x: number

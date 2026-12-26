@@ -146,7 +146,7 @@ test('a modified click selects only the sweep even if Shift comes up before the 
     assert.ok(s.sweep && !s.cut && !s.sprint, 'latch sweep at press time')
     assert.equal(b.consume(0).sweep, false)
   }
-  for (const [code, action] of [['KeyR', 'reverse'], ['KeyZ', 'collar']] as const) {
+  for (const [code, action] of [['KeyR', 'reverse'], ['KeyE', 'collar'], ['KeyZ', 'burrow']] as const) {
     b.down(code)
     assert.equal(b.consume(0)[action], true)
     assert.equal(b.consume(0)[action], false)

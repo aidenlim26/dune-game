@@ -41,10 +41,9 @@ class Track {
 }
 
 function onFoot(spray: Spray, a: Actor, track: Track, previous: number, now: number, dt: number,
-  close: boolean) {
+  distanceSq: number) {
   const speed = Math.hypot(a.vx, a.vz)
   const moving = speed >= 0.35 && a.action !== 'stagger' && a.phase !== 'active' && a.attack !== 'rise'
-  const scale = a.kind === 'heavy' ? 1.1 : 1
   if (track.joints) {
     const left = track.left.contact(track.joints.left)
     const right = track.right.contact(track.joints.right, track.firstStep)
@@ -53,7 +52,7 @@ function onFoot(spray: Spray, a: Actor, track: Track, previous: number, now: num
     track.firstStep = false
     const m = (left ? track.joints.left : track.joints.right).matrixWorld.elements
     spray.foot(sole.x, sole.z, now, Math.atan2(m[8], m[10]), left ? -1 : 1,
-      a.vx / speed, a.vz / speed, speed, scale, close)
+      a, speed, distanceSq)
     return
   }
 
@@ -79,7 +78,12 @@ function onFoot(spray: Spray, a: Actor, track: Track, previous: number, now: num
     - side * 0.157 * (1 - gait.move)
   const x = a.x + (track.x - a.x) * since + right * c - front * s
   const z = a.z + (track.z - a.z) * since - right * s - front * c
-  spray.foot(x, z, at, a.yaw - toe, side, a.vx / speed, a.vz / speed, speed, scale, close)
+  spray.foot(x, z, at, a.yaw - toe, side, a, speed, distanceSq)
+}
+
+function diveStyle(a: Actor | undefined, match: Match) {
+  if (a && companion(a)) return a.rank === undefined ? 'wing' : 'troop'
+  return match.actors.some(companion) ? 'lead' : 'solo'
 }
 
 function path(spray: Spray, a: Actor, track: Track, now: number, dt: number, match: Match) {
@@ -93,7 +97,7 @@ function path(spray: Spray, a: Actor, track: Track, now: number, dt: number, mat
   }
   // Space the banks in metres. Interpolate birth times for a multi-step frame.
   // A later dive can overlap both flank duels, even after the riders land.
-  const style = !buried ? 'roll' : companion(a) ? 'wing' : match.actors.some(companion) ? 'lead' : 'solo'
+  const style = buried ? diveStyle(a, match) : 'roll'
   const spacing = buried ? 0.237 : 0.274
   let d = spacing - track.carry
   for (; d <= length; d += spacing) {
@@ -143,9 +147,8 @@ export function createSand(scene: Scene) {
       case 'burrow':
       case 'emerge': {
         const actor = match.actors.find(a => a.id === e.source)
-        const wing = actor !== undefined && companion(actor)
         if (e.type === 'emerge') {
-          spray.breach(e.x, e.z, e.yaw, at, true, wing)
+          spray.breach(e.x, e.z, e.yaw, at, true, diveStyle(actor, match))
           break
         }
         if (actor) {
@@ -155,7 +158,7 @@ export function createSand(scene: Scene) {
           track.carry = 0
         }
         if (e.type === 'roll') spray.takeoff(e.x, e.z, e.yaw, at)
-        else spray.breach(e.x, e.z, e.yaw, at + 0.085, false, wing)
+        else spray.breach(e.x, e.z, e.yaw, at + 0.085, false, diveStyle(actor, match))
         break
       }
     }
@@ -173,16 +176,16 @@ export function createSand(scene: Scene) {
         if (!track.joints) track.joints = findContacts(scene, a)
         const previous = track.gait.gait
         if (!track.joints) track.gait.advance(a, dt)
+        const distanceSq = (a.x - eye.x) ** 2 + (a.z - eye.z) ** 2
         if (a.action === 'dead') {
-          if (track.fallAt !== Infinity && impact(spray, a, track.joints, now, track.fallAt)) {
+          if (track.fallAt !== Infinity && impact(spray, a, track.joints, now, track.fallAt, distanceSq)) {
             track.fallAt = Infinity
           }
         } else if (a.action === 'roll' || a.action === 'burrow') {
           path(spray, a, track, now, dt, match)
         } else {
           track.carry = 0
-          const close = (a.x - eye.x) ** 2 + (a.z - eye.z) ** 2 < 13 ** 2
-          onFoot(spray, a, track, previous, now, dt, close)
+          onFoot(spray, a, track, previous, now, dt, distanceSq)
         }
         track.x = a.x
         track.z = a.z

@@ -1,13 +1,16 @@
+import type { Actor } from '../shared.ts'
 import { locate } from './scene.ts'
 import { synthesize, transient } from './synthesis.ts'
 import type { Sound } from './synthesis.ts'
 import { takes, type Cue } from './takes.ts'
 
 type Point = { x: number, z: number }
+type Listener = Pick<Actor, 'x' | 'z' | 'rank'>
 type Placement = {
   at?: Point, pan?: number, sweepTo?: number, panTime?: number, delay?: number, bladeOf?: number
   secondary?: number // actor in a supporting fight
-  local?: boolean // player windup or release in a squad
+  threat?: number // hostile blade in reach of the player in an army fight
+  local?: boolean // player's grip, release or sand
 }
 
 // Three continuous wind layers plus at most 17 one-shots.
@@ -46,6 +49,7 @@ class Voice {
   at?: Point
   bladeOf?: number
   secondary = false
+  threat = false
   volume = 0
 
   constructor(ctx: AudioContext, bus: AudioNode) {
@@ -94,7 +98,7 @@ export class Mixer {
   private readonly last = new Map<string, number>()
   private readonly previous = new Map<Sound, number>()
   private bank?: AudioBuffer
-  private listener: Point = { x: 0, z: 0 }
+  private listener: Listener = { x: 0, z: 0 }
   private yaw = 0
   private muted = true
   private submerged = false
@@ -162,7 +166,7 @@ export class Mixer {
     this.duck.gain.setTargetAtTime(1, now + 0.065, 0.165)
   }
 
-  listen(listener: Point, yaw: number) {
+  listen(listener: Listener, yaw: number) {
     this.listener = listener
     this.yaw = yaw
   }
@@ -191,32 +195,52 @@ export class Mixer {
   }
 
   play(cue: Sound, level: number, rate = 1, placement: Placement = {}) {
-    const { at, pan = 0, sweepTo, panTime = 0.145, delay = 0, bladeOf, secondary, local } = placement
+    const { at, pan = 0, sweepTo, panTime = 0.145, delay = 0, bladeOf, secondary, local, threat } = placement
     const ctx = this.ctx
     const now = ctx.currentTime
     if (this.muted || (cue === 'flank' && !this.bank)) return
-    // Debounce a cleave on its own blade, never across the two flanks
-    // or against a simultaneous player impact or enemy warning.
-    const key = secondary !== undefined ? cue + '/side/' + secondary :
-      bladeOf === undefined ? cue : cue + '/' + bladeOf
-    if (now - (this.last.get(key) ?? -1) < (gap[cue] ?? 0.024)) return
-    let busy = 0, supporting = 0
+    // Pool massed footsteps and sand by distance, independent of the order
+    // of the two ranks. Keep separate clocks for each real threat and grip.
+    const army = this.listener.rank !== undefined
+    const crowd = army && secondary !== undefined
+    const near = crowd && at && Math.hypot(at.x - this.listener.x, at.z - this.listener.z) <= 3.5
+    const sand = cue === 'dive' || cue === 'erupt'
+    let key: string = cue
+    if (crowd) key += near ? '/near' : '/far'
+    else if (threat !== undefined) key += '/threat/' + threat
+    else if (army && local) key += '/local'
+    else if (secondary !== undefined) key += '/side/' + secondary
+    else if (bladeOf !== undefined) key += '/' + bladeOf
+    const interval = crowd ? (sand ? 0.32 : 0.085) : gap[cue] ?? 0.024
+    if (now - (this.last.get(key) ?? -1) < interval) return
+    let busy = 0, supporting = 0, threats = 0
     let slot: Voice | undefined
     for (const voice of this.pool) {
       if (voice.source) {
         busy++
         if (voice.secondary) supporting++
+        if (voice.threat) threats++
       } else slot = voice
     }
-    // Count side fights separately so a player's own dive can't crowd
-    // out both flanks. Leave four slots for a warning and contact.
+    // Reserve headroom at admission. Never chop a ringing blade to free a slot.
     let cap = limit[cue] ?? MAX_VOICES
-    if (secondary !== undefined) {
+    if (crowd) {
+      // Two movement voices, one more for sand, then distant and nearby
+      // impacts. At full pressure nine voices remain for the player.
+      const contact = impacts.has(cue) && !sand
+      const slots = sand ? 3 : (contact ? 4 : 1) + (near ? 1 : 0)
+      if (supporting >= slots) return
+      cap = MAX_VOICES - (contact ? 5 : 7)
+    } else if (threat !== undefined) {
+      if (threats >= 3 || (cue === 'rush' && threats > 1)) return
+      cap = MAX_VOICES - 3
+    } else if (secondary !== undefined) {
       // Reserve the last two supporting slots for landings and impacts.
       const reserve = impacts.has(cue) ? 0 : 2
       if (supporting >= MAX_SECONDARY - reserve) return
       cap = Math.min(cap, MAX_VOICES - 4 - reserve)
     } else if (local) cap = MAX_VOICES - 2
+    else if (army && (cue === 'pulse' || cue === 'fall')) cap = MAX_VOICES - 3
     if (busy >= cap) return
     if (!slot) {
       slot = new Voice(ctx, this.field)
@@ -247,7 +271,8 @@ export class Mixer {
     slot.at = at
     slot.bladeOf = bladeOf
     slot.secondary = secondary !== undefined
-    slot.volume = level * (slot.secondary ? 0.3 : 1) * (0.91 + 0.09 * Math.random())
+    slot.threat = threat !== undefined
+    slot.volume = level * (crowd && sand ? 0.22 : slot.secondary ? 0.3 : 1) * (0.91 + 0.09 * Math.random())
     slot.pan.cancelScheduledValues(now)
     slot.cutoff.cancelScheduledValues(now)
     slot.gain.cancelScheduledValues(now)

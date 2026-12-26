@@ -1,10 +1,10 @@
 # Windscar · The Salt Pass
 
-A single-player 3D knife fight in a desert fortress pass. Play as the rider, an ambusher who dives under loose sand and fights with a curved ivory blade. The game runs locally with Three.js, TypeScript and WebGL 2. Art, motion, controls and sound work offline once the game has been built.
+A single-player 3D melee battle in a desert fortress pass. Lead eleven riders against a defending army. Dive beneath the sand, emerge with a curved ivory blade and turn the flank. The game runs locally with Three.js, TypeScript and WebGL 2. Art, motion, controls and sound work offline once the game has been built.
 
 ![The rider facing the guard line at the Salt Pass](media/Windscar.jpg)
 
-## Play V3
+## Play V4
 
 Use a desktop browser with graphics acceleration, a keyboard and a mouse. On macOS, double-click **Play Windscar.command**. For a fresh checkout, install Node.js 22.12 or newer, then run the following in the repository.
 
@@ -15,7 +15,21 @@ npm run play
 
 Open the address printed in Terminal, normally [127.0.0.1:4173](http://127.0.0.1:4173/). The launcher serves only a snapshot of the packaged files on this computer. Press Control-C in the terminal to stop it. For development use `npm run dev`.
 
-Choose **Enter battle** and press **E** as the sentry approaches. In the second wave, press **Tab** to track a target. Watch the weapon hand. Tap the right button just before contact and answer with **Q**. Strafing around the formation keeps the other soldiers in view.
+Choose **Army clash** and select an enemy army. Press **Tab** to track a defender. Once the lines close, press **Z** to dive and strike from the sand. Tap the right button just before contact and answer with **E** for a high cut. Break the lock with **Tab** to turn freely.
+
+## Army clash
+
+![The two ranks meet at the mouth of the pass](media/Army.jpg)
+
+| Army | Opening move | Response |
+| --- | --- | --- |
+| Ivory Legion | Raises swords, lowers into a braced advance and thrusts | Step past the point and turn |
+| Ash Guard | Presses the centre with guard breaks and heavy blows | Dodge sideways and answer during recovery |
+| Vermilion Court | Circles the wings and counters | Feint a cut and change to a thrust |
+
+The [battle rules](docs/War.md) cover all 24 active fighters. Line soldiers, veterans and champions have different strength, timing and tactics. Watch for decorated shoulders on higher ranks. Riders and defenders can fall permanently. Your team must defeat all twelve defenders while you survive. The more distant companies show how the battle is going beyond the playable area.
+
+## Controls
 
 | Action | Input |
 | --- | --- |
@@ -24,13 +38,13 @@ Choose **Enter battle** and press **E** as the sentry approaches. In the second 
 | Cut, link a return cut, charge a heavy attack | Left click, click again, hold left |
 | Wide sweep across several enemies | Shift + left click |
 | Close reverse-grip cut | R or mouse button 4 |
-| High cut across the collar of heavy armor | Z or mouse button 5 |
+| High cut across the collar of heavy armor | E or mouse button 5 |
 | Guard, timed parry, riposte | Hold right, tap right before impact, attack after a block |
 | Thrust, running lunge | Q or wheel up, sprint forward into Q |
 | Overhead, break a guard | Wheel down or middle click, F |
 | Redirect an early windup | Begin a cut, then press Q |
 | Roll, backward roll | Direction + Space, Space alone |
-| Dive and strike from the sand | E. Use A or D for a close sidestep |
+| Dive and strike from the sand | Z. Use A or D for a close sidestep |
 | Lock or release, cycle targets | Tab, X |
 | First or third person, close or wide framing | V, C |
 | Pause, mute, hide the display | Escape or P, M, H |
@@ -70,7 +84,7 @@ A basic cut takes 170 ms to reach the active phase, down from 235 ms. The whole 
 
 Veteran is the default. Guards can work around the player's sides. Ironclads brace, and the captain can feint or counter repeated attacks. Recruit gives more time to react. Master shortens the warning.
 
-Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2) or [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3).
+Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3) or [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4).
 
 ## Inside the build
 

@@ -32,7 +32,7 @@ test('the local rider can sprint for 25 s, then recover and sprint again', () =>
 })
 
 test('only the local rider gets the larger reserve, in every mode and difficulty', () => {
-  for (const mode of ['duel', 'battle', 'gauntlet', 'rush'] as Mode[]) {
+  for (const mode of ['duel', 'battle', 'gauntlet', 'rush', 'war'] as Mode[]) {
     for (const difficulty of ['recruit', 'veteran', 'master'] as const) {
       const m = createMatch(mode, difficulty)
       assert.equal(m.player.maxStamina, 300)
