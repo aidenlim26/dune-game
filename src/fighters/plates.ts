@@ -122,7 +122,15 @@ function pressureHull(g: Tailor, p: Palette) {
     const y = .413 - .091*v - .028 * sin(a)**2
     return body(a,y,.028 + .007*sin(v*PI) + d)
   }
-  panel(g, [0x403e3a,.49,.34],strap,.584,.099,29,4,.009)
+  panel(g, [0x424443,.49,.34],strap,.584,.099,29,4,.009)
+  for (const u of [.344, .657]) {
+    tape(g, p.webbing, strap, [u,.054], [u,.959], .007, .0016, 7)
+    tape(g, p.edge, strap, [u+.007,.054], [u+.007,.959], .002, .0017, 7)
+  }
+  const clasp: Cut = (u,v,d) => strap(.5 + (u-.5)*(.147-.049*v), -.23 + .481*v, .013+d)
+  panel(g,p.webbing,clasp,.085,.049,8,2,.005)
+  panel(g,sealEdge,inset(clasp,.147,.853,.09,.75,.005),.053,.05,5,3,.004)
+  for (const u of [.107,.893]) stud(g,nickel,clasp(u,.534,.004),.0035,(u-.5)*.53)
   for (const v of [.061,.939]) tape(g,sealEdge,strap,[.014,v],[.986,v],.033,.0015,30)
   for (const u of [.114,.23,.77,.886]) {
     for (const v of [.18,.826]) stud(g,seal,strap(u,v,.002),.0038,(u-.5)*2.9)
@@ -137,7 +145,7 @@ function pressureHull(g: Tailor, p: Palette) {
 }
 
 function corselet(g: Tailor,p: Palette) {
-  const fluted = incise([0x4a4539,.472,.43],grain.reeds)
+  const fluted = incise([0x403e35,.468,.43],grain.reeds)
   for (const rear of [false,true]) {
     const base: Cut = (u,v,d) => {
       const t = u*2-1, a = t*(1.453-.59*(1-v)**3)
@@ -150,14 +158,14 @@ function corselet(g: Tailor,p: Palette) {
     for (const s of [-1,1]) {
       const outer = .5 + .474 * s
       const inside = .5 + .006*s
-      for (let k=0;k<4;k++) {
-        const start = .104 + k*.291
-        const end = .32 + k*.197
+      for (let k=0;k<3;k++) {
+        const start = .198 + k*.27
+        const end = .273 + k*.275
         const arc = Array.from({length: 14},(_,i) => {
           const t = i/13
-          return base(inside + (outer-inside)*t, start + (end-start)*t + .045*sin(t*PI), .0034)
+          return base(inside + (outer-inside)*t, start + (end-start)*t + .098*sin(t*PI), .0034)
         })
-        g.cord(p.edge,arc,k===3 ? .0037 : .0027,6)
+        g.cord(p.edge,arc,.0027,6)
       }
       for(let k = 0;k<14;k++) {
         const u = .5+s*(.027+k*.031)
@@ -202,11 +210,16 @@ function pressureJacket(g: Tailor,p: Palette) {
       // Two oblique cutouts per side, each with a rolled lip and dark inset.
       const port: Cut = (u,v,d) => {
         const x = s>0?u:1-u
-        return chest(mirror(.152+.284*x-.071*v), .667-.208*x + i*.133 - .096*v, .003+d)
+        return chest(mirror(.217+.245*x-.058*v), .607-.19*x + i*.135 - .087*v, .003+d)
       }
-      panel(g,insetDye,port,.095,.024,7,2,.0035)
-      panel(g,seal,inset(port,.048,.952,.119,.889,.0016),.078,.017,6,1,.0017)
-      tape(g,sealEdge,port,[.09,.57],[.917,.57],.084,.0025,5)
+      panel(g,p.edge,port,.078,.021,7,2,.0035)
+      panel(g,sealEdge,inset(port,.057,.947,.152,.849,.0016),.066,.014,6,1,.0017)
+      tape(g,seal,port,[.089,.45],[.911,.45],.28,.0023,6)
+      for (let j = 0; j < 7; j++) {
+        const u = .146 + j*.118
+        tape(g, insetDye, port, [u,.22], [u,.818], .028, .0028, 2)
+      }
+      for (const u of [.047,.951]) stud(g,sealEdge,port(u,.49,.002),.0021,s*.36)
     }
     const flank: Cut = (u,v,d) => {
       const t = s>0?u:1-u
@@ -251,7 +264,7 @@ function pressureJacket(g: Tailor,p: Palette) {
   }
   g.case(sealEdge,[0,.399,-.152],[.019,.026,.012])
   g.case(insetDye,[0,.403,-.163],[.013,.019,.005])
-  g.case(seal,[0,.405,-.167],[.007,.013,.0025])
+  g.case(p.red,[0,.405,-.167],[.007,.013,.0025])
   backplate(g,p)
 }
 
