@@ -2,7 +2,7 @@ import { Timer } from 'three'
 import { opposition } from './campaign.ts'
 import { createMatch } from './combat/index.ts'
 import { createStage } from './play/stage.ts'
-import { CameraRig, pickOpponent } from './play/camera.ts'
+import { CameraRig, supportTarget } from './play/camera.ts'
 import { Flow } from './play/flow.ts'
 import { BattleClock } from './play/clock.ts'
 import { bindControls } from './play/input.ts'
@@ -69,14 +69,9 @@ async function boot() {
       hud.hidden = !hud.hidden
       node('fps').hidden = hud.hidden || !prefs.fps
     },
-    lock() {
-      if (rig.locked) rig.toggleLock(match)
-      else if (!rig.toggleLock(match)) menu.notice('No target in range', .75)
-    },
-    cycle: () => { rig.cycle(match) },
     support() {
       if (!match.callSupport) return
-      const enemy = rig.target(match) ?? pickOpponent(match, rig.yaw)
+      const enemy = supportTarget(match, rig.yaw)
       const answer = match.callSupport(enemy?.id ?? -1)
       menu.notice({
         sent: 'Rider moving to support you',
@@ -164,8 +159,7 @@ async function boot() {
 
   function tick(step: number) {
     stage.frameBegin(match)
-    const input = controls.buffer.consume(rig.aim(match))
-    input.travelYaw = rig.travelYaw(input.yaw)
+    const input = controls.buffer.consume(rig.aim())
     const attempt = match.lesson?.attempt
     match.step(step, input)
     if (attempt !== match.lesson?.attempt) {
@@ -272,13 +266,13 @@ async function boot() {
     const sample = (a: Actor) => ({
       id: a.id, kind: a.kind, x: a.x, z: a.z, yaw: a.yaw, vx: a.vx, vz: a.vz,
       hp: a.hp, stamina: a.stamina, action: a.action, attack: a.attack, progress: a.progress,
-      highGuard: a.highGuard, phase: a.phase, phaseT: a.phaseT, cooldown: a.sandCooldown, riposte: a.riposte,
+      inside: a.inside, binding: a.binding, highGuard: a.highGuard, phase: a.phase, phaseT: a.phaseT, cooldown: a.sandCooldown, riposte: a.riposte,
       rank: a.rank, drill: a.drill, level: a.level, maxHp: a.maxHp, maxStamina: a.maxStamina,
     })
     Object.defineProperty(window, 'windscar', {
       value: () => ({
         screen: flow.screen, mode: flow.mode, view: prefs.view, replay: review.info,
-        quality: prefs.quality, difficulty: prefs.difficulty, muted: !prefs.volume,
+        quality: prefs.quality, difficulty: flow.mode === 'trial' && flow.screen !== 'title' ? 'legend' : prefs.difficulty, muted: !prefs.volume,
         time: match.time, wave: match.wave, waveTime: match.waveTime, kills: match.kills, personal: hud.personal,
         objective: match.objective && { ...match.objective, zone: { ...match.objective.zone } },
         lesson: match.lesson && { ...match.lesson },
@@ -287,7 +281,7 @@ async function boot() {
         allies: match.actors.filter(companion).map(sample),
         camera: { position: rig.camera.position.toArray(), fov: rig.camera.fov, pitch: rig.camera.rotation.x },
         inspection: { turn: menu.inspection.turn, zoom: menu.inspection.zoom, lift: menu.inspection.lift },
-        yaw: rig.yaw, pitch: rig.pitch, target: rig.target(match)?.id, events: tickLog.map(e => ({...e})),
+        yaw: rig.yaw, pitch: rig.pitch, events: tickLog.map(e => ({...e})),
         lockedPointer: controls.captured, frames, fps, stats: stage.stats(), parries: hud.parries,
       }),
     })

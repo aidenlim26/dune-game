@@ -11,6 +11,26 @@ type Steel = Exclude<Attack, 'kick'>
 const rad = Math.PI / 180
 const horizon = 0.16
 
+// Project both live edges in world coordinates. Alternating nearest
+// points handles curved tips without needing a render rig in the simulation.
+export function crossedBlades(a: Fighter, b: Fighter) {
+  const aa = a.attack, bb = b.attack
+  if (!aa || !bb || aa === 'kick' || bb === 'kick' || aa === 'rise' || bb === 'rise') return
+  const dx = b.x - a.x, dz = b.z - a.z
+  if (dx * dx + dz * dz > 2.4 ** 2) return
+  const edgeA = projectEdge(a.kind, aa, a.phaseT, a.yaw, -a.x, -a.z, 0, undefined, a.drawIn)
+  const edgeB = projectEdge(b.kind, bb, b.phaseT, b.yaw, -b.x, -b.z, 0, undefined, b.drawIn)
+  let p = edgeA({x: a.x + dx / 2, y: 1.25, z: a.z + dz / 2})
+  let q = edgeB(p)
+  for (let i = 0; i < 4; ++i) {
+    p = edgeA(q)
+    q = edgeB(p)
+  }
+  if (Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) <= .058) {
+    return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, z: (p.z + q.z) / 2 }
+  }
+}
+
 export function inGuardCone(yaw: number, targetYaw: number) {
   return Math.abs(signedAngle(yaw + Math.PI - targetYaw)) < 1.29
 }

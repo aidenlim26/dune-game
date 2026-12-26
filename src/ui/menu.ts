@@ -12,7 +12,7 @@ export const node = <T extends HTMLElement = HTMLElement>(id: string): T => {
 }
 
 export type Duelist = Exclude<Kind, 'rider'>
-export const modeName = { battle: 'The Salt Pass', rush: 'Breakthrough', war: 'Army clash', objective: 'Objectives', training: 'Blade drills', gauntlet: 'Gauntlet', duel: 'Practice duel' } as const
+export const modeName = { trial: 'Last Blade  /  Legend', battle: 'The Salt Pass', rush: 'Breakthrough', war: 'Army clash', objective: 'Objectives', training: 'Blade drills', gauntlet: 'Gauntlet', duel: 'Practice duel' } as const
 export const titles = { guard: 'Sentinel', heavy: 'Ironclad', captain: 'Blade captain' } as const
 export const armies = { guard: 'Ivory Legion', heavy: 'Ash Guard', captain: 'Vermilion Court' } as const
 const tactics = {
@@ -31,6 +31,7 @@ const notes: Record<string, string> = {
   armies: 'Lead eleven riders in a quick clash or a battle for territory.',
   battle: 'Break through three waves and defeat the captain.',
   rush: 'Join two riders and take down five defenders.',
+  trial: 'Duel the final captain on Legend. Both fighters have extra health.',
   duel: 'Choose a free duel or practise three blade drills.',
   gauntlet: 'Survive eight waves against eighteen soldiers.',
   controls: 'Review movement, blade work and camera controls.',
@@ -155,7 +156,10 @@ export class Menu {
     if (!menu) return
     for (const other of menu.querySelectorAll('button')) other.classList.toggle('chosen', button === other)
     const key = button.dataset.do!
-    if (this.flow.screen === 'title') node('mode-note').textContent = notes[key] ?? ''
+    if (this.flow.screen === 'title') {
+      node('mode-note').textContent = notes[key] ?? ''
+      node('difficulty-name').textContent = key === 'trial' ? 'Other modes' : 'Difficulty'
+    }
     if (this.flow.screen === 'duel') node('opponent-note').textContent = this.practiceMode === 'training'
       ? 'Practise a parry, a riposte and a feint. Each miss resets the exchange.' : notes[key] ?? ''
     if (this.flow.screen === 'armies') node('army-note').textContent =
@@ -186,7 +190,7 @@ export class Menu {
           this.show()
         }
         break
-      case 'battle': case 'rush': case 'gauntlet':
+      case 'trial': case 'battle': case 'rush': case 'gauntlet':
         this.handlers.run(key)
         break
       case 'spar': case 'training': case 'war': case 'objective': {

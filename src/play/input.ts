@@ -1,6 +1,7 @@
 import type { Input } from '../shared.ts'
 
 const attackCodes = {
+  Tab: 'slip', KeyV: 'inside', KeyB: 'bind',
   KeyQ: 'thrust', KeyZ: 'burrow', KeyF: 'kick', Space: 'evade',
   KeyE: 'reverse', KeyR: 'collar', KeyT: 'overhead', Mouse0: 'cut',
   Mouse3: 'reverse', Mouse4: 'collar',
@@ -54,6 +55,7 @@ export class InputBuffer {
       yaw, guard,
       sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
       holdCut: keys.has('Mouse0'), cut: edge === 'cut',
+      slip: edge === 'slip', inside: edge === 'inside', bind: edge === 'bind',
       sweep: edge === 'sweep', reverse: edge === 'reverse', collar: edge === 'collar',
       thrust: edge === 'thrust', overhead: edge === 'overhead',
       evade: edge === 'evade', burrow: edge === 'burrow', kick: edge === 'kick',
@@ -64,8 +66,6 @@ export class InputBuffer {
 export interface Commands {
   active: () => boolean
   pause: () => void
-  lock: () => void
-  cycle: () => void
   support: () => void
   switchView: () => void
   distance: () => void
@@ -84,8 +84,8 @@ export function bindControls(canvas: HTMLCanvasElement, actions: Commands) {
   let requesting = false
   let generation = 0
   const shortcut: Record<string, () => void> = {
-    Escape: actions.pause, KeyP: actions.pause, Tab: actions.lock, KeyX: actions.cycle, KeyG: actions.support,
-    KeyV: actions.switchView, KeyC: actions.distance, KeyH: actions.hud, KeyM: actions.mute,
+    Escape: actions.pause, KeyP: actions.pause, KeyG: actions.support,
+    KeyX: actions.switchView, KeyC: actions.distance, KeyH: actions.hud, KeyM: actions.mute,
   }
 
   // An async grant can arrive after pause. Only the live round may own the cursor.

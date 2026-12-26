@@ -9,6 +9,7 @@ test('each army and duel select the same world, and changing back to a mixed mod
     assert.equal(destinations[kind].world, name)
     assert.equal(opposition('war', kind), kind)
     assert.equal(opposition('duel', kind), kind)
+    assert.equal(opposition('trial', kind), 'guard')
     for (const mode of ['gauntlet', 'rush', 'battle'] as const) assert.equal(opposition(mode, kind), undefined)
   }
 })

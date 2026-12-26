@@ -12,7 +12,7 @@ export const titles = {
   sweep: 'Sweep', reverse: 'Reverse', collar: 'Collar',
   heavy: 'Heavy cut', kick: 'Kick', rise: 'Rise',
   idle: 'Idle', walk: 'Walk', sprint: 'Sprint', guard: 'Guard',
-  roll: 'Roll', burrow: 'Burrow', block: 'Block', stagger: 'Stagger', dead: 'Knockdown',
+  slip: 'Quickstep', roll: 'Roll', burrow: 'Burrow', block: 'Block', stagger: 'Stagger', dead: 'Knockdown',
   chain: 'Cut → Backcut → Overhead', counter: 'Parry → Thrust',
   flurry: 'Sweep → Reverse → Collar', charge: 'Sweep → Heavy → Sweep',
   dodge: 'Roll → Cut', emerge: 'Burrow → Rise', collapse: 'Stagger → Knockdown',
@@ -25,14 +25,14 @@ export const commands: Partial<Record<Clip, string>> = {
 
 export const groups: Record<string, Clip[]> = {
   Strikes: ['cut', 'backcut', 'sweep', 'reverse', 'collar', 'thrust', 'overhead', 'heavy', 'kick', 'rise'],
-  Movement: ['idle', 'walk', 'sprint', 'roll', 'burrow'],
+  Movement: ['idle', 'walk', 'sprint', 'slip', 'roll', 'burrow'],
   Defense: ['guard', 'block', 'stagger', 'dead'],
   Sequences: ['chain', 'flurry', 'charge', 'counter', 'dodge', 'emerge', 'collapse'],
 }
 
 export function directionLabel(clip: Clip) {
   if (['block', 'stagger', 'dead', 'collapse', 'counter'].includes(clip)) return 'Impact from'
-  if (['roll', 'burrow', 'walk', 'sprint', 'dodge', 'emerge'].includes(clip)) return 'Move toward'
+  if (['slip', 'roll', 'burrow', 'walk', 'sprint', 'dodge', 'emerge'].includes(clip)) return 'Move toward'
   return ''
 }
 
@@ -216,6 +216,10 @@ export function record(kind: Kind, id: Clip, direction: Direction = 'forward'): 
         f.strike('thrust')
         finish()
       }
+      break
+    case 'slip':
+      f.slip(yaw)
+      finish()
       break
     case 'roll': case 'dodge':
       f.roll(yaw)

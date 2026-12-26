@@ -225,6 +225,13 @@ h2 {
 }
 #objective, #vitals, #ability, #feedback, #hint { position: absolute }
 #objective { top: 4.9vh; left: 3.55vw }
+#objective.trial { left: 50%; transform: translateX(-50%); text-align: center }
+.trial .hud-title { justify-content: center }
+.trial .task-track { width: min(48vw, 27em); position: relative; height: 6px }
+.trial .task-track::after {
+  content: ''; position: absolute; inset: 0;
+  background: repeating-linear-gradient(to right, transparent 0 calc(100% / 3 - 2px), #352215 calc(100% / 3 - 2px) calc(100% / 3));
+}
 #view:is([data-world="Giedi Prime"],[data-world="Enfeil"]) ~ #hud {
   text-shadow: 0 1px 2px #08090b, 0 1px 5px #08090b, 0 0 12px #07090c;
   background: radial-gradient(ellipse 46% 20% at 3% 100%, #05090fa8, transparent),

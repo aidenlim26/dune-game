@@ -4,9 +4,12 @@ import type { Fighter, Notify } from './fighter.ts'
 import { clamp, heading, move, offset, signedAngle, steer } from './geometry.ts'
 import { BURROW_COST, MOVES, ROLE, ROLL_COST } from './moves.ts'
 
-type Request = 'cut' | 'reverse' | 'sweep' | 'collar' | 'thrust' | 'overhead' | 'kick' | 'roll' | 'burrow'
+type Request = 'inside' | 'bind' | 'slip' | 'cut' | 'reverse' | 'sweep' | 'collar' | 'thrust' | 'overhead' | 'kick' | 'roll' | 'burrow'
 
 function command(input: Input): Request | null {
+  if (input.slip) return 'slip'
+  if (input.bind) return 'bind'
+  if (input.inside) return 'inside'
   if (input.evade) return 'roll'
   if (input.burrow) return 'burrow'
   if (input.kick) return 'kick'
@@ -31,8 +34,7 @@ function dive(player: Fighter, actors: Fighter[], input: Input) {
     const range = Math.hypot(dx, dz)
     const aim = heading(dx, dz)
     const angle = Math.abs(signedAngle(aim - yaw))
-    // An exact heading (including a locked target) wins over closer flanks.
-    const score = angle < 0.01 ? range * 0.001 : angle + range * 0.035
+    const score = angle + range * 0.035
     const cone = 0.65 + 0.68 * clamp((2.1 - range) / 1.2)
     if (angle <= cone && range <= 7.4 && score < best) {
       best = score
@@ -66,16 +68,22 @@ export class Controller {
   constructor(private readonly emit: Notify) {}
 
   private execute(player: Fighter, actors: Fighter[], input: Input, action: Request) {
-    const cost = action === 'roll' ? ROLL_COST : action === 'burrow' ? BURROW_COST :
+    const cost = action === 'slip' ? 12 : action === 'bind' ? 22 : action === 'inside' ? (player.riposte > 0 ? 0 : 15) :
+      action === 'roll' ? ROLL_COST : action === 'burrow' ? BURROW_COST :
       player.riposte > 0 && action !== 'kick' ? 0 : MOVES[action].cost
     if (action === 'burrow' && player.sandCooldown > 0) return
     if (player.stamina < cost) {
       this.emit({ type: 'exhausted', source: player.id, x: player.x, z: player.z, yaw: player.yaw })
       return
     }
-    if (action === 'roll') {
-      const dir = move(input.right, input.forward, input.travelYaw ?? input.yaw)
-      const angle = dir.x || dir.z ? heading(dir.x, dir.z) : (input.travelYaw ?? input.yaw) + Math.PI
+    if (action === 'slip') {
+      const dir = move(input.right || (input.forward ? 0 : -1), input.forward, input.yaw)
+      player.slip(heading(dir.x, dir.z))
+    } else if (action === 'bind') player.bind()
+    else if (action === 'inside') player.strike('reverse', { inside: true })
+    else if (action === 'roll') {
+      const dir = move(input.right, input.forward, input.yaw)
+      const angle = dir.x || dir.z ? heading(dir.x, dir.z) : (input.yaw) + Math.PI
       player.roll(angle)
     } else if (action === 'burrow') {
       dive(player, actors, input)
@@ -101,7 +109,7 @@ export class Controller {
       // combo tick, including the longer recovery of a charged swing.
       if (player.attack && player.phase === 'active' && player.contacted.size) {
         const move = MOVES[player.attack]
-        const grip = player.attack === 'reverse' && press === 'reverse'
+        const grip = player.attack === 'reverse' && (press === 'reverse' || press === 'inside')
         const untilCombo = move.active * (1 - player.phaseT) + move.recover * (grip ? 1 : .46)
         this.buffer = Math.max(this.buffer, untilCombo + STEP)
       }
@@ -113,7 +121,7 @@ export class Controller {
     // A free view responds directly. Only the blade is turn-limited during
     // release, so dragging the mouse can steer but cannot hit a full circle.
     if (player.action === 'attack') {
-      const speed = player.phase === 'active' ? (player.mobileStrike ? 6.1 : 4.8) :
+      const speed = player.planted ? 1.5 : player.phase === 'active' ? (player.mobileStrike ? 6.1 : 4.8) :
         player.phase === 'windup' ? 10 : 18
       player.yaw = steer(player.yaw, input.yaw, dt * speed)
     } else if (player.action !== 'roll' && player.action !== 'burrow') {
@@ -122,15 +130,16 @@ export class Controller {
 
     const recover = player.phase === 'recover'
     const next = this.queued
-    const stepOut = next === 'roll' || next === 'burrow'
+    const stepOut = next === 'slip' || next === 'roll' || next === 'burrow'
     const guardTap = next === 'guard'
-    const feint = stepOut ? player.canFeint : next && next !== 'guard' && player.canRedirect(next)
+    const feint = next && next !== 'guard' && (next === 'slip' || next === 'roll' || next === 'burrow'
+      ? player.canFeint : next !== 'bind' && next !== 'inside' && player.canRedirect(next))
     // Missing the descending cut leaves the arm low. Guard and footwork
     // stay available even when another attack would be too early.
     const missed = player.attack === 'overhead' && !player.contacted.size
     // The short reverse draw cannot get another arc for free. Let the
     // wrist reset fully, or turn the return path into a different attack.
-    const resetGrip = next === 'reverse' && player.attack === 'reverse'
+    const resetGrip = (next === 'reverse' || next === 'inside') && player.attack === 'reverse'
     const canAct = player.ready || feint || (recover && !resetGrip &&
       player.phaseT >= (stepOut ? 0.4 : missed ? 0.91 : 0.46))
     if (next && next !== 'guard' && canAct) {
@@ -145,7 +154,7 @@ export class Controller {
     }
 
     if (!player.ready && player.action !== 'attack') return
-    const dir = move(input.right, input.forward, input.travelYaw ?? input.yaw)
+    const dir = move(input.right, input.forward, input.yaw)
     const moving = Math.hypot(dir.x, dir.z) > 0.1
     if (player.stamina >= 15 || !input.sprint) this.sprintLocked = false
     if (player.stamina <= 0) this.sprintLocked = true

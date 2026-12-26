@@ -84,9 +84,10 @@ class Encounter implements Match {
     formations: readonly Formation[] | 'rush',
     private readonly difficulty: Difficulty,
     seed: number,
+    private readonly trial = false,
   ) {
     this.random = stream(seed)
-    this.player = new Fighter(0, 'rider', 0, 5, 0, difficulty, this.emit)
+    this.player = new Fighter(0, 'rider', 0, 5, 0, difficulty, this.emit, undefined, trial ? 240 : undefined)
     this.controller = new Controller(this.emit)
     if (formations === 'rush') {
       this.waves = 1
@@ -113,10 +114,10 @@ class Encounter implements Match {
       const x = this.player.x + dir.x
       const z = this.player.z + dir.z
       const opponent = new Fighter(this.nextId++, kind, x, z, heading(-dir.x, -dir.z),
-        this.difficulty, this.emit)
+        this.difficulty, this.emit, undefined, this.trial ? 460 : undefined)
       this.actors.push(opponent)
       const delay = this.wave === 1 ? 0.69 : 0.35 + this.opponents.length * 0.18
-      this.opponents.push(new Opponent(opponent, this.player, this.time, delay, this.random))
+      this.opponents.push(new Opponent(opponent, this.player, this.time, delay, this.random, this.trial))
     }
   }
 
@@ -144,7 +145,8 @@ class Encounter implements Match {
       if (rider.action === 'stagger') {
         // A fresh tell can overlap the rider rising back to their feet.
         // Even the shortest ordinary windup outlasts the last quarter of a break.
-        const counter = rider.bladeClash && enemy.fighter.riposte > 0
+        const brokenBind = rider.hitAttack === 'kick' && enemy.fighter.contacted.has(rider.id)
+        const counter = (rider.bladeClash || brokenBind) && enemy.fighter.riposte > 0
         if (!counter && (rider.progress < 0.75 || enemy.fighter.riposte > 0)) continue
       }
       if (this.rush && rider.evading) continue
@@ -221,6 +223,7 @@ class Encounter implements Match {
 }
 
 export function createMatch(mode: Mode, difficulty: Difficulty, seed = 17419, opponent: Enemy = 'guard'): Match {
+  if (mode === 'trial') return new Encounter([BATTLE[2]], 'legend', seed, true)
   if (mode === 'training') return new Training(opponent, difficulty)
   if (mode === 'war' || mode === 'objective') return new War(opponent, difficulty, stream(seed), mode === 'objective')
   if (mode === 'rush') return new Encounter('rush', difficulty, seed)

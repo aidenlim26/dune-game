@@ -18,18 +18,18 @@ function scene() {
   const correction = new Sightlines()
   const base = new Vector3(0, 2.38, 1.82)
   const pitch = -.25
-  const frame = (dt = 1 / 60, lock: Fighter | null = target, yaw = 0) => {
+  const frame = (dt = 1 / 60, yaw = 0) => {
     camera.position.copy(base)
     camera.rotation.set(pitch, yaw, .01, 'YXZ')
-    correction.apply(dt, camera, player, actors, lock, prefs)
+    correction.apply(dt, camera, player, actors, prefs)
     camera.updateMatrixWorld()
     return camera.position.y - base.y
   }
   return { camera, player, ally, actors, target, prefs, base, pitch, frame, correction }
 }
 
-test('a bystander between rider and defender clears the lock marker and crosshair without steering', () => {
-  for (const lock of [false, true]) {
+test('a bystander between rider and defender clears the chest and crosshair without steering', () => {
+  for (const hz of [60,120]) {
     const { camera, player, target, ally, base, frame, pitch } = scene()
     const gap = ally.z - target.z
     const markerRay = () => 1.49 + (camera.position.y - 1.49) * gap / (base.z - target.z)
@@ -37,7 +37,7 @@ test('a bystander between rider and defender clears the lock marker and crosshai
     frame(0)
     assert.ok(markerRay() < 1.76 && crosshair(ally.z) < 1.76, 'the hood obscures both rays at rest')
     const aim = crosshair(base.z - 6)
-    for (let i = 0; i < 60; i++) frame(1 / 60, lock ? target : null)
+    for (let i = 0; i < hz; i++) frame(1 / hz)
     assert.ok(markerRay() > 1.79 && crosshair(ally.z) > 1.76)
     assert.ok(Math.abs(crosshair(base.z - 6) - aim) < 1e-10)
     assert.ok(camera.rotation.x < pitch && camera.rotation.x > pitch - .1)
@@ -46,7 +46,7 @@ test('a bystander between rider and defender clears the lock marker and crosshai
   }
 })
 
-test('the same sightline works at another bearing and respects a nearer unlocked defender', () => {
+test('the same sightline works at another bearing and respects a nearer defender', () => {
   const { camera, actors, target, ally, base, frame, correction } = scene()
   const yaw = 1.13
   ally.z = -1.75
@@ -56,16 +56,15 @@ test('the same sightline works at another bearing and respects a nearer unlocked
   correction.reset()
   base.applyAxisAngle(new Vector3(0, 1, 0), yaw)
   const other = new Fighter(13, 'guard', 0, -.9, 0, 'veteran', () => {})
-  actors.push(other)
   for (const a of [target, ally, other]) {
     a.x = a.z * Math.sin(yaw)
     a.z *= Math.cos(yaw)
   }
-  assert.ok(Math.abs(frame(.1, target, yaw) - first) < 1e-10)
+  assert.ok(Math.abs(frame(.1, yaw) - first) < 1e-10)
   assert.equal(camera.rotation.y, yaw)
   correction.reset()
-  // The closer defender becomes the subject when the lock is released.
-  assert.equal(frame(.1, null, yaw), 0)
+  actors.push(other)
+  assert.equal(frame(.1, yaw), 0)
 })
 
 test('an ally crossing a lowered wide lens stays clear at different frame rates, then framing returns', () => {
