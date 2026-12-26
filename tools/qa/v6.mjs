@@ -26,7 +26,12 @@ await browse('v6-flow', async ({ page, press, click, state, screen, shot, until,
     return !window.windscar().lesson.feedback && a.phase === 'windup' && a.phaseT > .9
   })
   await page.mouse.down({ button: 'right' })
-  await until(() => window.windscar().lesson.stage === 2)
+  await page.mouse.up({ button: 'right' })
+  await until(() => {
+    const { enemies, lesson } = window.windscar()
+    return lesson.stage === 2 && enemies[0].phase === 'windup' && enemies[0].phaseT > .9
+  })
+  await page.mouse.down({ button: 'right' })
   await until(() => window.windscar().player.riposte > 0)
   await page.mouse.up({ button: 'right' })
   await page.mouse.down()
@@ -119,8 +124,8 @@ await browse('v6-flow', async ({ page, press, click, state, screen, shot, until,
     await until(() => ['victory', 'defeat'].includes(window.windscar().screen), undefined, 30000)
     const result = (await state()).screen
     const reason = await page.textContent('#result-cause')
-    if (result === 'victory') assert.equal(reason, 'Standard taken')
-    else assert.match(reason, /fell in battle|Time ran out/)
+    if (result === 'victory') assert.match(reason, /^(Standard taken|All defenders defeated)$/)
+    else assert.match(reason, /^(You fell in battle|Time ran out)$/)
     await shot(result, true)
     await click('restart')
     await playing()

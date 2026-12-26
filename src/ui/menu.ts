@@ -1,6 +1,6 @@
 import { destinations, opposition } from '../campaign.ts'
 import { Inspection } from '../play/inspection.ts'
-import type { Difficulty, Kind, Match, Mode } from '../shared.ts'
+import { difficulties, type Kind, type Match, type Mode } from '../shared.ts'
 import type { Flow, Screen } from '../play/flow.ts'
 import { saveSettings, validateSettings } from '../play/preferences.ts'
 import type { Preferences } from '../play/preferences.ts'
@@ -22,9 +22,9 @@ const tactics = {
 }
 
 const briefings = {
-  guard: 'Rally two riders at the ridge, then cross the line and capture the standard.',
-  heavy: 'Take the west relay. Outnumber the defenders at the crossing for nine seconds.',
-  captain: 'Stay with the bearer. Escort the banner across the shallows and raise it on the strand.',
+  guard: 'Rally two riders and take the standard, or defeat all twelve defenders.',
+  heavy: 'Take the relay and hold the crossing for nine seconds, or defeat every defender.',
+  captain: 'Keep the bearer alive. Raise the banner on the strand or defeat every defender.',
 }
 
 const notes: Record<string, string> = {
@@ -163,8 +163,8 @@ export class Menu {
   }
 
   private changeDifficulty(direction: number) {
-    const values: Difficulty[] = ['recruit', 'veteran', 'master']
-    this.prefs.difficulty = values[(values.indexOf(this.prefs.difficulty) + 3 + direction) % 3]
+    const next = difficulties.indexOf(this.prefs.difficulty) + direction
+    this.prefs.difficulty = difficulties[(next + difficulties.length) % difficulties.length]
     this.change('difficulty')
   }
 

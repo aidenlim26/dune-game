@@ -2,7 +2,7 @@ import { Timer } from 'three'
 import { opposition } from './campaign.ts'
 import { createMatch } from './combat/index.ts'
 import { createStage } from './play/stage.ts'
-import { CameraRig } from './play/camera.ts'
+import { CameraRig, pickOpponent } from './play/camera.ts'
 import { Flow } from './play/flow.ts'
 import { BattleClock } from './play/clock.ts'
 import { bindControls } from './play/input.ts'
@@ -74,6 +74,17 @@ async function boot() {
       else if (!rig.toggleLock(match)) menu.notice('No target in range', .75)
     },
     cycle: () => { rig.cycle(match) },
+    support() {
+      if (!match.callSupport) return
+      const enemy = rig.target(match) ?? pickOpponent(match, rig.yaw)
+      const answer = match.callSupport(enemy?.id ?? -1)
+      menu.notice({
+        sent: 'Rider moving to support you',
+        invalid: 'Choose a defender within 12 m',
+        unavailable: 'No rider available',
+        recovering: 'Wait before calling again',
+      }[answer])
+    },
     pointer(locked) {
       if (!locked && flow.playing) menu.notice('Click to capture the mouse', 2.5)
     },
@@ -271,6 +282,7 @@ async function boot() {
         time: match.time, wave: match.wave, waveTime: match.waveTime, kills: match.kills, personal: hud.personal,
         objective: match.objective && { ...match.objective, zone: { ...match.objective.zone } },
         lesson: match.lesson && { ...match.lesson },
+        support: match.support && { ...match.support },
         player: sample(match.player), enemies: match.actors.filter(hostile).map(sample),
         allies: match.actors.filter(companion).map(sample),
         camera: { position: rig.camera.position.toArray(), fov: rig.camera.fov, pitch: rig.camera.rotation.x },

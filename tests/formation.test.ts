@@ -198,3 +198,26 @@ test('a free reserve crosses to cover a wounded ally facing a windup', () => {
   assert.ok(order(reserve).flank && !order(reserve).mayAttack)
   assert.equal(order(right).target, east)
 })
+
+test('a nearby rider breaking through a busy line draws one free defender, then can disappear under it', () => {
+  const p = fighter(0, 'rider', 0, 8)
+  const left = fighter(1, 'rider', -1.4, .98)
+  const right = fighter(2, 'rider', 1.4, .98)
+  const a = fighter(12, 'guard', -1.4, 0)
+  const b = fighter(13, 'guard', 1.4, 0)
+  const { step, order } = field([p, left, right, a, b])
+  assert.equal(order(a).target, left)
+  assert.equal(order(b).target, right)
+  p.x = .15
+  p.z = -.7
+  p.vz = -5
+  a.strike('thrust')
+  step(22)
+  assert.equal(order(a).target, left, 'a live blade cannot be reassigned')
+  assert.equal(order(b).target, p, 'both defenders ignored a breakthrough')
+  assert.ok(order(b).mayAttack)
+  p.burrow(0, 2)
+  step(26)
+  assert.ok(p.submerged)
+  assert.ok(![a, b].some(f => order(f).target === p && order(f).mayAttack))
+})

@@ -20,11 +20,12 @@ const zones = {
 type Point = Pick<Actor, 'x' | 'z'>
 const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 
-/** Two objectives in a continuous battle. A wipe clears the way but only a
- * living rider in the circle can secure it. No respawns or scripted kills. */
+/** Win by completing both stages or by eliminating every defender.
+ * A fallen player or bearer cannot claim victory on a simultaneous hit. */
 export class Operation implements Objective {
   phase: 1 | 2 = 1
   progress = 0
+  eliminationOnly = false
   remaining = 90
   reason = ''
   instruction = ''
@@ -36,7 +37,7 @@ export class Operation implements Objective {
   constructor(readonly army: Army, actors: Fighter[]) {
     if (army === 'guard' && actors[0].difficulty !== 'recruit') {
       // Pull from the rear file. These are members of the original twelve.
-      const count = actors[0].difficulty === 'master' ? 3 : 2
+      const count = actors[0].difficulty === 'veteran' ? 2 : 3
       this.watch.push(...actors.filter(a => hostile(a) && a.z < -6)
         .sort((a, b) => gap(a, zones.guard[1]) - gap(b, zones.guard[1])).slice(0, count).map(a => a.id))
     }
@@ -52,13 +53,18 @@ export class Operation implements Objective {
 
   get zone() { return zones[this.army][this.phase - 1] }
 
+  canPursue(f: Fighter, rider: Fighter) {
+    return this.eliminationOnly || !this.watch.includes(f.id) || gap(rider, zones.guard[1]) < 4 || gap(rider, f) < 2.35
+  }
+
   /** Route the detail outside a duel. Soldiers retain their normal attack
    * permissions at close quarters. Let the bearer wait for their escort. */
   guide(f: Fighter, player: Fighter, order: Order) {
+    if (this.eliminationOnly) return
     const post = this.watch.indexOf(f.id)
     if (post >= 0) {
       const flag = zones.guard[1]
-      if (order.target && (gap(order.target, flag) < 4 || gap(order.target, f) < 2.35)) return
+      if (order.target && this.canPursue(f, order.target)) return
       const x = flag.x + [1.3, -1.3, 0][post]
       const z = flag.z + (post === 2 ? -.95 : .8)
       const stationed = Math.hypot(x - f.x, z - f.z) < .32
@@ -70,6 +76,7 @@ export class Operation implements Objective {
       order.z = stationed ? player.z : z
       return
     }
+    if (order.target === player && gap(f, player) <= 6.5) return
     const slot = this.squad.indexOf(f.id)
     const bearer = f.id === this.escort
     const station = this.zone
@@ -90,14 +97,18 @@ export class Operation implements Objective {
     order.speed = bearer ? (gap(player, f) > 5.5 ? 0 : 1.68) : 3.25
   }
 
-  update(dt: number, actors: Fighter[]): Match['status'] {
+  update(dt: number, actors: Fighter[], eliminated: boolean): Match['status'] {
     const p = actors[0], zone = this.zone
     this.remaining = Math.max(0, this.remaining - dt)
     const bearer = this.escort === undefined ? undefined : actors[this.escort]
     if (p.hp <= 0) this.reason = 'You fell in battle'
     else if (bearer && bearer.hp <= 0) this.reason = 'The standard bearer fell'
-    else if (!this.remaining) this.reason = 'Time ran out'
+    else if (eliminated) {
+      this.reason = 'All defenders defeated'
+      return 'victory'
+    } else if (!this.remaining) this.reason = 'Time ran out'
     if (this.reason) return 'defeat'
+    if (this.eliminationOnly) return 'playing'
 
     let defenders = 0, riders = 0, companions = 0
     for (const a of actors) {
@@ -109,8 +120,13 @@ export class Operation implements Objective {
     }
     const rally = this.army === 'guard' && this.phase === 1
     if (rally && companions < 2) {
-      this.reason = 'Too few riders to breach the ridge'
-      return 'defeat'
+      // With fewer than two companions the rally is impossible. Release
+      // both details from their posts and keep the elimination route open.
+      this.eliminationOnly = true
+      this.squad.length = 0
+      this.progress = this.secured = 0
+      this.instruction = ''
+      return 'playing'
     }
     for (let i = 0; i < this.squad.length; i++) {
       if (actors[this.squad[i]].hp > 0) continue

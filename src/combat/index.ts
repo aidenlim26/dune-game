@@ -30,7 +30,7 @@ const GAUNTLET: readonly Formation[] = [
   [['captain', -2.55, 9.4], ['captain', 2.55, 11.2]],
   [['heavy', -1.5, 8.65], ['guard', 1.5, 8.65], ['captain', -4.8, 10.3], ['captain', 4.8, 10.3]],
 ]
-const GAUNTLET_HEAL = { recruit: 46, veteran: 32, master: 22 }
+const GAUNTLET_HEAL = { recruit: 46, veteran: 32, master: 22, legend: 22 }
 const INTERMISSION = 2.35
 
 // A private seeded stream keeps enemy decisions deterministic across replays.

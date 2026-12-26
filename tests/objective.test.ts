@@ -20,37 +20,48 @@ function move(a: Actor, zone: { x: number, z: number }, side = 0) {
   a.z = zone.z
 }
 
-test('objectives require a living player and actual progress even after a wipe, then latch once', () => {
-  for (const army of armies) {
+test('a wipe ends either objective stage immediately even outside the ring, exactly once', () => {
+  for (const army of armies) for (const phase of [1, 2] as const) {
     const m = start(army), goal = m.objective!
+    goal.phase = phase
     for (const a of m.actors.slice(12)) a.hp = 0
-    m.step(.2, idle)
-    assert.equal(m.status, 'playing')
-    assert.equal(m.kills, 12)
-    let endings = 0
-    for (let i = 0; i < 180 && m.status === 'playing'; ++i) {
-      if (goal.escort) move(m.player, m.actors[goal.escort], -1.3)
-      else move(m.player, goal.zone)
-      m.step(.2, idle)
-      endings += m.events.filter(e => e.type === 'victory').length
-    }
+    m.step(STEP, idle)
     assert.equal(m.status, 'victory', army)
-    assert.equal(endings, 1)
-    assert.equal(goal.phase, 2)
-    assert.equal(goal.progress, 1)
+    assert.equal(m.kills, 12)
+    assert.equal(goal.reason, 'All defenders defeated')
+    assert.equal(goal.progress, 0)
+    assert.equal(m.events.filter(e => e.type === 'victory').length, 1)
     const frozen = [goal.remaining, m.time, goal.progress, m.kills]
     m.step(.25, { ...idle, cut: true })
     assert.deepEqual([goal.remaining, m.time, goal.progress, m.kills], frozen)
     assert.equal(m.events.length, 0)
-    const retry = start(army)
-    assert.equal(retry.objective!.phase, 1)
-    assert.equal(retry.objective!.progress, 0)
+    assert.equal(start(army).objective!.phase, 1)
+  }
+})
+
+test('both stages can still be captured while a defender survives', () => {
+  for (const army of armies) {
+    const m = start(army), goal = m.objective!
+    for (const a of m.actors.slice(12)) a.hp = 0
+    const survivor = m.actors[13]
+    survivor.hp = 10000 // Keep one defender alive through allied attacks for the capture test.
+    for (let i = 0; i < 180 && m.status === 'playing'; ++i) {
+      move(survivor, { x: -8, z: 11 })
+      if (goal.escort) move(m.player, m.actors[goal.escort], -1.3)
+      else move(m.player, goal.zone)
+      m.step(.2, idle)
+    }
+    assert.equal(m.status, 'victory', army)
+    assert.equal(goal.phase, 2)
+    assert.equal(goal.progress, 1)
+    assert.equal(m.kills, 11)
   }
 })
 
 test('an objective cannot complete in the same tick as player death or a bearer loss', () => {
   for (const kind of armies) {
     const m = start(kind)
+    for (const a of m.actors.slice(12)) a.hp = 0
     m.player.hp = 0
     m.step(STEP, idle)
     assert.equal(m.status, 'defeat')
@@ -98,13 +109,27 @@ test('an isolated bearer waits for the player and a fallen runner receives a rep
   ridge.step(STEP, idle)
   assert.equal(new Set(squad).size, 2)
   assert.ok(!squad.includes(id))
-  for (const rider of ridge.actors.slice(2, 12)) rider.hp = 0
-  ridge.step(STEP, idle)
-  assert.equal(ridge.status, 'defeat')
+})
+
+test('the last riders can still win by elimination if they cannot rally at the ridge', () => {
+  for (const allies of [0, 1]) {
+    const m = start('guard'), goal = m.objective!
+    for (const rider of m.actors.slice(1 + allies, 12)) rider.hp = 0
+    m.step(STEP, idle)
+    assert.equal(m.status, 'playing')
+    assert.ok(goal.eliminationOnly)
+    assert.equal(goal.squad.length, 0)
+    assert.equal(goal.progress, 0)
+    for (const f of m.actors.slice(12)) f.hp = 0
+    m.step(STEP, idle)
+    assert.equal(m.status, 'victory')
+    assert.equal(goal.reason, 'All defenders defeated')
+    assert.equal(start('guard').objective!.eliminationOnly, false)
+  }
 })
 
 test('trained Legion reserves protect the second position during the opening clash', () => {
-  for (const difficulty of ['veteran', 'master'] as const) {
+  for (const difficulty of ['veteran', 'master', 'legend'] as const) {
     const m = createMatch('objective', difficulty, 17419, 'guard')
     for (let i = 0; i < 16; ++i) m.step(.25, idle)
     const reserves = m.actors.filter(a => a.kind === 'guard' && a.hp > 0 &&

@@ -1,4 +1,4 @@
-import { RADIUS } from '../shared.ts'
+import { RADIUS, type Support } from '../shared.ts'
 import type { Fighter } from './fighter.ts'
 import { clamp } from './geometry.ts'
 import { BODY_RADIUS, ROLE, SKILL } from './moves.ts'
@@ -59,10 +59,12 @@ export class Formation {
   private readonly army: Post[]
   private readonly posts: Post[]
   private readonly byId: Post[] = []
+  private intercept?: Post
   private review = 0
   private alive = 0
 
-  constructor(actors: Fighter[], random: () => number) {
+  constructor(actors: Fighter[], random: () => number,
+    private readonly available?: (f: Fighter, rider: Fighter) => boolean) {
     const riders = actors.filter(f => f.kind === 'rider').sort((a, b) => a.z - b.z)
     const army = actors.filter(f => f.kind !== 'rider').sort((a, b) => b.z - a.z)
     this.riders = riders.map(f => new Post(f, riders[0].z, random))
@@ -75,7 +77,35 @@ export class Formation {
     return this.byId[fighter.id].order
   }
 
-  private assign(team: Post[], foes: Post[]) {
+  /** Cover a breach before distributing the other duels. A running rider
+   * is audible nearby. A quiet flanker can still approach from behind.
+   * Existing swings keep their original mark through the whole release. */
+  private coverPlayer() {
+    const rider = this.byId[0]
+    this.intercept = undefined
+    if (!rider || !rider.f.hp || rider.f.submerged || rider.claims) return
+    const p = rider.f
+    const audible = p.sprinting || p.attack || Math.hypot(p.vx, p.vz) > 3
+    let best = Infinity
+    for (const post of this.army) {
+      const { f } = post
+      if (!f.ready || this.available?.(f, p) === false) continue
+      const d = distance(f, p)
+      if (d > 6.5) continue
+      const tracking = post.mark === rider
+      const facing = -(p.x - f.x) * Math.sin(f.yaw) - (p.z - f.z) * Math.cos(f.yaw)
+      const hearing = audible ? (f.difficulty === 'legend' ? 5 : 3.65) : 1.9
+      if (!tracking && d > hearing && facing < .15 * d) continue
+      const score = d - (tracking ? 1.25 : 0) - (f.rank ?? 0) * .16 + (facing < 0 ? .5 : 0)
+      if (score < best) { best = score; this.intercept = post }
+    }
+    if (this.intercept) {
+      this.intercept.mark = rider
+      this.intercept.slot = rider.claims++
+    }
+  }
+
+  private assign(team: Post[], foes: Post[], support?: Support) {
     for (const foe of foes) {
       foe.claims = 0
       foe.claimedByPlayer = false
@@ -102,9 +132,20 @@ export class Formation {
         p.slot = mark.claims++
       }
     }
+    if (team === this.army) this.coverPlayer()
+    // A call changes the rider's assignment. It never interrupts an attack
+    // or grants a second simultaneous strike against a staggered enemy.
+    if (support) {
+      const ally = this.byId[support.ally], foe = this.byId[support.enemy]
+      if (ally.f.ready && foe.f.hp > 0) {
+        ally.mark = foe
+        ally.slot = foe.claims++
+      }
+    }
     for (const p of team) {
       const { f } = p
-      if (!f.id || f.hp <= 0 || f.action === 'attack' || f.action === 'burrow') continue
+      if (support?.ally === f.id && f.ready) continue
+      if (p === this.intercept || !f.id || f.hp <= 0 || f.action === 'attack' || f.action === 'burrow') continue
       let best = Infinity
       let mark: Post | undefined
       for (const foe of foes) {
@@ -216,6 +257,14 @@ export class Formation {
     const regroup = reserve && f.action === 'idle' && !f.riposte && !target.submerged && d < CLOSE
     order.target = regroup ? null : target
     if (f.kind === 'rider' && (regroup || d >= CLOSE)) this.clearLane(p, target)
+    if (p === this.intercept && d > CLOSE && !target.submerged && f.ready) {
+      // Meet the runner's path. A sidestep still works once the sword commits.
+      const lead = f.difficulty === 'legend' ? .37 : f.difficulty === 'master' ? .26 : .16
+      order.x = target.x + dx / d + target.vx * lead
+      order.z = target.z + dz / d + target.vz * lead
+      order.speed = ROLE[f.kind].speed
+      order.advancing = false
+    }
     const limit = RADIUS - BODY_RADIUS
     const radius = Math.hypot(order.x, order.z)
     if (radius > limit) {
@@ -224,7 +273,7 @@ export class Formation {
     }
   }
 
-  update(dt: number, now: number) {
+  update(dt: number, now: number, support?: Support) {
     let alive = 0
     for (const p of this.posts) {
       const { f, order } = p
@@ -244,7 +293,7 @@ export class Formation {
     }
     this.review -= dt
     if (this.review <= 0 || this.alive !== alive) {
-      this.assign(this.riders, this.army)
+      this.assign(this.riders, this.army, support)
       this.assign(this.army, this.riders)
       this.review = 0.16
       this.alive = alive

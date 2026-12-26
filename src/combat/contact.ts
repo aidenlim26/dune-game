@@ -75,7 +75,7 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
   const opening = facingGuard && target.drawnBy(source)
   const guarded = facingGuard && !opening
   const parry = guarded && target.parrying && attack !== 'kick' && attack !== 'rise'
-  const defended = parry || (guarded && target.stamina > move.pressure)
+  const defended = parry || (guarded && attack !== 'kick' && target.stamina > move.pressure)
   const point = attack === 'kick' ? {
     x: target.x + Math.sin(yaw) * TARGET_DEPTH,
     z: target.z + Math.cos(yaw) * TARGET_DEPTH,
@@ -102,8 +102,8 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
 
   if (guarded) {
     target.spend(move.pressure, 0.32)
-    if (target.stamina > 0) {
-      target.riposte = 0.35
+    if (defended) {
+      target.absorb(move.pressure)
       target.impulse(yaw, 1.3 + move.pressure * 0.032, 0.31, attack)
       source.impulse(yaw + Math.PI, 0.9, 0.23, attack)
       source.deflected = true
@@ -128,7 +128,7 @@ function impact(source: Fighter, target: Fighter, center: { x: number, z: number
   } else if (guarded) {
     target.stagger(0.67)
   } else if (!kick || target.ready) {
-    target.stagger(kick ? 0.12 : forceful ? 0.37 : 0.24)
+    target.stagger(kick ? .12 : attack === 'reverse' ? .145 : forceful ? .37 : .24)
   }
   return true
 }

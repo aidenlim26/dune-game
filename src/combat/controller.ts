@@ -101,7 +101,8 @@ export class Controller {
       // combo tick, including the longer recovery of a charged swing.
       if (player.attack && player.phase === 'active' && player.contacted.size) {
         const move = MOVES[player.attack]
-        const untilCombo = move.active * (1 - player.phaseT) + move.recover * 0.46
+        const grip = player.attack === 'reverse' && press === 'reverse'
+        const untilCombo = move.active * (1 - player.phaseT) + move.recover * (grip ? 1 : .46)
         this.buffer = Math.max(this.buffer, untilCombo + STEP)
       }
       this.held = press === 'cut' && input.holdCut
@@ -122,20 +123,25 @@ export class Controller {
     const recover = player.phase === 'recover'
     const next = this.queued
     const stepOut = next === 'roll' || next === 'burrow'
+    const guardTap = next === 'guard'
     const feint = stepOut ? player.canFeint : next && next !== 'guard' && player.canRedirect(next)
     // Missing the descending cut leaves the arm low. Guard and footwork
     // stay available even when another attack would be too early.
     const missed = player.attack === 'overhead' && !player.contacted.size
-    const canAct = player.ready || feint || (recover && player.phaseT >= (stepOut ? 0.4 : missed ? 0.91 : 0.46))
+    // The short reverse draw cannot get another arc for free. Let the
+    // wrist reset fully, or turn the return path into a different attack.
+    const resetGrip = next === 'reverse' && player.attack === 'reverse'
+    const canAct = player.ready || feint || (recover && !resetGrip &&
+      player.phaseT >= (stepOut ? 0.4 : missed ? 0.91 : 0.46))
     if (next && next !== 'guard' && canAct) {
       this.execute(player, actors, input, next)
       this.queued = null
-    } else if (player.ready || ((input.guard || next === 'guard') && recover && player.phaseT >= 0.64) ||
-        (next === 'guard' && player.canFeint)) {
-      // A tap protects for the parry beat even if the physical release was
-      // between two simulation ticks. A fresh attack still overrides it.
-      player.guard(input.guard || player.parrying || next === 'guard')
-      if (next === 'guard') this.queued = null
+    } else if (player.ready || (guardTap && player.canFeint) ||
+        (recover && player.phaseT >= .64 && (guardTap || (input.guard && player.attack !== 'reverse')))) {
+      // A held button restores ordinary guard. Only a new tap can start
+      // a parry or interrupt the reverse grip reset to defend early.
+      player.guard(input.guard || player.parrying || guardTap, guardTap)
+      if (guardTap) this.queued = null
     }
 
     if (!player.ready && player.action !== 'attack') return

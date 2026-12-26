@@ -7,7 +7,8 @@ export type Kind = 'rider' | 'guard' | 'heavy' | 'captain'
 export type Attack = 'cut' | 'backcut' | 'sweep' | 'reverse' | 'collar' | 'thrust' | 'overhead' | 'heavy' | 'kick' | 'rise'
 export type Action = 'idle' | 'guard' | 'attack' | 'roll' | 'burrow' | 'stagger' | 'dead'
 export type Phase = 'none' | 'windup' | 'active' | 'recover'
-export type Difficulty = 'recruit' | 'veteran' | 'master'
+export const difficulties = ['recruit', 'veteran', 'master', 'legend'] as const
+export type Difficulty = typeof difficulties[number]
 export type Mode = 'battle' | 'duel' | 'gauntlet' | 'rush' | 'war' | 'objective' | 'training'
 export type Army = Exclude<Kind, 'rider'>
 export type Rank = 0 | 1 | 2
@@ -104,6 +105,7 @@ export interface CombatEvent {
 }
 export interface Objective {
   army: Army
+  eliminationOnly: boolean
   zone: { name: string, x: number, z: number, radius: number, hold: number }
   phase: 1 | 2
   progress: number
@@ -119,7 +121,14 @@ export interface Lesson {
   attempt: number
   feedback: string
 }
+export interface Support {
+  ally: number
+  enemy: number
+  until: number
+}
 export interface Match {
+  readonly support?: Support
+  callSupport?(enemy: number): 'sent' | 'invalid' | 'unavailable' | 'recovering'
   readonly lesson?: Lesson
   readonly objective?: Objective
   player: Actor

@@ -56,10 +56,8 @@ export class Training implements Match {
       if (e.target === 0) {
         if (e.type === 'hit') return this.verdict('Too late · guard as the blade drops')
         if (e.type !== 'parry' && e.type !== 'block') continue
-        if (stage === 1) {
-          if (e.type === 'parry') return this.verdict('Clean parry', true)
-          return this.verdict('Too early · wait for the downswing')
-        }
+        if (e.type === 'block') return this.verdict('Too early · wait for the downswing')
+        if (stage === 1) return this.verdict('Clean parry', true)
         this.answered = true
       } else if (e.target === 1) {
         if (stage === 2 && e.type === 'hit' && e.riposte) return this.verdict('Riposte landed', true)

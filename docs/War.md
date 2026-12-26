@@ -1,6 +1,6 @@
 # War
 
-These rules describe Quick clash. For the optional two-stage battles, see [V6 objectives](V6.md).
+These rules describe Quick clash. [V7](V7.md) covers new win conditions, support orders and Legend. The [original objective guide](V6.md) describes each route.
 
 Choose the Ivory Legion on Arrakis, the Ash Guard on Giedi Prime or the Vermilion Court on Enfeil. You lead eleven riders against twelve soldiers of the chosen army. The fight starts at full strength in a 15 m radius arena. You can move or attack immediately. The [world guide](Worlds.md) shows the same choice in a duel.
 
@@ -25,6 +25,8 @@ The centre fighters start 10.5 m apart. The enemy faces down the diagram. You fa
 | Ivory Legion | The front rank levels its blades and closes with thrusts. | Step across a committed point, then cut from the side. |
 | Ash Guard | The centre pushes forward. A bash can break a held guard. | Leave room to dodge a bash and strike during overhead recovery. |
 | Vermilion Court | The wings move wide. A deflection can lead to a quick counter. | Keep a rider nearby and watch the second blade before you commit. |
+
+An available defender can move to intercept a runner who breaks through. Sprinting and swinging are audible. A slow approach from behind or a dive can still open a flank. Aim or lock with **Tab** and press **G** within 12 m to send a rider to that opponent. The order lasts up to four seconds. Wait seven seconds between calls. Objective runners and the bearer keep their duties.
 
 A few riders dive into the sand on separate beats. The others close on foot. A fallen fighter stays on the field. Neither side receives replacements.
 
