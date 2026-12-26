@@ -12,6 +12,15 @@ const kinds = ['rider', 'guard', 'heavy', 'captain'] as const
 const wardrobe = kinds.map(kind => createFighter(kind))
 after(() => { for (const view of wardrobe) view.dispose() })
 
+test('the short blade still catches armour when the fighters are chest to chest', () => {
+  for (const move of ['heavy', 'sweep', 'collar', 'rise'] as const) {
+    const hit = probe({ attacker: 'rider', defender: 'guard', move, range: 1.1, angle: 0, defense: 'open' })
+    assert.equal(hit.event, 'hit')
+    assert.notEqual(hit.lateMs, null, move + ' passed beyond the chest')
+    assert.ok(hit.originCm !== null && hit.originCm <= .1, move + ' detached the impact from the knife')
+  }
+})
+
 function cut(attacker: Kind, range: number, defense: 'open' | 'guard' | 'parry', angle = 0) {
   const defender = attacker === 'rider' ? 'guard' : 'rider'
   return probe({ attacker, defender, move: 'cut', range, angle, defense })

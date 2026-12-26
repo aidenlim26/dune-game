@@ -21,17 +21,17 @@ export function inGuardCone(yaw: number, targetYaw: number) {
 function projection(
   kind: Kind, attack: Steel, phase: number, yaw: number,
   dx: number, dz: number, facing: number, timeToImpact?: number,
-  limb?: { x: number, y: number, z: number },
+  limb?: { x: number, y: number, z: number }, drawIn = 0,
 ): GuardPoint {
-  return projectEdge(kind, attack, phase, yaw, dx, dz, facing, timeToImpact)(limb)
+  return projectEdge(kind, attack, phase, yaw, dx, dz, facing, timeToImpact, drawIn)(limb)
 }
 
 function projectEdge(
   kind: Kind, attack: Steel, phase: number, yaw: number,
-  dx: number, dz: number, facing: number, timeToImpact?: number,
+  dx: number, dz: number, facing: number, timeToImpact?: number, drawIn = 0,
 ) {
   const { length, bend, point } = BLADE[kind]
-  const pose = bladePose(attack, phase, length)
+  const pose = bladePose(attack, phase, length, drawIn)
   const turn = yaw - facing
   const ct = Math.cos(turn), st = Math.sin(turn)
   const cf = Math.cos(facing), sf = Math.sin(facing)
@@ -81,7 +81,7 @@ function projectEdge(
 /** Use a leg profile only until the rising edge reaches the hips. */
 export function riseLegHeight(source: Fighter, target: Fighter) {
   const { length } = BLADE[source.kind]
-  const pose = bladePose('rise', source.phaseT, length)
+  const pose = bladePose('rise', source.phaseT, length, source.drawIn)
   const radius = Math.hypot(target.x - source.x, target.z - source.z) - Math.hypot(pose.x, pose.z)
   const elevation = pose.elevation * rad
   const y = pose.y + Math.sin(elevation) * clamp(radius / Math.cos(elevation), BLADE_ROOT, length)
@@ -98,7 +98,7 @@ function risingEdge(source: Fighter, target: Fighter, y: number) {
   const spread = 0.187 - 0.004 * knee - 0.079 * thigh - 0.045 * stride
   // The greave stands about 2 cm proud of the bone and is deeper than
   // it is wide. Include the width of the curved cutting edge.
-  const width = 0.11 + 0.075 * thigh + 0.045 * stride
+  const width = 0.11 + 0.011 * knee + 0.064 * thigh + 0.045 * stride
   const depth = width + 0.03
   let closest = 1
   let point: GuardPoint | undefined
@@ -107,7 +107,7 @@ function risingEdge(source: Fighter, target: Fighter, y: number) {
     const shin = (side > 0 ? 0.141 : -0.157) - (0.118 + side * 0.066) * knee - 0.02
     const z = (shin * (1 - thigh) + side * 0.027 * thigh) * (1 - stride)
     const p = projection(source.kind, 'rise', source.phaseT, source.yaw,
-      target.x - source.x, target.z - source.z, target.yaw, undefined, { x, y, z })
+      target.x - source.x, target.z - source.z, target.yaw, undefined, { x, y, z }, source.drawIn)
     const distance = ((p.x - x) / width) ** 2 + ((p.z - z) / depth) ** 2
     if (distance <= closest) {
       closest = distance
@@ -129,7 +129,7 @@ const sections = [
   [0, 1, 2, .126, .136], [1, 2, 3, .136, .143], [2, 3, 3, .129, .104],
   [2, 4, 2, .123, .087], [2, 8, 2, .123, .087],
   [4, 5, 5, .107, .054], [5, 6, 4, .06, .049], [6, 7, 2, .049, .06],
-  [8, 9, 5, .107, .054], [9, 10, 4, .06, .049], [10, 11, 2, .049, .06],
+  [8, 9, 5, .107, .054], [9, 10, 4, .06, .049], [10, 11, 2, .049, .069],
 ]
 
 /** During a turn the ribs can move a full shoulder-width from the root.
@@ -152,7 +152,7 @@ export function turnedContact(source: Fighter, target: Fighter) {
   const axis = (i: number) => (a[i] + (b[i] - a[i]) * u) / 1000
   let best = 0
   let found: GuardPoint | null = null
-  const nearest = projectEdge(source.kind, attack, source.phaseT, source.yaw, dx, dz, target.yaw)
+  const nearest = projectEdge(source.kind, attack, source.phaseT, source.yaw, dx, dz, target.yaw, undefined, source.drawIn)
   for (const [from, to, count, r0, r1] of sections) {
     const x0 = axis(from * 3), y0 = axis(from * 3 + 1), z0 = axis(from * 3 + 2)
     const vx = axis(to * 3) - x0, vy = axis(to * 3 + 1) - y0, vz = axis(to * 3 + 2) - z0
@@ -180,7 +180,7 @@ export function worldContact(
 ) {
   const p = legHeight !== undefined && !defended ? risingEdge(source, target, legHeight) :
     projection(source.kind, attack, source.phaseT, source.yaw,
-      center.x - source.x, center.z - source.z, target.yaw, defended ? 0 : undefined)
+      center.x - source.x, center.z - source.z, target.yaw, defended ? 0 : undefined, undefined, source.drawIn)
   if (!p) return
   if (defended) target.guardIntercept = p
   return toWorld(center, target.yaw, p)
@@ -205,17 +205,43 @@ function incoming(source: Fighter, target: Fighter, limit: number) {
       dz *= BODY_RADIUS * 2 / gap
     }
     const end = source.yaw + bladeYaw(move, phase)
-    if (touches(attack, dx, dz, target.yaw, previous, end, bladeReach(attack, phase))) {
+    if (touches(attack, dx, dz, target.yaw, previous, end, bladeReach(attack, phase, source.drawIn))) {
       if (!inGuardCone(heading(dx, dz), target.yaw)) return
-      return projection(source.kind, attack, phase, source.yaw, dx, dz, target.yaw, dt)
+      return projection(source.kind, attack, phase, source.yaw, dx, dz, target.yaw, dt, undefined, source.drawIn)
     }
     previous = end
+  }
+}
+
+// The short blade can pass beyond a close enemy if the elbow straightens
+// all the way. Forecast the distance at the end of the step. Decide before
+// the cut crosses centre and keep the same arc through a cleave or block.
+function gatherKnife(actors: Fighter[]) {
+  for (const a of actors) {
+    if (a.kind !== 'rider' || !a.attack || !MOVES[a.attack].sweep || a.contacted.size ||
+        a.phase === 'recover' || (a.phase === 'active' && a.phaseT > .18)) continue
+    const move = MOVES[a.attack]
+    const t = Math.max(0, a.releaseIn + move.active * .42)
+    const forward = a.forecast(t)
+    let inside = 0
+    for (const b of actors) {
+      if (!opposed(a, b) || b.hp <= 0 || b.submerged) continue
+      const x = b.x - a.x, z = b.z - a.z
+      const gap = Math.hypot(x, z)
+      if (gap > 2.4) continue
+      const ahead = -(x * Math.sin(a.yaw) + z * Math.cos(a.yaw)) / Math.max(.001, gap)
+      const distance = Math.max(2 * BODY_RADIUS, Math.hypot(b.x - forward.x, b.z - forward.z))
+      const slack = clamp(move.reach - distance - .182, 0, .267)
+      inside = Math.max(inside, slack * smooth((ahead - .57) / .34))
+    }
+    a.drawIn = inside
   }
 }
 
 /** Keep defence decisions separate from animation. Only a fighter that
  * already raised their weapon may anticipate the nearest incoming edge. */
 export function previewGuards(actors: Fighter[]) {
+  gatherKnife(actors)
   for (const target of actors) {
     if (target.action !== 'guard') continue
     const last = target.guardIntercept

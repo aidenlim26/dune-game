@@ -139,7 +139,7 @@ export function resolve(actors: Fighter[], emit: Notify) {
     const move = MOVES[source.attack]
     const start = source.previousBlade ?? source.yaw + bladeYaw(move, 0)
     const end = source.yaw + bladeYaw(move, source.phaseT)
-    const reach = bladeReach(source.attack, source.phaseT)
+    const reach = bladeReach(source.attack, source.phaseT, source.drawIn)
     source.previousBlade = end
     for (const target of actors) {
       if (!opposed(source, target) || target.hp <= 0 || source.contacted.has(target.id)) continue
@@ -147,12 +147,12 @@ export function resolve(actors: Fighter[], emit: Notify) {
       const center = source.attack === 'kick' || legHeight !== undefined ? target : torso(target)
       const dx = center.x - source.x
       const dz = center.z - source.z
-      // A planted shin can extend past the chest. Keep the same outer
-      // radius and let the narrow leg test select the actual contact.
+      // A planted shin is offset on both axes. Include the diagonal of
+      // that stance in the broad pass, then test the greave in 3D.
       const contact = turnedContact(source, target)
       if (contact === null) continue
       const close = contact || (legHeight !== undefined
-        ? arcTouches(dx, dz, start, end, reach, targetProfile(source.attack).width)
+        ? arcTouches(dx, dz, start, end, reach, targetProfile(source.attack).width + .053)
         : touches(source.attack, dx, dz, center.yaw, start, end, reach))
       if (!close) continue
       // The edge has passed, even if the defender rolled under it. Don't
