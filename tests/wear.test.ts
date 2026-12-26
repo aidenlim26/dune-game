@@ -279,19 +279,19 @@ test('a helmet scrape wraps at the back, misses both shoulder strips and survive
   }
 })
 
-test('the rider has no helmet and disabling blood clears all new attacks without replaying them', t => {
+test('the enclosed rider helmet takes a dry nick and the blood toggle keeps that nick', t => {
   const rig = fixture('rider', 0)
   t.after(rig.dispose)
   for (const [attack, y] of [['collar', 1.76], ['sweep', .95], ['reverse', 1.19]] as const) {
     rig.wear.strike({ ...contact, target: 0, source: 1, attack, y, z: rig.actor.z - .21 }, rig.actor)
     const pixels = rig.pixels()
-    assert.ok(count(pixels, 2))
+    assert.equal(count(pixels, 2) > 0, attack !== 'collar')
     const dry = count(pixels, 0)
     rig.wear.setVisible(false)
     rig.wear.setVisible(true)
     assert.equal(count(pixels, 2), 0)
     assert.equal(count(pixels, 0), dry)
-    assert.equal(count(pixels.subarray(384 * size * 4), 0), 0)
+    assert.ok(count(pixels.subarray(384 * size * 4), 0) > 0, 'helmet mark was lost')
   }
 })
 
