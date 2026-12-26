@@ -1,143 +1,191 @@
 import { buckle, graphite, kit, umber } from './wardrobe'
-import { hide } from './tailor'
+import { cloth, hide, tau } from './tailor'
 import { fingers } from './digits'
-import type { Finish, Point, Tailor } from './tailor'
+import { inset, panel, tape, type Cut } from './harness'
+import type { Finish, Tailor } from './tailor'
 import type { Kind } from '../shared'
 
-const stitching = hide(0x9c7955)
-const edge = hide(0x67503b)
-const sole = hide(0x211d1b)
+const stitching = cloth(0xba976a)
+const edge = hide(0x75563f)
+const sole = hide(0x211f1e)
+const { cos, sin, abs, PI } = Math
 
-// Grip space is also the weapon's coordinate frame. The fingers wrap around
-// the Y axis, with the thumb bearing on the first knuckle below the guard.
-function grip(g: Tailor, kind: Kind, leather: Finish) {
+// Roll the padding over the flexor side of the handle. The inside follows
+// the oval grip (19 x 23 mm radii). The back swells at the knuckles, then
+// falls away at the little finger. A knuckle guard shares the same cut.
+function gripFinger(g: Tailor, kind: Kind, leather: Finish, i: number) {
   const p = kit[kind]
-  g.at('handR')
-  g.shell(leather, [
-    [0.048, 0.019, 0.019, 0.014, 0.039],
-    [0.042, 0.037, 0.034, 0.017, 0.033, 1.13],
-    [0.027, 0.046, 0.041, 0.016, 0.041],
-    [0.009, 0.045, 0.045, 0.017, 0.042, 0.94],
-    [-0.012, 0.041, 0.043, 0.018, 0.04],
-    [-0.033, 0.034, 0.034, 0.018, 0.035],
-    [-0.045, 0.026, 0.022, 0.017, 0.024],
-    [-0.048, 0.003, 0.003, 0.016, 0.021],
-  ], { exponent: 0.8, wrinkle: 0.0024, sides: 18 })
-  // The heel is bound in a second piece of leather. Its rolled seam is
-  // visible as the forearm turns across the first-person camera.
-  g.shell(umber, [
-    [0.038, 0.034, 0.033, 0.013, 0.04, 0.42],
-    [0.029, 0.045, 0.046, 0.014, 0.044, 1.25],
-    [0.023, 0.046, 0.046, 0.014, 0.044],
-    [0.004, 0.045, 0.046, 0.016, 0.045],
-    [-0.014, 0.044, 0.047, 0.016, 0.043, 1.12],
-    [-0.02, 0.039, 0.042, 0.018, 0.042, 0.43],
-  ], {
-    angle: Math.PI + 0.49, arc: 3.38, sides: 17, exponent: 0.78,
-    deform(v) { v.y += v.x * 0.24 - (v.z - 0.044) * 0.22 },
-  })
-  const seam: Point[] = [
-    [-0.024, -0.021, 0.049], [-0.022, -0.022, 0.068],
-    [-0.014, -0.024, 0.081], [0.003, -0.022, 0.09],
-    [0.021, -0.018, 0.092], [0.043, -0.014, 0.084], [0.054, -0.012, 0.067],
-  ]
-  g.cord(edge, seam, [0.0008, 0.0015, 0.0015, 0.0015, 0.0014, 0.0013, 0.0006], 5)
-  for (let i = 1; i < seam.length - 1; i++) {
-    const [x, y, z] = seam[i]
-    g.cord(stitching, [[x, y + 0.0037, z + 0.0003], [x + 0.003, y + 0.0042, z + 0.00065]], 0.00065, 4)
-  }
-  g.cord(sole, [[-0.022, -0.021, 0.027], [-0.022, -0.013, 0.042], [-0.026, 0, 0.05],
-    [-0.029, 0.012, 0.048], [-0.027, 0.027, 0.039]], [0.0001, 0.001, 0.0013, 0.0011, 0.0002], 5)
-  for (let j = 0; j < 4; j++) {
-    const y = 0.034 - j * 0.023
-    const r = 0.0128 - (j === 3 ? 0.002 : 0)
-    const points: Point[] = [
-      [0.043, y, 0.016], [0.038, y + 0.001, -0.013], [0.022, y + 0.001, -0.031],
-      [-0.004, y, -0.037], [-0.023, y - 0.001, -0.026],
-      [-0.031, y - 0.002, -0.006], [-0.025, y, 0.012], [-0.019, y, 0.019],
+  const height = [0.034, 0.0116, -0.0106, -0.031][i]
+  const r = [0.0109, 0.0112, 0.0106, 0.0095][i]
+  const arc = [4.888, 4.95, 4.927, 4.877][i]
+  // Match the slight waist in the grip below the top wrap.
+  const radius = 0.019 - 0.00032 * i
+  const finger: Cut = (u, v, d) => {
+    const a = 2.385 - v * arc, b = (u - 0.5) * tau
+    const bend = sin(PI * v)
+    const tip = Math.max(0, (v - 0.922) / 0.078)
+    const pad = Math.sqrt(Math.max(0.0001, 1 - tip * tip))
+    const knuckle = Math.max(0, 1 - abs(v - 0.183) * 6)
+    const thickness = r * (1.112 + 0.28 * knuckle - 0.108 * v)
+    const swell = thickness * (1 + pad * cos(b)) + d
+    const y = height + 0.00042 * bend * (1.5 - i) - (0.0024 - i * 0.00088) * v
+    return [
+      sin(a) * (radius + swell),
+      y - r * sin(b) * pad * (1.019 - 0.029 * v),
+      -cos(a) * (radius + 0.004 + swell),
     ]
-    g.cord(leather, points, [r, r, r, r, r, r, r * 0.8, 0.001], 9)
-    g.case(p.shell, [0.043, y, -0.014], [0.01, 0.009, 0.014], 0.54)
-    g.cord(umber, [[0.017, y, -0.034], [0.012, y, -0.036]], r + 0.0007, 8)
-    g.cord(sole, [[-0.023, y, -0.026], [-0.025, y, -0.023]], r + 0.00035, 8)
-    g.cord(edge, [[-0.029, y, -0.024], [-0.039, y, -0.015], [-0.042, y, -0.004], [-0.037, y, 0.007]],
-      [0.0005, 0.0012, 0.0013, 0.0002], 4)
-    // Short articulated backhand plates leave the knuckles free to flex.
-    g.cord(p.shell, [[0.042, y, 0.006], [0.051, y, 0.017], [0.056, y, 0.034],
-      [0.054, y, 0.055], [0.037, y, 0.071]], [0.007, 0.0111, 0.012, 0.011, 0.006], 8)
-    if (kind === 'rider') g.oval(buckle, [0.064, y, 0.042], [0.003, 0.0036, 0.0036], 6, 4)
   }
-  g.cord(leather, [
-    [0.029, 0.017, 0.049], [0.018, 0.028, 0.043], [-0.008, 0.04, 0.03], [-0.029, 0.044, 0.017],
-    [-0.04, 0.044, -0.012], [-0.036, 0.041, -0.035], [-0.02, 0.031, -0.044], [-0.011, 0.03, -0.045],
-  ], [0.004, 0.022, 0.02, 0.017, 0.016, 0.014, 0.013, 0.004], 9)
-  g.cord(umber, [[-0.034, 0.049, 0.02], [-0.042, 0.052, 0.01], [-0.048, 0.052, -0.012],
-    [-0.044, 0.049, -0.031]], [0.002, 0.0062, 0.006, 0.002], 7)
-  g.cord(edge, [[-0.029, 0.035, 0.024], [-0.046, 0.033, 0.012], [-0.053, 0.037, -0.011],
-    [-0.048, 0.034, -0.033], [-0.027, 0.024, -0.05]], [0.0003, 0.0012, 0.0012, 0.001, 0.0003], 5)
+  g.panel(leather, kind === 'rider' ? 10 : 8, 14, 0.07, 0.156, (u, t) => {
+    // Put the final two rings on the radius of the pad.
+    const v = t > 0.91 ? (t === 1 ? 1 : 0.98) : t * (0.922 * 14 / 12)
+    const [x, y, z] = finger(u, v, 0)
+    return { x, y, z, light: 0.82 - 0.21 * cos(u * tau) - 0.08 * cos(6 * PI * v) }
+  }, true)
+  const knuckle = inset(finger, 0.344, 0.656, 0.094, 0.311, 0.004)
+  panel(g, p.shell, knuckle, 0.019, 0.037, 3, 3, 0.005)
+  const pad = inset(finger, 0.337, 0.663, 0.703, 0.913, 0.002)
+  panel(g, kind === 'rider' ? umber : p.webbing, pad, 0.019, 0.03, 3, 2, 0.003)
+  tape(g, kind === 'rider' ? edge : graphite, pad, [0.21, 0.199], [0.21, 0.865], 0.073, 0.0008, 3)
+  tape(g, sole, finger, [0.26, 0.655], [0.74, 0.655], 0.021, 0.0007, 6)
 }
 
-// The checking hand is seen from above. Individual strips run from the cuff
-// over the metacarpals, ending just short of the moving finger armour.
-function check(g: Tailor, kind: Kind, leather: Finish) {
+function gripThumb(g: Tailor, kind: Kind, leather: Finish) {
   const p = kit[kind]
+  // The thumb opposes the index outside the finger wrap. Its fleshy root
+  // stays on the palm and its tip clears the hooked end of the crossguard.
+  const thumb: Cut = (u, v, d) => {
+    const a = -2.915 + 2.432 * v, b = (u - 0.5) * tau
+    const tip = Math.max(0, (v - 0.815) / 0.185)
+    const pad = Math.sqrt(Math.max(0.0001, 1 - tip * tip))
+    const r = (0.019 - 0.0065 * v) * pad
+    const reach = 0.0548 - 0.011 * Math.max(0, 1 - 3.18 * v) ** 2 + r * cos(b) + d
+    return [sin(a) * reach, 0.027 + 0.013 * sin(v * 4.13) + r * sin(b), -cos(a) * reach]
+  }
+  g.panel(leather, 10, 10, 0.094, 0.139, (u, v) => {
+    const [x, y, z] = thumb(u, v, 0)
+    return { x, y, z, light: 0.89 - 0.118 * cos(u * tau) }
+  }, true)
+  const back = inset(thumb, 0.303, 0.687, 0.178, 0.647, 0.0034)
+  panel(g, kind === 'rider' ? umber : p.shell, back, 0.043, 0.076, 4, 6, 0.005)
+  for (const v of [0.658, 0.715]) tape(g, sole, thumb, [0.325, v], [0.675, v], 0.026, 0.0014, 6)
+  tape(g, kind === 'rider' ? edge : p.webbing, back, [0.174, 0.1], [0.23, 0.9], 0.064, 0.0014, 6)
+}
+
+function grip(g: Tailor, kind: Kind, leather: Finish) {
+  const p = kit[kind], rider = kind === 'rider'
+  g.at('handR')
+  const palm: Cut = (u, v, d) => {
+    const a = tau * (u - 0.5), t = 2 * v - 1
+    const fullness = Math.sqrt(Math.max(0.0001, 1 - t ** 4))
+    const x = 0.014 + sin(a) * ((0.044 - 0.003 * t) * fullness + d)
+    const z = 0.044 - cos(a) * ((0.04 - 0.003 * t) * fullness + d)
+    // The palm cups the grip. Leave the core of the hilt clear.
+    return [x, -0.049 * t, Math.max(z, 0.023 - 0.36 * Math.max(0, x - 0.005))]
+  }
+  g.panel(leather, 20, 10, 0.249, 0.113, (u, v) => {
+    const [x, y, z] = palm(u, 0.5 - 0.5 * cos(PI * v), 0)
+    return { x, y, z, light: 0.86 + 0.14 * sin(PI * v) }
+  }, true)
+  const heel: Cut = (u, v, d) => palm(0.012 + 0.331 * u,
+    0.156 + 0.53 * v + 0.166 * (u - 0.5) + 0.101 * sin(PI * u), d + 0.005)
+  panel(g, rider ? umber : p.webbing, heel, 0.082, 0.055, 9, 4, 0.006)
+  // A crescent reinforcement sits below the thumb web. It narrows towards
+  // the wrist to leave room for the cuff as the grip rolls to camera.
+  const welt: Cut = (u, v, d) => heel(0.068 + 0.854 * u,
+    0.634 + 0.308 * v - 0.223 * sin(PI * u), d + 0.003)
+  panel(g, rider ? edge : graphite, welt, 0.07, 0.017, 9, 1, 0.004)
+  if (rider) {
+    for (let i = 0; i < 9; i++) {
+      const u = 0.064 + 0.098 * i
+      tape(g, stitching, welt, [u, 0.52], [u + 0.059, 0.543], 0.052, 0.0012, 1)
+    }
+  }
+  const back: Cut = (u, v, d) => palm(0.662 + 0.297 * u,
+    0.143 + 0.692 * v - 0.082 * (u - 0.5), d + 0.004)
+  panel(g, p.shell, back, 0.073, 0.076, 8, 4, 0.006)
+  for (const v of [0.284, 0.501, 0.718]) {
+    tape(g, sole, back, [0.084, v], [0.822, v + (0.5 - v) * 0.422], 0.045, 0.0014, 8)
+  }
+  for (let i = 0; i < 4; i++) gripFinger(g, kind, leather, i)
+  gripThumb(g, kind, leather)
+}
+
+// The free hand has a flattened palm, wide across the knuckles, pinched at
+// the wrist. The strap and the four short splints sit on its dorsal arch.
+function check(g: Tailor, kind: Kind, leather: Finish) {
+  const p = kit[kind], rider = kind === 'rider'
   g.at('handL')
   g.shell(leather, [
-    [0.027, 0.017, 0.029, -0.005, -0.029],
-    [0.021, 0.036, 0.051, -0.004, -0.024, 1.11],
-    [0.009, 0.046, 0.057, -0.004, -0.024],
-    [-0.004, 0.047, 0.056, -0.004, -0.025],
-    [-0.015, 0.044, 0.054, -0.004, -0.024],
-    [-0.022, 0.032, 0.04, -0.004, -0.024],
-    [-0.023, 0.006, 0.022, 0, -0.018],
-  ], { sides: 16, exponent: 0.74, wrinkle: 0.002 })
-  g.oval(leather, [0, -0.005, 0.013], [0.038, 0.028, 0.039], 14, 7)
-  g.oval(umber, [-0.025, -0.014, -0.019], [0.024, 0.014, 0.039], 12, 6)
-  g.cord(sole, [[-0.041, -0.007, -0.049], [-0.019, -0.023, -0.056],
-    [0.014, -0.023, -0.052], [0.036, -0.013, -0.047]], [0.0003, 0.0017, 0.0018, 0.0004], 5)
-  for (const { root, i } of fingers) {
-    const x = root[0], z = root[2] + 0.006
-    const depth = Math.abs(i - 1.38) * 0.0042
-    const y = 0.029 - depth
-    g.cord(p.shell, [[x * 0.62, 0.014, 0], [x * 0.82, y - 0.006, -0.009],
-      [x, y - 0.005, -0.034], [x, y - 0.009, z], [x, 0.011, z - 0.003]],
-      [0.005, 0.009, 0.0102, 0.0091, 0.006], 8)
-    g.cord(umber, [[x * 0.84, y + 0.001, -0.013], [x, y + 0.005, -0.029],
-      [x, y, z]], [0.0003, 0.0014, 0.0003], 5)
+    [0.053, 0.0001, 0.0001], [0.043, 0.028, 0.024], [0.025, 0.036, 0.03],
+    [0.007, 0.039, 0.027, -0.002], [-0.019, 0.045, 0.024, -0.003],
+    [-0.042, 0.047, 0.022, -0.004], [-0.06, 0.046, 0.018, -0.004],
+    [-0.069, 0.038, 0.009, -0.003], [-0.071, 0.014, 0.002],
+  ], {
+    sides: 16, exponent: 0.809,
+    deform(v) {
+      const z = v.y
+      v.y = -v.z - 0.002
+      v.z = z + 0.009 * (v.x / 0.045) ** 2
+    },
+  })
+  g.oval(leather, [0.015, -0.01, -0.005], [0.028, 0.02, 0.04], 10, 5)
+  const back: Cut = (u, v, d) => {
+    const t = 2 * u - 1
+    return [
+      -0.003 + (0.032 + 0.012 * v) * t,
+      0.027 - 0.008 * v - (0.007 + 0.0014 * v) * t * t - 0.004 * t ** 6 + d,
+      0.008 - 0.069 * v + 0.011 * t * t,
+    ]
   }
-  g.cord(umber, [[-0.041, 0.002, -0.003], [-0.031, 0.02, -0.004],
-    [-0.009, 0.028, -0.004], [0.018, 0.024, -0.005], [0.036, 0.008, -0.011]],
-    [0.005, 0.009, 0.009, 0.009, 0.003], 8)
-  g.cord(edge, [[-0.038, 0.014, 0.002], [-0.027, 0.028, 0],
-    [-0.009, 0.035, 0], [0.015, 0.032, -0.003], [0.032, 0.019, -0.005]],
-    [0.0003, 0.001, 0.0011, 0.001, 0.0003], 5)
-  if (kind === 'rider') {
-    g.case(p.edge, [-0.006, 0.036, -0.003], [0.0085, 0.0015, 0.009], 0.68, -0.04)
-    g.case(graphite, [-0.006, 0.0373, -0.003], [0.006, 0.0014, 0.006], 0.68, -0.04)
-    g.oval(p.edge, [-0.006, 0.039, -0.003], [0.003, 0.001, 0.003], 7, 4)
+  panel(g, rider ? graphite : p.webbing, back, 0.086, 0.071, 8, 3, 0.008)
+  for (const { i } of fingers) {
+    const bridge: Cut = (u, v, d) => back(0.5 + (1.5 - i) * (0.203 + 0.039 * v)
+      + (u - 0.5) * (0.172 + 0.055 * v), 0.253 + 0.74 * v, d + 0.004 + 0.003 * sin(PI * v))
+    panel(g, p.shell, bridge, 0.017, 0.05, 2, 3, 0.007)
+    tape(g, rider ? edge : graphite, bridge, [0.5, 0.239], [0.5, 0.788], 0.117, 0.001, 4)
   }
+  const strap: Cut = (u, v, d) => {
+    const a = 2.97 * (u - 0.5)
+    const tuck = 0.006 * (2 * u - 1) ** 8
+    return [sin(a) * (0.043 + d - tuck) - 0.002, cos(a) * (0.033 + d), 0.011 - 0.022 * v + 0.014 * (u - 0.5)]
+  }
+  panel(g, p.webbing, strap, 0.106, 0.023, 10, 1, 0.006)
+  for (const v of [0.214, 0.786]) tape(g, rider ? edge : sole, strap, [0.075, v], [0.925, v], 0.054, 0.001, 12)
+  if (rider) {
+    const catchPlate = inset(strap, 0.336, 0.562, -0.051, 1.051, 0.0035)
+    panel(g, p.edge, catchPlate, 0.027, 0.022, 3, 1, 0.004)
+    panel(g, buckle, inset(catchPlate, 0.136, 0.864, 0.145, 0.855, 0.002), 0.018, 0.016, 2, 1, 0.0025)
+    tape(g, p.edge, catchPlate, [0.345, 0.504], [0.655, 0.504], 0.156, 0.003, 2)
+  }
+  // All phalanx cuts stay in rest palm coordinates. Tailor subtracts the
+  // existing joint offsets. The last point on each pad is the plant contact.
   for (const { root, name, end, tip, length, radius: r, spread } of fingers) {
     const [x, , z] = root, [a, , b] = tip
     g.at(name)
     g.cord(leather, [[x * 0.91, 0, z + 0.017], root, [x + spread * 0.31, 0.0005, z - length * 0.21],
-      [a, 0, b + 0.004], [a, -0.001, b - 0.001]], [r, 1.13 * r, r, r, r * 0.72], 8)
-    g.oval(p.shell, [x, 0.011, z - 0.002], [r * 0.92, r * 0.78, 0.014], 9, 5)
-    g.cord(edge, [[x - 0.004, r + 0.0018, z - 0.015], [a - 0.004, r, b + 0.006]], 0.001, 5)
-    g.cord(sole, [[a, 0, b + 0.006], [a, 0, b + 0.003]], r + 0.0009, 8)
+      [a, 0, b + 0.004], [a, -0.001, b - 0.001]], [r, 1.06 * r, r, r * 0.95, r * 0.72], 8)
+    const knuckle: Cut = (u, v, d) => {
+      const t = 2 * u - 1
+      return [x + spread * 0.35 * v + t * r * 0.89,
+        r * (1.14 - 0.366 * t * t) + 0.005 * sin(v * PI) + d, z + 0.008 - 0.326 * length * v]
+    }
+    panel(g, p.shell, knuckle, 0.02, 0.029, 3, 3, 0.005)
+    g.cord(sole, [[a, 0, b + 0.006], [a, 0, b + 0.002]], r + 0.0006, 8)
     g.at(end)
     g.oval(leather, tip, [r, r, r], 8, 4)
     g.cord(leather, [tip, [x + spread * 0.82, -0.004, z - length * 0.69],
       [x + spread, -0.011, z - length * 0.86], [x + spread, -0.019, z - length * 0.96],
-      [x + spread, -0.025, z - length]], [r, r * 0.94, r * 0.88, r * 0.78, 0.001], 8)
-    g.oval(umber, [x + spread * 0.83, 0.004, z - length * 0.679], [r * 0.85, r * 0.47, 0.011], 8, 4)
+      [x + spread, -0.025, z - length]], [r, r * 0.94, r * 0.88, r * 0.78, 0.0003], 8)
+    g.cord(rider ? umber : p.webbing, [[a, 0.004, b - 0.002], [x + spread * 0.83, 0, z - length * 0.679],
+      [x + spread, -0.01, z - length * 0.858]], [r * 0.54, r * 0.829, r * 0.65], 7)
   }
   g.at('thumbL')
   g.cord(leather, [
     [0.018, -0.009, -0.013], [0.041, -0.012, -0.019], [0.06, -0.018, -0.035],
     [0.07, -0.027, -0.056], [0.071, -0.034, -0.069], [0.069, -0.038, -0.076],
-  ], [0.022, 0.018, 0.015, 0.013, 0.011, 0.002], 8)
-  g.cord(edge, [[0.049, -0.019, -0.022], [0.061, -0.02, -0.035],
-    [0.064, -0.022, -0.04]], [0.013, 0.016, 0.013], 8)
+  ], [0.022, 0.018, 0.015, 0.013, 0.011, 0.0003], 8)
+  g.cord(rider ? umber : p.webbing, [[0.046, -0.014, -0.023], [0.06, -0.017, -0.035],
+    [0.066, -0.023, -0.049]], [0.011, 0.016, 0.011], 8)
   g.at('handL')
 }
 
