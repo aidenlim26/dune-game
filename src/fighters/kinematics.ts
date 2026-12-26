@@ -1,4 +1,4 @@
-import { Matrix4, Vector3 } from 'three'
+import { Matrix4, Quaternion, Vector3 } from 'three'
 import type { Bone } from 'three'
 import type { Actor } from '../shared'
 import { clamp, ease, rad } from './choreography'
@@ -22,6 +22,9 @@ const delta = new Vector3(), bend = new Vector3(), middle = new Vector3()
 const start = new Vector3(), end = new Vector3(), pole = new Vector3(), out = new Vector3()
 const offset = new Vector3()
 const previous = new Vector3(), normal = new Vector3()
+const lastGrip = new Quaternion(), edgeAim = new Quaternion(), inverse = new Quaternion()
+const lastCheck = new Quaternion(), tilt = new Quaternion()
+const heel = new Vector3(), forearm = new Vector3()
 
 /** Transport the previous reference into the new plane before correcting
  * it. This prevents an instantaneous half-turn as the elbow passes the
@@ -57,9 +60,9 @@ export function segment(
 
 /** Two-segment inverse kinematics. The elbow or knee follows a pole direction,
  * preserving bend handedness at full extension and during reversals. */
-export function chain(
+function hinge(
   a: Bone, b: Bone, from: Vector3, to: Vector3, guide: Vector3,
-  lateral: Vector3, first: number, second: number, twist = Math.PI,
+  first: number, second: number, twist: number,
 ) {
   delta.subVectors(to, from)
   const d = Math.max(0.0001, delta.length())
@@ -78,6 +81,13 @@ export function chain(
     followReference(bend, previous.subVectors(b.position, a.position), delta, limit)
   }
   middle.copy(from).addScaledVector(delta, along).addScaledVector(bend, arc)
+}
+
+export function chain(
+  a: Bone, b: Bone, from: Vector3, to: Vector3, guide: Vector3,
+  lateral: Vector3, first: number, second: number, twist = Math.PI,
+) {
+  hinge(a, b, from, to, guide, first, second, twist)
   segment(a, from, middle, lateral, first, twist)
   segment(b, middle, to, lateral, second, twist)
 }
@@ -98,6 +108,46 @@ export function copyGrip(rig: Rig) {
   weapon.quaternion.copy(handR.quaternion)
 }
 
+/** The heel of the fist must stay on the elbow side of the grip. Estimate
+ * the elbow with the hand included in the lower segment, then turn the
+ * knuckles around the hilt before solving the actual wrist and forearm.
+ * At full extension the edge and forearm can be nearly parallel. Keep
+ * the previous roll there instead of flipping the hand through 180°. */
+function seatGrip(rig: Rig, pose: Pose, twist: number) {
+  const { upperR, lowerR, handR } = rig.joint
+  armRoot(rig, 1, start)
+  pole.set(0.78 + 0.362 * pose.reach, -1.26 + 0.54 * pose.tuck, 0.76)
+  hinge(upperR, lowerR, start, pose.knife, pole, upper, lower + 0.063, twist)
+  forearm.subVectors(middle, pose.knife).normalize()
+  inverse.copy(handR.quaternion).invert()
+  lastGrip.premultiply(inverse)
+  heel.copy(forearm).applyQuaternion(inverse)
+  const target = Math.atan2(heel.x, heel.z) - Math.atan2(0.022, 0.056)
+  const old = 2 * Math.atan2(lastGrip.y, lastGrip.w)
+  const angle = Math.atan2(Math.sin(target - old), Math.cos(target - old))
+  const gain = ease(0.011, 0.194, heel.x * heel.x + heel.z * heel.z)
+  const step = twist * 1.33
+  handR.rotateY(twist >= Math.PI ? target : old + clamp(angle * gain, -step, step))
+  heel.set(0.022, -0.037, 0.056).applyQuaternion(handR.quaternion).normalize()
+  const flex = 0.29 + 0.34 * ease(0.76, -0.47, forearm.dot(heel))
+  heel.lerp(forearm, flex).setLength(0.07)
+}
+
+function seatCheck(rig: Rig, pose: Pose, twist: number) {
+  const { upperL, lowerL, handL } = rig.joint
+  armRoot(rig, -1, start)
+  pole.set(-0.78 - 0.362 * pose.reach, -1.26 + 0.54 * pose.tuck, 0.76)
+  hinge(upperL, lowerL, start, pose.check, pole, upper, lower + 0.026, twist)
+  forearm.subVectors(middle, pose.check).normalize()
+  normal.copy(zAxis).applyQuaternion(handL.quaternion)
+  const angle = normal.angleTo(forearm)
+  if (angle > 0.68) {
+    axisX.crossVectors(normal, forearm).normalize()
+    handL.quaternion.premultiply(tilt.setFromAxisAngle(axisX, angle - 0.68))
+  }
+  if (twist < Math.PI) handL.quaternion.copy(lastCheck.rotateTowards(handL.quaternion, twist * 1.72))
+}
+
 function arms(rig: Rig, pose: Pose, twist: number, actor: Actor) {
   const { handL, handR } = rig.joint
   let yaw = pose.edge.x * rad, pitch = (pose.edge.y - 90) * rad
@@ -110,21 +160,27 @@ function arms(rig: Rig, pose: Pose, twist: number, actor: Actor) {
     yaw += (target - 117 * rad) * pose.tuck
     pitch -= 4 * rad * pose.tuck
   }
+  lastGrip.copy(handR.quaternion)
   handR.rotation.set(pitch, -yaw, 0, 'YXZ')
   handR.rotateY(pose.edge.z * rad)
+  edgeAim.copy(handR.quaternion)
   if (pose.reverse) handR.rotateZ(Math.PI * pose.reverse)
+  seatGrip(rig, pose, twist)
+  lastCheck.copy(handL.quaternion)
   handL.rotation.set(
     (-6 - pose.tuck * 24 + pose.protect * 49 - 18 * pose.checkTurn) * rad,
     (-13 - pose.protect * 8 + pose.tuck * 26 + 24 * pose.checkTurn) * rad,
     (-39 - pose.protect * 27 + pose.tuck * 29 + 17 * pose.reach) * rad, 'YXZ',
   )
-  solveArms(rig, pose, pose.knife, pose.check, twist)
-  if (pose.reverse) rig.joint.weapon.rotateZ(-Math.PI * pose.reverse)
+  seatCheck(rig, pose, twist)
+  solveArms(rig, pose, pose.knife, pose.check, twist, undefined, heel)
+  rig.joint.weapon.quaternion.copy(edgeAim)
 }
 
 export function solveArms(
   rig: Rig, pose: Pose, grip: Vector3, free: Vector3, twist: number,
   mount?: { shoulder: Vector3, wrist: Vector3, extension: number },
+  palm?: Vector3,
 ) {
   const j = rig.joint
   const { handL, handR } = j
@@ -139,7 +195,8 @@ export function solveArms(
       armRoot(rig, s, start)
       out.set(1, 0, 0).applyQuaternion(j.chest.quaternion)
     }
-    offset.set(right ? 0.022 : 0, right ? -0.037 : 0, right ? 0.056 : 0.026).applyQuaternion(hand.quaternion)
+    if (right && palm) offset.copy(palm)
+    else offset.set(right ? 0.022 : 0, right ? -0.037 : 0, right ? 0.056 : 0.026).applyQuaternion(hand.quaternion)
     if (mount) {
       offset.x += s * mount.wrist.x
       offset.y += mount.wrist.y

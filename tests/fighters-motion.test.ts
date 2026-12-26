@@ -76,6 +76,9 @@ test('stationary strikes transfer support one foot at a time without flipping th
     try {
       const limbs = ['upperL', 'lowerL', 'upperR', 'lowerR'].map(bone)
       const last = limbs.map(b => b.quaternion.clone())
+      const hands = ['R', 'L'].map(side => ({
+        wrist: bone('wrist' + side), elbow: bone('lower' + side), fist: bone('hand' + side),
+      }))
       if (attack === 'charge') {
         actor.strike('cut')
         actor.strike('cut', { holdCut: true })
@@ -87,6 +90,12 @@ test('stationary strikes transfer support one foot at a time without flipping th
         charged ||= actor.attack === 'heavy'
         const low = Math.min(bone('footL').position.y, bone('footR').position.y)
         assert.ok(low <= ankleY + 0.005, attack + ' lost support on frame ' + frame)
+        for (const { wrist, elbow, fist } of hands) {
+          const forearm = wrist.position.clone().sub(elbow.position)
+          const hand = fist.position.clone().sub(wrist.position)
+          assert.ok(forearm.angleTo(hand) < Math.PI / 2,
+            `${attack} folded ${wrist.name} back on frame ${frame}`)
+        }
         for (let i = 0; i < limbs.length; i++) {
           const joint = limbs[i]
           assert.ok(last[i].angleTo(joint.quaternion) < 0.88, [attack, joint.name, frame].join(' '))
@@ -120,7 +129,9 @@ test('the draw cut reverses the hilt inside a closed hand and recovers the norma
     }
     assert.ok(release > 8)
     assert.equal(actor.action, 'idle')
-    assert.ok(hand.quaternion.angleTo(weapon.quaternion) < 0.002)
+    const palm = new Vector3(0, 1, 0).applyQuaternion(hand.quaternion)
+    const blade = new Vector3(0, 1, 0).applyQuaternion(weapon.quaternion)
+    assert.ok(palm.dot(blade) > 0.999, 'did not return to a forward grip')
   } finally {
     view.dispose()
   }
