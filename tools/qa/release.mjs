@@ -36,9 +36,11 @@ try {
     const [models] = await Promise.all([page.waitForEvent('popup'), armory.click()])
     try {
       await models.waitForURL(url + 'armour/index.html', { waitUntil: 'domcontentloaded' })
-      await models.click('#compare')
-      await models.locator('#before').evaluate(image => image.decode())
-      assert.ok(await models.isVisible('#slider'))
+      await models.click('.choices button:nth-child(3)')
+      await models.click('[data-view="detail"]')
+      await models.locator('#current').evaluate(image => image.decode())
+      assert.equal(await models.textContent('#troop'), 'Ash Guard')
+      assert.match(await models.textContent('#measurements'), /546 mm/)
     } finally {
       await models.close()
     }

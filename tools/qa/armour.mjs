@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { launch } from '../launch.mjs'
 
@@ -23,20 +23,11 @@ try {
   for (const [width, height] of [[1512, 945], [1024, 600], [390, 844], [320, 640]]) {
     await page.setViewportSize({ width, height })
     await snap(width + '-overview')
-    await page.click('#compare')
-    await page.locator('#before').evaluate(el => el.decode())
-    assert.equal(await page.inputValue('#slider'), '38')
-    await page.keyboard.press('ArrowLeft')
-    assert.equal(await page.inputValue('#slider'), '37')
-    await snap(width + '-comparison')
     await page.click('.choices button:nth-child(2)')
     assert.equal(await page.textContent('#troop'), 'Vermilion Court')
     assert.match(await page.textContent('#measurements'), /543 mm/)
     await page.click('[data-view="detail"]')
-    await page.locator('#before').evaluate(el => el.decode())
     await snap(width + '-helm')
-    await page.keyboard.press('Escape')
-    assert.ok(await page.isHidden('#slider'))
     for (const view of ['side', 'back', 'masks', 'rear', 'quarter', 'weapons']) {
       await page.click('[data-view="' + view + '"]')
       await page.locator('#current').evaluate(el => el.decode())
@@ -46,14 +37,12 @@ try {
     await page.click('#all')
     await page.click('[data-view="front"]')
   }
-  await page.goto(url + 'armour/index.html?compare')
-  assert.ok(await page.isVisible('#slider'))
+  const views = ['back', 'detail', 'front', 'masks', 'quarter', 'rear', 'side', 'weapons']
+  for (const folder of ['public/armour', 'dist/armour']) {
+    const plates = (await readdir(folder)).filter(x => x.endsWith('.jpg')).sort()
+    assert.deepEqual(plates, views.map(x => x + '.jpg'), 'Ship only the eight current views in ' + folder)
+  }
   await page.setViewportSize({ width: 1440, height: 900 })
-  const box = await page.locator('#slider').boundingBox()
-  assert.ok(box)
-  await page.mouse.click(box.x + .8 * box.width, box.y + .5 * box.height)
-  assert.ok(Number(await page.inputValue('#slider')) > 75)
-  await page.keyboard.press('Escape')
   for (let i = 1; i <= 4; i++) {
     await page.click('.choices button:nth-child(' + i + ')')
     await page.click('[data-view="quarter"]')
@@ -62,18 +51,8 @@ try {
     const lengths = [482, 949, 837, 789]
     assert.equal(await page.locator('#measurements dd').first().textContent(), lengths[i - 1] + ' mm')
     await snap('blade-' + i)
-    await page.click('#compare')
-    await page.locator('#before').evaluate(el => el.decode())
-    assert.equal(await page.getAttribute('#before', 'src'), 'old-weapons.jpg')
-    if (i === 1) assert.match(await page.textContent('#delta'), /771 → 482 mm/)
-    for (const view of ['quarter', 'side', 'back', 'detail', 'masks', 'rear', 'front']) {
-      await page.click('[data-view="' + view + '"]')
-      await page.locator('#before').evaluate(el => el.decode())
-      assert.equal(await page.getAttribute('#before', 'src'), 'old-' + view + '.jpg')
-    }
-    if (i === 3) assert.match(await page.textContent('#delta'), /762 → 546 mm/)
-    await snap('difference-' + i)
     await page.keyboard.press('Escape')
+    assert.ok(await page.isHidden('#dossier'))
   }
   assert.deepEqual(errors, [])
   console.log('All eight views and all four uniforms passed at desktop and mobile widths.')
