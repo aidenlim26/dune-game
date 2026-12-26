@@ -10,7 +10,7 @@ const axisZ = new Vector3(0, 0, 1)
 const chains = ['cloth', 'tail'] as const
 
 export function drape(g: Tailor, kind: Kind) {
-  if (kind === 'rider' || kind === 'captain') cutMantle(g, kind)
+  if (kind === 'rider' || kind === 'heavy') cutMantle(g, kind)
 }
 
 // Exact damped spring in units of the span's response time. For yaw the
@@ -49,6 +49,8 @@ function spans(name: keyof typeof lengths) {
 /** The collar is sewn to the coat. Motion reaches the lower spans later
  * and the lighter end of the shoulder wrap moves independently. */
 export class DrapeMotion {
+  constructor(private readonly kind: Kind = 'rider') {}
+
   private readonly motion = { cloth: spans('cloth'), tail: spans('tail') }
   private previousYaw?: number
   private previousBearing?: number
@@ -131,8 +133,8 @@ export class DrapeMotion {
       const step = lengths[name] / 5
       // The loose wrap already sits above the cloak. Draw it closer to
       // the lining when the lower spans bend around the hips.
-      const clearance = 0.308 - gather * (tail ? 0.067 : 0.018)
-      this.pos.set(-0.008, 0.49, 0.24).applyQuaternion(chest.quaternion).add(chest.position)
+      const clearance = (this.kind === 'heavy' ? .247 : .249) - gather * (tail ? 0.067 : 0.018)
+      this.pos.set(-.008, .49, this.kind === 'heavy' ? .184 : .186).applyQuaternion(chest.quaternion).add(chest.position)
       const root = rig.joint[tail ? 'tail0' : 'cloth0']
       root.quaternion.copy(chest.quaternion)
       root.position.copy(this.pos)
