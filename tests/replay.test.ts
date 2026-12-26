@@ -75,7 +75,7 @@ test('a wrapped ring keeps only public pose data, detached contacts and ordered 
   const motion = { attack: 'collar' as const, vx: -2.1, vz: 1.2 }
   // Force new public fields, even optional poses, to be covered by this test.
   const pose: Required<Actor> = {
-    rank: 1, drill: .2, level: .4,
+    rank: 1, drill: .2, level: .4, drawIn: .163,
     id: 0, kind: 'rider', x: 1, z: -2, vx: 3, vz: -4, yaw: .25, hp: 5, maxHp: 6,
     stamina: 7, maxStamina: 8, action: 'guard', elapsed: .9, progress: .1, attack: null,
     phase: 'none', phaseT: .3, moveYaw: .4, hitYaw: .5, hitAge: .6, hitPower: .7,
@@ -101,6 +101,7 @@ test('a wrapped ring keeps only public pose data, detached contacts and ordered 
   delete m.player.fallMotion
   delete m.player.guardIntercept
   delete m.player.bladeClash
+  m.player.drawIn = 0
   m.events.length = 0
   for (let i = 1; i < before; i++) {
     m.player.x = -i
