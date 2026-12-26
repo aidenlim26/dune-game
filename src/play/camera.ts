@@ -2,6 +2,7 @@ import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import type { Actor, Attack, CombatEvent, Match } from '../shared.ts'
 import { hostile } from '../shared.ts'
 import type { Preferences } from './preferences.ts'
+import { Sightlines } from './sightlines.ts'
 import { clamp, heading, signedAngle, smooth } from '../combat/geometry.ts'
 
 const { lerp } = MathUtils
@@ -63,6 +64,7 @@ export class CameraRig {
   private drive = 0
   private bank = 0
   private wasFirst = false
+  private readonly sightlines = new Sightlines()
 
   constructor(private prefs: Preferences) {
     this.camera.rotation.order = 'YXZ'
@@ -74,6 +76,7 @@ export class CameraRig {
   get isFirst() { return this.prefs.view === 'eyes' }
 
   reset() {
+    this.sightlines.reset()
     this.lockId = -1
     this.lookYaw = 0
     this.lookPitch = this.isFirst ? first : stand
@@ -177,17 +180,17 @@ export class CameraRig {
   }
 
   /** Returns depth along the title camera's axis, used by the focus pass. */
-  portrait(time: number) {
+  portrait(time: number, army = false) {
     const cam = this.camera
     const movement = this.prefs.shake / 100
     const arc = Math.sin(time * 0.15) * 0.045 * movement
     const fov = 40
     this.lens(fov)
-    const depth = 1.84 + 0.07 * Math.sin(time * 0.215) * movement
+    const depth = (army ? 2.55 : 1.84) + 0.07 * Math.sin(time * 0.215) * movement
     const offset = 2 * Math.tan(fov * Math.PI / 360) * depth * cam.aspect
     const x = offset * (cam.aspect < 0.85 ? 0.13 : 0.22)
     this.focus.set(0, 1.245, 5)
-    cam.position.set(-x + Math.sin(arc) * depth, 1.20 + Math.sin(time * 0.28) * 0.018 * movement, 5 + depth)
+    cam.position.set(-x + Math.sin(arc) * depth, (army ? 1.34 : 1.20) + Math.sin(time * 0.28) * 0.018 * movement, 5 + depth)
     cam.rotation.set(0.024, arc, 0, 'YXZ')
     cam.updateMatrixWorld()
     return depth
@@ -282,6 +285,7 @@ export class CameraRig {
       rollZ - scale * this.lateral * 0.0023, 'YXZ',
     )
     this.lens((pov ? 70 : 56 + wide * 2) + motion * (this.tilt * 5 + sand * 5 + roll * 1.4 + 2 * this.kick))
+    this.sightlines.apply(dt, cam, player, match.actors, foe, this.prefs)
     cam.updateMatrixWorld()
   }
 }
