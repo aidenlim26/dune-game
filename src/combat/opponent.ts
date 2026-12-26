@@ -13,14 +13,19 @@ export class Opponent {
   private lastSight = -1
   private canSee = false
   private noticedAttack = -1
+  private lastThreat: Attack | null = null
+  private lastThreatAt = -Infinity
   private guarding = false
   private canKick = false
   private flanking = false
+  private crossing = false
+  private recovering = false
   private braceAfter = 0
   private braceUntil = 0
   private defensiveUntil = 0
   private advanceAfter: number
   private plan: Attack | null = null
+  private redirect: Attack | null = null
   private x: number
   private z: number
   private side: number
@@ -44,23 +49,39 @@ export class Opponent {
 
   private defend(now: number, player: Fighter, distance: number) {
     const f = this.fighter
-    // One decision per visible windup. Missing this read cannot turn into an
-    // instant parry on a later tick of the same swing.
+    // Once a blade draws attention, sample again after the reaction delay.
+    // Missing this read cannot turn into a parry later in the same swing.
     if (player.attack === null || player.attack === 'rise' || player.phase === 'recover' ||
-        player.elapsed < this.skill.reaction || player.sequence === this.noticedAttack ||
-        distance > 2.95) return
+        player.sequence === this.noticedAttack || distance > 2.95) return
+    const incoming = MOVES[player.attack]
+    const angle = signedAngle(heading(f.x - player.x, f.z - player.z) - player.yaw)
+    if (Math.abs(angle) > 0.48 + Math.abs(incoming.sweep) * Math.PI / 180 ||
+        distance > incoming.reach + incoming.lunge + 0.8) return
+    if (player.elapsed < this.skill.reaction) {
+      this.seeAt = Math.min(this.seeAt, now + this.skill.reaction - player.elapsed + this.random() * 0.025)
+      return
+    }
     this.noticedAttack = player.sequence
-    if (!f.ready || now < this.defensiveUntil || f.stamina < 8) return
-    const pressure = Math.min(0.24, f.consecutiveHits * 0.12)
-    if (this.random() >= this.role.defense * this.skill.defense + pressure) return
+    const line = player.attack === 'backcut' ? 'cut' : player.attack
+    const repeated = this.lastThreat === line && now - this.lastThreatAt < 1.6
+    this.lastThreat = line
+    this.lastThreatAt = now
+    const captain = f.kind === 'captain'
+    const trained = f.difficulty !== 'recruit'
+    const cancel = trained && f.canFeint && !f.counter && (captain || f.kind === 'guard')
+    if ((!f.ready && !cancel) || now < this.defensiveUntil || this.recovering || f.stamina < 16) return
+    const pressure = Math.min(0.16, f.consecutiveHits * 0.08) + (trained && repeated ? 0.11 : 0)
+    const chance = this.role.defense * this.skill.defense + pressure
+    if (this.random() >= Math.min(0.88, chance)) return
     const strong = player.attack === 'heavy' || player.attack === 'overhead' || player.attack === 'kick'
-    if (f.kind === 'captain' && f.stamina >= ROLL_COST &&
-        (strong || (player.attack === 'thrust' && this.random() < 0.5))) {
-      f.roll(f.yaw + this.side * 1.88)
+    this.plan = this.redirect = null
+    if (captain && f.stamina >= ROLL_COST + 12 &&
+        (strong || (player.attack === 'thrust' && this.random() < 0.32))) {
+      f.roll(f.yaw + this.side * 1.46)
       this.side *= -1
-      this.advanceAfter = now + 0.5
+      this.advanceAfter = now + 0.55
     } else {
-      const parry = f.kind === 'captain' && this.random() < 0.38
+      const parry = trained && this.random() < (captain ? 0.43 : 0.15) + pressure
       f.guard(true, parry)
       this.defensiveUntil = now + (strong ? 0.44 : 0.27) + this.random() * 0.09
     }
@@ -79,14 +100,21 @@ export class Opponent {
       this.x = player.x
       this.z = player.z
       this.lastSight = now
-      this.flanking = Math.abs(signedAngle(heading(-dx, -dz) - player.yaw)) > 1.15
-      this.guarding = player.action === 'guard' && player.elapsed >= 0.32
-      this.canKick = this.guarding && player.elapsed >= 0.58
+      const flank = Math.abs(signedAngle(heading(-dx, -dz) - player.yaw)) > 1.15
+      const guarding = !flank && player.action === 'guard' && player.elapsed >= 0.32
+      if (flank !== this.flanking || guarding !== this.guarding) this.plan = null
+      this.flanking = flank
+      this.guarding = guarding
+      this.canKick = guarding && player.elapsed >= 0.58
+      this.crossing = Math.abs(player.vx * dz - player.vz * dx) > 1.7 * distance
       this.defend(now, player, distance)
-    } else if (!player.submerged && now - this.lastSight > 0.36) {
-      // A footstep gives the direction to search but cannot grant an attack.
-      this.x = player.x
-      this.z = player.z
+    } else {
+      this.plan = this.redirect = null
+      if (!player.submerged && now - this.lastSight > 0.36) {
+        // A footstep gives the direction to search but cannot grant an attack.
+        this.x = player.x
+        this.z = player.z
+      }
     }
     if (now >= this.pivotAt) {
       this.side *= -1
@@ -94,27 +122,70 @@ export class Opponent {
     }
   }
 
-  /** A recent attacker yields room to a fresh ally. */
+  /** Only a fighter able to strike now can win the opening. A distant
+   * thrust, a counter or a flank can beat a closer fighter still preparing. */
   priority(now: number) {
     const f = this.fighter
-    if (f.hp <= 0) return Infinity
-    return Math.hypot(this.x - f.x, this.z - f.z) + (f.ready ? 0 : 2.0) +
-      (now < this.advanceAfter ? 1.4 : 0) + (f.stamina < 13 ? 1 : 0) - (f.riposte > 0 ? 0.8 : 0)
+    if (!f.ready || !this.canSee) return Infinity
+    const dx = this.x - f.x, dz = this.z - f.z
+    const d = Math.hypot(dx, dz)
+    if (d > 4) this.plan = null
+    if (d > 3.3 || Math.abs(signedAngle(heading(dx, dz) - f.yaw)) > 0.4) return Infinity
+    if (f.riposte > 0) {
+      this.plan = d > 1.48 ? 'thrust' : f.kind !== 'captain' ? 'cut' :
+        f.parrying || d > 1.27 ? 'collar' : 'reverse'
+    } else {
+      if (this.recovering || now < this.advanceAfter || now < this.defensiveUntil) return Infinity
+      this.plan ??= this.choose(d)
+      if (f.stamina < MOVES[this.plan].cost) this.plan = 'cut'
+      if (f.stamina < MOVES[this.plan].cost) return Infinity
+    }
+    const move = MOVES[this.plan]
+    const trigger = Math.min(2.35, move.reach + move.lunge + 0.17)
+    if (d > trigger) return Infinity
+    // A fresh fighter eventually outranks a pair of alternating flankers.
+    const rested = clamp((now - this.advanceAfter) * 0.6, 0, 1.1)
+    return d - rested - (f.riposte > 0 ? 2.5 : 0) - (this.flanking ? 0.46 : 0)
   }
 
-  private choose(): Attack {
+  private choose(distance: number): Attack {
     const f = this.fighter
-    if (this.canKick && this.random() < 0.54) return 'kick'
-    if (this.guarding && f.stamina >= MOVES.heavy.cost) return 'heavy'
+    if (this.canKick && distance < 2.2 && this.random() < 0.72) return 'kick'
+    if (this.guarding) return 'heavy'
     const roll = this.random()
     if (f.kind === 'heavy') {
-      if (roll < 0.4) return 'heavy'
-      if (roll < 0.74) return 'overhead'
+      if (this.crossing || roll < 0.2) return 'sweep'
+      return roll < 0.64 ? 'heavy' : 'overhead'
     }
-    if (f.kind === 'captain' && this.strikes % 3 === 2) return roll < 0.5 ? 'thrust' : 'heavy'
+    if (f.kind === 'captain') {
+      if (distance < 1.44 && roll < 0.4) return 'reverse'
+      if (roll < 0.31) return 'thrust'
+      if (roll < 0.56) return 'collar'
+      if (roll < 0.73) return 'overhead'
+      if (roll < 0.89) return 'heavy'
+    }
+    if (this.crossing) return 'sweep'
     if (roll < 0.19) return 'overhead'
-    if (roll < 0.34) return 'thrust'
+    if (roll < 0.42) return 'thrust'
     return this.strikes % 2 ? 'backcut' : 'cut'
+  }
+
+  private strike(now: number, attack: Attack) {
+    const f = this.fighter
+    f.strike(attack, { additionalWarning: this.flanking ? 0.28 : 0 })
+    this.plan = this.redirect = null
+    this.strikes++
+    // A captain can sell one early false line. Both commitments cost stamina
+    // and the final line gets its own windup. Never disguise a counter.
+    if (f.kind === 'captain' && f.difficulty !== 'recruit' && !this.flanking &&
+        f.canRedirect(attack === 'thrust' ? 'collar' : 'thrust') && f.stamina > 35 &&
+        this.random() < (f.difficulty === 'master' ? 0.4 : 0.23)) {
+      this.redirect = attack === 'thrust' ? 'collar' : 'thrust'
+    }
+    const rest = f.kind === 'heavy' ? 0.32 : f.kind === 'captain' ? 0.05 : 0.18
+    const pause = rest + this.random() * 0.32 + (f.difficulty === 'recruit' ? 0.39 : 0)
+    const move = MOVES[attack]
+    this.advanceAfter = now + f.releaseIn + move.active + move.recover + pause * this.skill.gap
   }
 
   /** Return true if this opponent spent the group's attack opportunity. */
@@ -128,6 +199,14 @@ export class Opponent {
     if (f.ready) {
       f.yaw = steer(f.yaw, desired, dt * 6.7)
     } else if (f.action === 'attack') {
+      if (this.redirect && f.phase === 'windup' && f.phaseT >= 0.42) {
+        const next = this.redirect
+        this.redirect = null
+        if (this.canSee && !this.flanking && f.canRedirect(next) &&
+            f.stamina >= MOVES[next].cost && (next === 'thrust' || d < 1.76)) {
+          this.strike(now, next)
+        }
+      }
       // Commit the last third of windup so a sidestep beats a thrust.
       if (f.phase === 'windup' && f.phaseT < 0.68) {
         f.yaw = steer(f.yaw, desired, dt * 3.8)
@@ -136,8 +215,13 @@ export class Opponent {
       }
     }
     if (!f.ready) return false
-    if (f.action === 'guard' && (now >= this.defensiveUntil || f.riposte > 0)) f.guard(false)
-    const waiting = now < this.advanceAfter && f.riposte <= 0
+    // Regeneration is faster in idle. Leave guard and recover a reserve
+    // instead of getting stuck on an unaffordable choice or spending to zero.
+    this.recovering = f.stamina < (this.recovering ? 36 : 16)
+    if (f.action === 'guard' && (this.recovering || now >= this.defensiveUntil || f.riposte > 0)) {
+      f.guard(false)
+    }
+    const waiting = (now < this.advanceAfter || this.recovering) && f.riposte <= 0
     // A braced heavy invites a deliberate kick. The stance must be visible
     // long before contact, rather than appearing only after the player swings.
     if (f.kind === 'heavy' && f.action === 'idle' && this.canSee && !this.flanking &&
@@ -147,34 +231,33 @@ export class Opponent {
       this.braceAfter = now + 3.4
     }
     const defending = now < this.defensiveUntil && f.riposte <= 0
-    // Decide the strike before reaching the outermost range. Otherwise a
-    // stationary opponent always gets the longest attack in the repertoire.
-    if (d > 4 || !this.canSee || !primary || defending) this.plan = null
-    if (primary && !waiting && !defending && slotOpen && d < 3.3 && this.canSee &&
-        Math.abs(signedAngle(desired - f.yaw)) < 0.4) {
-      const attack = this.plan ??= this.choose()
-      const move = MOVES[attack]
-      const trigger = Math.min(2.35, move.reach + move.lunge + 0.20)
-      if (d <= trigger && f.stamina >= move.cost) {
-        this.plan = null
-        f.strike(attack, { additionalWarning: this.flanking ? 0.20 : 0 })
-        this.strikes++
-        const rest = f.kind === 'captain' ? 0.84 : f.kind === 'heavy' ? 1.49 : 1.24
-        this.advanceAfter = now + rest * this.skill.gap + 0.35 + this.random() * 0.34
-        return true
-      }
+    if (primary && slotOpen && !waiting && !defending && this.plan) {
+      this.strike(now, this.plan)
+      return true
     }
 
     if (d < 0.01) return false
     const x = dx / d
     const z = dz / d
-    // The second and third opponents fan out to avoid a single-file queue.
-    // When the player closes on a flank, priority moves to that opponent.
-    const retreat = f.stamina < 11 || waiting || defending
+    // Everyone closes into reach. The heavy holds the centre and the others
+    // move away from occupied attack angles, even before bodies would touch.
     const standOff = defending && now < this.braceUntil ? 1.51 :
-      primary ? (retreat ? 2.33 : 1.47) : (2.75 + (f.id % 3) * 0.36)
+      waiting || defending ? 2.33 : this.plan === 'reverse' ? 1.26 : 1.42
     let towards = clamp((d - standOff) * 2.45, -1.88, this.role.speed)
-    let lateral = this.side * (primary ? 0.53 : 1.17)
+    let lateral = this.side * (f.kind === 'captain' ? 0.94 : 0.53)
+    if (this.canSee && f.kind !== 'heavy') {
+      let spread = 0
+      for (const other of actors) {
+        if (other === f || other.kind === 'rider' || other.hp <= 0) continue
+        const ox = this.x - other.x, oz = this.z - other.z
+        const gap = Math.hypot(ox, oz)
+        if (gap < 0.01) continue
+        const alignment = (x * ox + z * oz) / gap
+        const side = Math.sign(x * oz - z * ox) || Math.sign(f.id - other.id)
+        spread += side * clamp((alignment - 0.26) * 1.6)
+      }
+      lateral += clamp(spread, -1, 1) * 2.2
+    }
     if (!this.canSee) {
       lateral = 0
       towards = clamp((d - 1.6) * 2.2, 0, 0.34)
