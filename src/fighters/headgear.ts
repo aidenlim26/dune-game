@@ -13,12 +13,13 @@ function eyes(g: Tailor) {
     [0.066, 0.091, 0.122, 0, 0, 0.33], [0.044, 0.1, 0.138, 0, 0, 0.56],
     [0.033, 0.101, 0.133, 0, 0, 0.72], [0.027, 0.101, 0.13, 0, 0, 0.37],
     [0.019, 0.103, 0.131, 0, 0, 0.56], [0.012, 0.103, 0.136, 0, 0, 0.82],
-    [-0.007, 0.098, 0.131, 0, 0, 0.63],
+    [-0.007, 0.098, 0.131, 0, 0, 0.63], [-0.031, 0.081, 0.114, 0, 0, 0.48],
   ], {
     arc: 2.91, sides: 52,
     deform(v, a) {
       v.y += 0.004 * Math.abs(Math.sin(a))
-      v.z -= Math.cos(a) ** 68 * (0.014 + Math.max(0, (eyeHeight - v.y) * 0.42))
+      const bridge = Math.max(0, 1 - Math.abs(v.y - eyeHeight) * 31)
+      v.z -= Math.cos(a) ** 32 * (0.005 + 0.007 * bridge)
       v.light *= 0.81 + 0.17 * Math.cos(7 * a + 0.87)
     },
   })
@@ -153,13 +154,41 @@ function hood(g: Tailor) {
     g.cord(p.lining, path, 0.0052)
     g.cord(cloth(0xd3ba94), thread, 0.0015, 5)
   }
-  for (let j = 0; j < 2; j++) {
-    const path: Point[] = []
-    for (let i = 2; i < rows.length; i++) {
-      const a = surface(j ? 0.475 : 0.525, i / (rows.length - 1), -0.001)
-      path.push([a.x, a.y, a.z])
+  // The rear seam is pulled to one side by a pair of crossed head wraps.
+  // Sample the same cloth sections as the hood to keep the folds attached.
+  const seam: Point[] = []
+  for (let i = 1; i < rows.length; i++) {
+    const a = surface(0.52 - i * 0.0041, i / (rows.length - 1), -0.001)
+    seam.push([a.x, a.y, a.z])
+  }
+  g.cord(p.lining, seam, 0.0019)
+  for (const layer of [0, 1]) {
+    const bias = layer ? 0.179 : -0.136
+    const bind = (u: number, v: number, depth: number) => {
+      const drape = Math.sin(u * Math.PI)
+      const sag = 0.101 * drape + 0.021 * Math.sin(u * 11 - 4 * layer)
+      const width = 0.134 + 0.028 * drape
+      const t = (0.38 + 0.051 * layer + bias * (u - 0.5) + sag + width * v) * (rows.length - 1)
+      const section = Math.floor(t), k = t - section
+      const angle = 0.098 + 0.815 * u + 0.017 * v * (layer ? 1 : -1)
+      const crease = Math.sin(v * 8.74 + u * 5.4 + 0.83 * Math.cos(u * 9.21))
+      const lift = 0.009 + 0.008 * layer + depth + 0.004 * crease + 0.006 * Math.sin(v * Math.PI)
+      const inset = 0.009 - (0.009 + lift) * Math.min(1, 2.41 * drape)
+      const a = surface(angle, section / (rows.length - 1), inset)
+      const b = surface(angle, (section + 1) / (rows.length - 1), inset)
+      return {
+        x: a.x + (b.x - a.x) * k,
+        y: a.y + (b.y - a.y) * k,
+        z: a.z + (b.z - a.z) * k,
+        light: (0.84 + crease * 0.137 + 0.24 * Math.sin(v * Math.PI)) * (v === 0 || v === 1 ? 0.53 : 1),
+      }
     }
-    g.cord(p.lining, path, 0.002)
+    g.panel(layer ? p.textile : cloth(0x876d54), 38, 7, 0.66, 0.069, (u, v) =>
+      bind(u, v, v === 0 || v === 1 ? -0.009 : 0))
+    if (layer) {
+      g.panel(cloth(0x755138), 38, 1, 0.66, 0.007, (u, v) => bind(u, 0.69 + v * 0.074, 0.002))
+      g.panel(cloth(0xd7b689), 38, 1, 0.66, 0.003, (u, v) => bind(u, 0.779 + v * 0.034, 0.0016))
+    }
   }
   // Reinforced seam over the crown, with wind-creased transverse gathers.
   for (let j = 0; j < 2; j++) {
