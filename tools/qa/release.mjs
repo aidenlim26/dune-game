@@ -32,6 +32,17 @@ try {
     await shot('pause', true)
     await click('controls')
     await shot('controls', true)
+    const armory = page.getByRole('link', { name: /Armory/i })
+    const [models] = await Promise.all([page.waitForEvent('popup'), armory.click()])
+    try {
+      await models.waitForURL(url + 'armour/index.html', { waitUntil: 'domcontentloaded' })
+      await models.click('#compare')
+      await models.locator('#before').evaluate(image => image.decode())
+      assert.ok(await models.isVisible('#slider'))
+    } finally {
+      await models.close()
+    }
+    await screen('controls')
     const link = page.getByRole('link', { name: /Move viewer/i })
     assert.ok(await link.isVisible(), 'a packaged, paused fight must offer the movement viewer')
     const destination = new URL(await link.getAttribute('href'), url)

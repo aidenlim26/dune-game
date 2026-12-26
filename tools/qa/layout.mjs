@@ -14,7 +14,7 @@ await browse('layout', async ({ page, click, press, until, shot, screen, journal
       await shot(width + '-' + panel, true)
       const result = await page.locator('#' + panel).evaluate(el => {
         const problems = []
-        for (const target of el.querySelectorAll('button, label, kbd, dd, select, p, .menu')) {
+        for (const target of el.querySelectorAll('button, a, label, kbd, dd, select, p, .menu')) {
           const r = target.getBoundingClientRect()
           if (r.width && (r.left < -1 || r.right > innerWidth + 1 || target.scrollWidth > target.clientWidth + 3 && target.clientWidth > 0)) {
             problems.push(target.id || target.textContent.trim().slice(0, 28))
