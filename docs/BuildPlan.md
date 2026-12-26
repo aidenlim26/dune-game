@@ -1,6 +1,6 @@
 # Build plan and scope
 
-The playable goal is a short, replayable melee battle. Quality is judged at the instant a player turns, commits to an attack, defends or changes target. The scope includes one original 3D arena, a rider, two allied riders, three opposing roles, repeated practice and an endurance mode. Campaign, multiplayer, touch controls and licensed movie assets are outside this build.
+The playable goal is a short, replayable melee battle. Quality is judged at the instant a player turns, commits to an attack, defends or changes target. The scope includes one original 3D arena, 12 riders, three opposing armies, repeated practice and an endurance mode. Campaign, multiplayer, touch controls and licensed movie assets are outside this build.
 
 ## Work in order
 
@@ -18,6 +18,9 @@ Only active combat may consume attack inputs, advance the score, or capture the 
 ```mermaid
 stateDiagram-v2
   [*] --> Menu
+  Menu --> Armies: Army clash
+  Armies --> Menu: Back
+  Armies --> Playing: Choose a defending army
   Menu --> Playing: Battle, Breakthrough, duel or gauntlet
   Playing --> Paused: P, Escape, lost focus or lost graphics
   Paused --> Playing: Resume with graphics available
@@ -37,7 +40,9 @@ At a contact, the renderer uses one pose for both ends of the interpolation inte
 
 No input should survive leaving play. A delayed pointer request must relinquish the mouse if the round closed in the meantime. The graphics recovery check loses a context twice, then checks both resume and restart for GL errors.
 
-## Squad invariants
+## Army and squad invariants
+
+In [Army clash](War.md), only the 24 fighters inside the ring affect the outcome. One army defends against one team of riders. Team points count every defeated defender. Your own kills only count lethal strikes from the player. Victory requires an alive player. Restart replaces the entire roster and retains the selected army and difficulty. The [army route](../tools/qa/armies.mjs) selects every faction, checks rank diversity, checks focus and resets each match.
 
 In [Breakthrough](Breakthrough.md), the player and two riders fight on one side. Hits, parries, assists and target locks may cross sides only. Every enemy death counts once. A living player wins when no defenders remain. Player death takes precedence if both sides land lethal attacks together. The replay follows the deciding contact, even when a companion falls in the same tick. Only local contacts can stop the combat clock.
 
