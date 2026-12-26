@@ -7,10 +7,10 @@ export type Wing = -1 | 1
 const linen = new Color(kit.rider.textile[0])
 const lining = new Color(kit.rider.lining[0])
 const flax = new Color(0xe4c78d)
-const turquoise = new Color(0x60cec1)
+const turquoise = new Color(0x61938e)
 const dyes = {
-  [-1]: { cloak: new Color(0x35635e), wrap: new Color(0x79a097), hood: linen },
-  [1]: { cloak: new Color(0x506d80), wrap: new Color(0x293c4c), hood: new Color(0x384e5e) },
+  [-1]: { cloak: new Color(0x425b56), wrap: new Color(0x788880), hood: linen },
+  [1]: { cloak: new Color(0x4a5c64), wrap: new Color(0x293c4c), hood: new Color(0x384e5e) },
 }
 
 // Tailor's fold lighting and seam shade multiply all three channels equally.

@@ -4,16 +4,11 @@ import type { Rig } from './tailor'
 import { brass, earth, kit } from './wardrobe'
 
 const livery = {
-  guard:   { field: new Color(0x852e25), trim: new Color(0xd9a455) },
-  heavy:   { field: new Color(0xc16c3b), trim: new Color(0xddd2b9) },
-  captain: { field: new Color(0xc43b20), trim: new Color(0xeec16a) },
-  rider:   { field: new Color(0x349c90), trim: new Color(0xecd29b) },
+  guard:   { field: new Color(0x70302b), trim: new Color(0xbcaba1) },
+  heavy:   { field: new Color(0x666866), trim: new Color(0xb4b3ac) },
+  captain: { field: new Color(0x766953), trim: new Color(0xbfab81) },
+  rider:   { field: new Color(0x867361), trim: new Color(0xcabdaa) },
 }
-
-// The two leather overlays in arms.pauldron and the slate hood from dyeWing.
-// The other wing keeps the rider's undyed linen hood.
-const leftHide = new Color(0x393532), rightHide = new Color(0x423935)
-const slate = new Color(0x384e5e)
 
 // Fold lighting and seam occlusion scale all three linear channels equally.
 // Recover that multiplier only on panels cut from the specified colour.
@@ -32,7 +27,7 @@ export function markRank(rig: Rig, kind: Kind, rank: Rank): void {
   const rider = kind === 'rider', champion = rank === 2
   const p = kit[kind]
   const shell = new Color(p.shell[0])
-  const crown = rider ? new Color(p.textile[0]) : shell
+  const crown = shell
   const binding = new Color((kind === 'captain' ? brass : rider ? earth : p.edge)[0])
   const width = champion ? 0.47 : 0.22
   const sample = new Color(), dye = new Color()
@@ -46,7 +41,7 @@ export function markRank(rig: Rig, kind: Kind, rank: Rank): void {
       const across = Math.abs(position.getX(i)) / depth
       if (across >= width + 0.11) continue
       sample.fromBufferAttribute(color, i)
-      const light = shade(sample, crown) || (rider ? shade(sample, slate) : 0)
+      const light = shade(sample, crown)
       if (!light) continue
       dye.copy(field)
       if (champion) dye.lerp(trim, 1 - MathUtils.smoothstep(across, 0.025, 0.13))
@@ -54,7 +49,7 @@ export function markRank(rig: Rig, kind: Kind, rank: Rank): void {
     } else if (part === 'upperL' || (champion && part === 'upperR')) {
       // One decorated pauldron for veterans, a matched pair for champions.
       sample.fromBufferAttribute(color, i)
-      const plate = shade(sample, shell) || (rider ? shade(sample, part === 'upperL' ? leftHide : rightHide) : 0)
+      const plate = shade(sample, shell)
       const light = plate || shade(sample, binding)
       if (!light) continue
       dye.copy(plate ? field : trim).multiplyScalar(light)
