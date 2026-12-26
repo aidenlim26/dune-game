@@ -1,6 +1,6 @@
 import { destinations, opposition } from '../campaign.ts'
 import { Inspection } from '../play/inspection.ts'
-import type { Difficulty, Kind, Match, Mode } from '../shared.ts'
+import { difficulties, type Kind, type Match, type Mode } from '../shared.ts'
 import type { Flow, Screen } from '../play/flow.ts'
 import { saveSettings, validateSettings } from '../play/preferences.ts'
 import type { Preferences } from '../play/preferences.ts'
@@ -163,8 +163,8 @@ export class Menu {
   }
 
   private changeDifficulty(direction: number) {
-    const values: Difficulty[] = ['recruit', 'veteran', 'master']
-    this.prefs.difficulty = values[(values.indexOf(this.prefs.difficulty) + 3 + direction) % 3]
+    const next = difficulties.indexOf(this.prefs.difficulty) + direction
+    this.prefs.difficulty = difficulties[(next + difficulties.length) % difficulties.length]
     this.change('difficulty')
   }
 

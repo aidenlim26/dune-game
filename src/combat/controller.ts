@@ -101,7 +101,8 @@ export class Controller {
       // combo tick, including the longer recovery of a charged swing.
       if (player.attack && player.phase === 'active' && player.contacted.size) {
         const move = MOVES[player.attack]
-        const untilCombo = move.active * (1 - player.phaseT) + move.recover * 0.46
+        const grip = player.attack === 'reverse' && press === 'reverse'
+        const untilCombo = move.active * (1 - player.phaseT) + move.recover * (grip ? 1 : .46)
         this.buffer = Math.max(this.buffer, untilCombo + STEP)
       }
       this.held = press === 'cut' && input.holdCut
@@ -126,7 +127,11 @@ export class Controller {
     // Missing the descending cut leaves the arm low. Guard and footwork
     // stay available even when another attack would be too early.
     const missed = player.attack === 'overhead' && !player.contacted.size
-    const canAct = player.ready || feint || (recover && player.phaseT >= (stepOut ? 0.4 : missed ? 0.91 : 0.46))
+    // The short reverse draw cannot get another arc for free. Let the
+    // wrist reset fully, or turn the return path into a different attack.
+    const resetGrip = next === 'reverse' && player.attack === 'reverse'
+    const canAct = player.ready || feint || (recover && !resetGrip &&
+      player.phaseT >= (stepOut ? 0.4 : missed ? 0.91 : 0.46))
     if (next && next !== 'guard' && canAct) {
       this.execute(player, actors, input, next)
       this.queued = null

@@ -1,4 +1,5 @@
 import { companion, type Attack } from '../shared.ts'
+import { BladeReads } from './reads.ts'
 import type { Fighter } from './fighter.ts'
 import { clamp, heading, signedAngle, steer } from './geometry.ts'
 import { MOVES, ROLE, ROLL_COST, SKILL } from './moves.ts'
@@ -33,6 +34,7 @@ export class Opponent {
   private side: number
   private pivotAt: number
   private strikes = 0
+  private readonly reads: BladeReads
   private readonly role
   private readonly skill
 
@@ -40,6 +42,7 @@ export class Opponent {
     readonly fighter: Fighter, private target: Fighter, now: number, delay: number,
     private readonly random: () => number,
   ) {
+    this.reads = new BladeReads(fighter, random)
     this.x = target.x
     this.z = target.z
     this.side = fighter.id % 2 ? -1 : 1
@@ -92,12 +95,12 @@ export class Opponent {
     this.lastThreatAt = now
     const pressure = Math.min(0.16, f.consecutiveHits * 0.08) + (trained && repeated ? 0.11 : 0)
     const chance = this.role.defense * this.skill.defense + pressure
-    const anticipation = f.difficulty === 'master' ? .81 : .67
+    const anticipation = f.difficulty === 'legend' ? .93 : f.difficulty === 'master' ? .81 : .67
     if (this.random() >= (learned ? anticipation : Math.min(.88, chance))) return
     const strong = player.attack === 'heavy' || player.attack === 'overhead' || player.attack === 'kick'
     this.plan = this.redirect = null
     if ((overhead && (!captain || learned || this.random() < .47)) ||
-        (baited && this.random() < (f.difficulty === 'master' ? .52 : .78))) {
+        (baited && this.random() < (f.difficulty === 'legend' ? .35 : f.difficulty === 'master' ? .52 : .78))) {
       f.coverHigh(player, trained && this.random() < (learned ? .77 : .36))
       this.defensiveUntil = now + Math.max(0, player.releaseIn) + incoming.active + .055
     } else if (captain && f.stamina >= ROLL_COST + 12 &&
@@ -125,7 +128,7 @@ export class Opponent {
       this.lastThreat = this.plan = this.redirect = null
     }
     if (now < this.seeAt || f.hp <= 0) return
-    this.seeAt = now + 0.085 + this.random() * 0.046
+    this.seeAt = now + (f.difficulty === 'legend' ? .056 : .085) + this.random() * .046
     const dx = player.x - f.x
     const dz = player.z - f.z
     const distance = Math.hypot(dx, dz)
@@ -192,7 +195,8 @@ export class Opponent {
 
   private choose(distance: number): Attack {
     const f = this.fighter
-    if (this.canKick && distance < 2.2 && this.random() < 0.72) return 'kick'
+    if (this.canKick && distance < (f.difficulty === 'legend' ? 2.8 : 2.2) &&
+        this.random() < (f.difficulty === 'legend' ? .90 : .72)) return 'kick'
     if (this.guarding) return 'heavy'
     const roll = this.random()
     if (f.kind === 'heavy') {
@@ -214,14 +218,14 @@ export class Opponent {
 
   private strike(now: number, attack: Attack) {
     const f = this.fighter
-    f.strike(attack, { additionalWarning: this.flanking ? 0.28 : 0 })
+    f.strike(attack, { additionalWarning: this.flanking ? 0.28 : this.reads.tempo() })
     this.plan = this.redirect = null
     this.strikes++
     // A captain can sell one early false line. Both commitments cost stamina
     // and the final line gets its own windup. Never disguise a counter.
-    if (f.kind === 'captain' && f.difficulty !== 'recruit' && !this.flanking &&
+    if ((f.kind === 'captain' || f.difficulty === 'legend') && f.difficulty !== 'recruit' && !this.flanking &&
         f.canRedirect(attack === 'thrust' ? 'collar' : 'thrust') && f.stamina > 35 &&
-        this.random() < (f.difficulty === 'master' ? 0.4 : 0.23)) {
+        this.random() < (f.difficulty === 'legend' ? .47 : f.difficulty === 'master' ? 0.4 : 0.23)) {
       this.redirect = attack === 'thrust' ? 'collar' : 'thrust'
     }
     const rest = f.kind === 'heavy' ? 0.32 : f.kind === 'captain' ? 0.05 : 0.18
@@ -238,6 +242,11 @@ export class Opponent {
     const dz = this.z - f.z
     const d = Math.hypot(dx, dz)
     const desired = d > 0.01 ? heading(dx, dz) : f.yaw
+    const cover = this.canSee ? this.reads.respond(this.target, now, d) : 0
+    if (cover) {
+      this.plan = this.redirect = null
+      this.defensiveUntil = now + cover
+    }
     if (f.ready) {
       f.yaw = steer(f.yaw, desired, dt * 6.7)
     } else if (f.action === 'attack') {

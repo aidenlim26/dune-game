@@ -82,6 +82,9 @@ export const SKILL = {
   recruit: { hp: 0.85, damage: 0.72, tell: 1.17, reaction: 0.23, defense: 0.60, gap: 1.12 },
   veteran: { hp: 1.0, damage: 1, tell: 1.0, reaction: 0.15, defense: 1.0, gap: 0.87 },
   master: { hp: 1.1, damage: 1.19, tell: 0.91, reaction: 0.12, defense: 1.25, gap: 0.70 },
+  // Legend uses Master's health, damage and visible windups. Its advantage
+  // comes from shorter decision gaps, better reads and covering the flanks.
+  legend: { hp: 1.1, damage: 1.19, tell: .91, reaction: .105, defense: 1.37, gap: .62 },
 } satisfies Record<Difficulty, object>
 
 export const ROLE = {

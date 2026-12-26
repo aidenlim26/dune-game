@@ -201,11 +201,12 @@ test('a regular block pays stamina and the soldier can answer when a turn opens'
   rider.strike('cut')
   run(38)
   assert.ok(events.some(e => e.type === 'block' && e.target === guard.id))
-  assert.ok(guard.stamina < guard.maxStamina && guard.riposte > 0)
+  assert.ok(guard.stamina < guard.maxStamina)
+  assert.equal(guard.riposte, 0)
   assert.equal(guard.sequence, 0)
   order.mayAttack = true
-  run(65)
-  assert.ok(events.some(e => e.type === 'hit' && e.source === guard.id && e.riposte))
+  run(120)
+  assert.ok(events.some(e => e.type === 'hit' && e.source === guard.id && !e.riposte))
 })
 
 test('committed thrusts cannot pivot to a new opponent or track a late dodge', () => {

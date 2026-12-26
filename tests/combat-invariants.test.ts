@@ -33,6 +33,9 @@ function duelAndAdvance(m: Match, tick: number): Input {
     else input.guard = threat.phaseT > 0.88
   } else if (p.riposte > 0) {
     input.thrust = true
+  } else if (foe.kind === 'captain' && p.hitAge < 1.3) {
+    // Give a returning cut space instead of repeating the same collar attack.
+    input.forward = d < 1.5 ? -1 : 0
   } else if (p.sandCooldown <= 0 && d < 7 && p.stamina > 20 && p.phase !== 'windup' && foe.hp > 40) {
     // A dive during the windup would intentionally cancel our own riposte.
     input.burrow = true

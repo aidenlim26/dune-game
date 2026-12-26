@@ -107,8 +107,13 @@ function counter(m: Match): Input {
   const nearest = enemies[0]
   const input = { ...idle, yaw: aim(p, nearest) }
   const danger = enemies.find(a => (a.phase === 'windup' || a.phase === 'active') && gap(a, p) < 2.9)
-  if (p.riposte > 0 && gap(p, nearest) < 2.45) input.thrust = true
-  else if (danger) {
+  if (p.riposte > 0 && gap(p, nearest) < 2.45) {
+    const opening = enemies.find(a => a.bladeClash && a.action === 'stagger' && gap(p, a) < 2.45)
+    input.yaw = aim(p, opening ?? nearest)
+    // Exploit a close opening with a short stroke. The thrust is for reach.
+    if (gap(p, opening ?? nearest) <= 1.35) input.cut = true
+    else input.thrust = true
+  } else if (danger) {
     input.yaw = aim(p, danger)
     if (danger.attack === 'kick') input.evade = danger.phaseT > 0.56 && p.stamina >= 18
     else input.guard = danger.phase === 'active' || danger.phaseT > 0.93

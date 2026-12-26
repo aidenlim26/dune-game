@@ -1,4 +1,5 @@
 import { companion, opposed, SAND_COOLDOWN, type Attack } from '../shared.ts'
+import { BladeReads } from './reads.ts'
 import type { Fighter } from './fighter.ts'
 import { clamp, heading, signedAngle, smooth, steer } from './geometry.ts'
 import { BURROW_COST, BURROW_TIME, MOVES, ROLE, ROLL_COST, SKILL } from './moves.ts'
@@ -7,6 +8,7 @@ import type { Order } from './orders.ts'
 /** Formation chooses the opponent and grants the opening. Each soldier
  * reads that opponent's visible actions and commits through Fighter. */
 export class Soldier {
+  private readonly reads: BladeReads
   private readonly rank
   private readonly reaction
   private readonly defense
@@ -25,6 +27,7 @@ export class Soldier {
 
   constructor(readonly fighter: Fighter, private readonly random: () => number, private readonly reserve = false) {
     const f = fighter
+    this.reads = new BladeReads(f, random)
     const rider = f.kind === 'rider'
     const skill = SKILL[f.difficulty]
     this.rank = f.rank ?? 0
@@ -93,7 +96,7 @@ export class Soldier {
     const f = this.fighter
     const roll = this.random()
     const braced = target.action === 'guard' && target.elapsed > 0.35
-    if (braced && this.last !== 'kick') return roll < 0.64 ? 'kick' : 'heavy'
+    if (braced && this.last !== 'kick') return roll < (f.difficulty === 'legend' ? .86 : .64) ? 'kick' : 'heavy'
     if (f.kind === 'guard' && !this.last) {
       if (this.reserve && d < 2.25 && roll < .45) return d < 1.62 ? 'cut' : 'sweep'
       return 'thrust'
@@ -138,7 +141,7 @@ export class Soldier {
     if (d > reach || (!counter && f.stamina < move.cost)) return false
 
     const blind = target.id === 0 && Math.abs(signedAngle(aim + Math.PI - target.yaw)) > 1.2
-    f.strike(this.plan, { additionalWarning: blind ? 0.23 : 0 })
+    f.strike(this.plan, { additionalWarning: blind ? .23 : this.reads.tempo() })
     if (counter) this.lastCounter = this.plan
     this.last = this.plan
     this.plan = undefined
@@ -172,9 +175,15 @@ export class Soldier {
     const drill = f.drill ?? weight
     f.drill = drill + clamp(weight - drill, -dt * 6, dt * 6)
     f.level = f.kind === 'guard' ? smooth((now - 0.45) / 0.55) : 0
-    if (!f.ready && f.action !== 'attack') return
-
     const target = order.target ?? undefined
+    if (target?.id === 0) {
+      const cover = this.reads.respond(target, now, Math.hypot(f.x - target.x, f.z - target.z))
+      if (cover) {
+        this.plan = undefined
+        this.guardUntil = now + cover
+      }
+    }
+    if (!f.ready && f.action !== 'attack') return
     if (target && (target.hp <= 0 || !opposed(f, target) || target.submerged)) {
       // The travel destination can still follow a hidden mark between
       // formation reviews. Keep the last heading until a fresh sighting.

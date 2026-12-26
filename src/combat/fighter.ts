@@ -46,6 +46,7 @@ export class Fighter implements Actor {
   sprinting = false
   sandCooldown = 0
   riposte = 0
+  private blockRecovery = 0
   highGuard = false
   private watchedId = -1
   private watchedSwing = -1
@@ -100,7 +101,7 @@ export class Fighter implements Actor {
   }
 
   get ready() {
-    return this.action === 'idle' || this.action === 'guard'
+    return this.action === 'idle' || (this.action === 'guard' && !this.blockRecovery)
   }
 
   get parrying() {
@@ -144,6 +145,7 @@ export class Fighter implements Actor {
   }
 
   private enter(action: Action, duration = 0) {
+    this.blockRecovery = 0
     this.highGuard = false
     this.catchAt = this.bait = 0
     this.action = action
@@ -164,14 +166,22 @@ export class Fighter implements Actor {
     }
   }
 
-  guard(raise: boolean, timed = true) {
+  guard(raise: boolean, timed = true, catchAfter = 0) {
     if (raise && this.action !== 'guard' && this.stamina >= 3) {
       this.enter('guard')
+      this.catchAt = catchAfter
       this.timedGuard = timed && this.parryDelay <= 0
       if (this.timedGuard) this.parryDelay = 0.44
     } else if (!raise && this.action === 'guard') {
       this.enter('idle')
     }
+  }
+
+  /** A held guard absorbs the impact. The wrist must settle before
+   * striking back. Only a timed deflection earns a free fast attack. */
+  absorb(pressure: number) {
+    this.riposte = 0
+    this.blockRecovery = .10 + Math.min(.09, pressure * .0016)
   }
 
   /** Commit to the visible high line. Only the same fighter's immediate
@@ -351,6 +361,7 @@ export class Fighter implements Actor {
     this.elapsed += dt
     this.hitAge += dt
     if (this.hitAge >= 1) this.consecutiveHits = 0
+    this.blockRecovery = Math.max(0, this.blockRecovery - dt)
     this.riposte = Math.max(0, this.riposte - dt)
     this.sandCooldown = Math.max(0, this.sandCooldown - dt)
     this.regenDelay = Math.max(0, this.regenDelay - dt)

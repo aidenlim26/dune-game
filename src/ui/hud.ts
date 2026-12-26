@@ -23,7 +23,7 @@ function meter(el: HTMLElement, amount: number) {
 function objective(match: Match, mode: Mode) {
   if (match.waveTime < 0) return 'Reinforcements approaching'
   if (match.objective) return match.objective.zone.name
-  if (match.lesson) return ['Parry the overhead', 'Defend and riposte', 'Draw the high guard'][match.lesson.stage - 1]
+  if (match.lesson) return ['Parry the overhead', 'Parry and riposte', 'Draw the high guard'][match.lesson.stage - 1]
   if (mode === 'duel') return 'Defeat the ' + titles[match.actors[1].kind as keyof typeof titles].toLowerCase()
   const left = match.actors.reduce((n, a) => n + Number(hostile(a) && a.hp > 0), 0)
   if (mode === 'war') {
@@ -137,7 +137,7 @@ export class Hud {
       this.message('Parry  ·  Riposte', 0.58)
     }
     if (e.type === 'parry' && own) this.message(e.attack === 'overhead' ? 'Parried  ·  Vary your attack' : 'Parried', .63)
-    if (e.type === 'block') this.message(toPlayer ? 'Block' : 'Guarded', .34)
+    if (e.type === 'block') this.message(toPlayer ? 'Block  ·  no riposte' : 'Guarded', .52)
     if (e.type === 'break') this.message(toPlayer ? 'Guard broken' : 'Guard break')
     if (e.type === 'hit' || e.type === 'break') {
       if (toPlayer) {
@@ -192,7 +192,7 @@ export class Hud {
       const { stage, feedback, passed } = match.lesson
       const coach = match.actors[1]
       const cue = stage === 1 ? 'Right click as the blade falls' :
-        stage === 2 ? 'Guard, then left click immediately' : 'Middle click, then Q during the lift'
+        stage === 2 ? 'Parry, then left click immediately' : 'Middle click, then Q during the lift'
       meter(this.progress, passed / 3)
       text(this.cue, feedback || cue)
       if (feedback) this.tip()
@@ -200,7 +200,6 @@ export class Hud {
         if (coach.highGuard) this.tip('Q', 'Thrust below the guard')
         else this.tip('Wheel down', 'Start an overhead')
       } else if (p.riposte && stage === 2) this.tip('Left click', 'Riposte now')
-      else if (stage === 2) this.tip('Right click', 'Block the incoming cut')
       else if (coach.phase === 'windup' && coach.phaseT < .65) this.tip('Wait', 'Watch the raised elbow')
       else if (coach.attack) this.tip('Right click', 'Parry now')
       else this.tip()
