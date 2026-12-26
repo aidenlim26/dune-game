@@ -61,3 +61,26 @@ for (const kind of ['rider', 'guard', 'heavy', 'captain'] as const) {
     }
   })
 }
+
+test('the four cutting edges have a distinct profile and stay slim against the fist', () => {
+  for (const kind of ['rider','guard','heavy','captain'] as const) {
+    const pattern = new Tailor()
+    weapon(pattern,kind)
+    const {geometry} = pattern.build()
+    const {position} = geometry.attributes
+    const widths = new Map<number, number[]>()
+    for (let i=0;i<position.count;i++) {
+      const y = position.getY(i)
+      if (y < .16 || position.getX(i) !== 0) continue
+      if (!widths.has(y)) widths.set(y,[])
+      widths.get(y)!.push(position.getZ(i))
+    }
+    const section = [...widths.values()].map(points => Math.max(...points) - Math.min(...points))
+    const limit = { rider: .056, guard: .043, captain: .042, heavy: .048 }[kind]
+    const peak = Math.max(...section)
+    assert.ok(peak < limit && peak > limit*.7, kind + ' edge is ' + (1000*peak).toFixed(1) + ' mm across')
+    if (kind === 'heavy') assert.ok(geometry.getAttribute('pattern').array.some(n => n === 4),
+      'missing milled face on the dark blade')
+    geometry.dispose()
+  }
+})
