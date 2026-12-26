@@ -1,3 +1,5 @@
+import { destinations } from '../campaign.ts'
+import { Inspection } from '../play/inspection.ts'
 import type { Difficulty, Kind, Match, Mode } from '../shared.ts'
 import type { Flow, Screen } from '../play/flow.ts'
 import { saveSettings, validateSettings } from '../play/preferences.ts'
@@ -44,12 +46,14 @@ const formatTime = (seconds: number) => Math.floor(seconds / 60) + ':' + String(
 const screens = ['loading', 'title', 'paused', 'armies', 'duel', 'settings', 'controls', 'result', 'replay'] as const
 
 export class Menu {
+  readonly inspection = new Inspection()
   private opener: HTMLElement | null = null
   private noticeTime = 0
   private oldVolume = 72
   private loaded = false
 
   constructor(private flow: Flow, private prefs: Preferences, private handlers: Handlers) {
+    this.inspection.bind(node('turntable'))
     node('reload').onclick = () => location.reload()
     document.addEventListener('keydown', e => this.handleKey(e))
     document.addEventListener('fullscreenchange', () => this.syncSettings())
@@ -58,6 +62,12 @@ export class Menu {
     for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-do]')) {
       button.addEventListener('click', () => this.choose(button))
       if (!button.closest('.menu')) continue
+      if (button.closest('#armies, #duel')) {
+        const label = document.createElement('span')
+        label.className = 'planet'
+        label.textContent = destinations[button.dataset.do as Duelist].world
+        button.append(label)
+      }
       button.addEventListener('focus', () => this.select(button))
       button.addEventListener('pointermove', e => {
         if (e.pointerType !== 'touch' && (e.movementX || e.movementY)) {
@@ -203,6 +213,15 @@ export class Menu {
       return
     }
     if (e.code === 'KeyM' && !e.repeat) { this.mute(); return }
+    if (screen === 'title' || screen === 'armies' || screen === 'duel') {
+      switch (e.code) {
+        case 'BracketLeft': this.inspection.turnBy(-Math.PI / 6, 0); break
+        case 'BracketRight': this.inspection.turnBy(Math.PI / 6, 0); break
+        case 'Minus': this.inspection.magnify(-.25); break
+        case 'Equal': this.inspection.magnify(.25); break
+        case 'Home': this.inspection.recenter(); break
+      }
+    }
     if ((screen === 'victory' || screen === 'defeat') && e.code === 'KeyR' && !e.repeat) {
       e.preventDefault()
       this.handlers.run(this.flow.mode)
@@ -224,6 +243,7 @@ export class Menu {
   }
 
   show(match?: Match, parries = 0, personal = 0) {
+    this.inspection.reset()
     const screen: Screen = this.flow.screen
     const result = screen === 'defeat' || screen === 'victory'
     const visible = result ? 'result' : screen
@@ -238,8 +258,10 @@ export class Menu {
       return
     }
     if (match) {
-      const rival = this.flow.mode === 'war' && match.actors.find(a => a.kind !== 'rider')
-      const label = modeName[this.flow.mode] + (rival ? '  /  ' + armies[rival.kind as Duelist] :
+      const rival = this.flow.mode === 'war' || this.flow.mode === 'duel'
+        ? match.actors.find(a => a.kind !== 'rider')?.kind as Duelist | undefined : undefined
+      const label = modeName[this.flow.mode] + (rival ? '  /  ' + destinations[rival].world + '  /  '
+        + (this.flow.mode === 'duel' ? titles[rival] : armies[rival]) :
         match.waves > 1 ? '  /  Wave ' + match.wave + ' of ' + match.waves : '')
       node('pause-wave').textContent = label
       if (result) {

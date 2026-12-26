@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import { destinations } from '../campaign.ts'
 import type { CameraRig } from '../play/camera.ts'
 import type { Preferences } from '../play/preferences.ts'
 import type { Actor, CombatEvent, Match, Mode } from '../shared.ts'
@@ -33,10 +34,11 @@ function objective(match: Match, mode: Mode) {
 }
 
 function stageName(match: Match, mode: Mode) {
-  if (mode === 'duel') return 'Practice duel'
-  if (mode === 'war') {
+  if (mode === 'war' || mode === 'duel') {
     const enemy = match.actors.find(hostile)
-    return enemy ? armies[enemy.kind as Duelist] : 'Army clash'
+    const army = enemy?.kind as Duelist | undefined
+    const action = mode === 'duel' ? 'Practice duel' : army ? armies[army] : 'Army clash'
+    return army ? destinations[army].world + '  ·  ' + action : action
   }
   if (mode === 'rush') {
     const riders = match.actors.reduce((n, a) => n + Number(companion(a) && a.hp > 0), 0)
@@ -79,8 +81,9 @@ export class Hud {
 
   constructor(private prefs: Preferences) {}
 
-  reset(mode: Mode) {
+  reset(mode: Mode, army?: Duelist) {
     this.mode = mode
+    text(node('ability-name'), army === 'heavy' ? 'Ash ambush' : 'Sand ambush')
     this.hidden = this.engaged = this.usedSand = this.didLock = false
     this.messageTime = this.parries = this.personal = this.incoming = this.hit = 0
     this.hintKey = ''
@@ -167,7 +170,11 @@ export class Hud {
     if (rig.locked) this.didLock = true
     if (!this.prefs.hints || waiting) this.tip()
     else if (this.mode === 'war' && !this.didLock && !this.engaged && match.time < 2.5) this.tip('Tab', 'Focus a defender')
-    else if (this.mode !== 'duel' && !this.engaged && !this.usedSand && match.wave === 1 && match.time < 5.2) this.tip('Z', 'Strike from beneath the sand')
+    else if (this.mode !== 'duel' && !this.engaged && !this.usedSand && match.wave === 1 && match.time < 5.2) {
+      const foe = this.mode === 'war' ? match.actors.find(hostile)?.kind : 'guard'
+      this.tip('Z', foe === 'heavy' ? 'Strike from beneath the ash' :
+        foe === 'captain' ? 'Dive beneath the black sand' : 'Strike from beneath the sand')
+    }
     else if (match.waveTime < 3.4 && !this.didLock && match.wave <= 2 && (match.wave > 1 || this.mode === 'duel')) this.tip('Tab', 'Lock onto your opponent')
     else if (this.mode === 'duel' && this.parries === 0 && match.time < 8) this.tip('Right click', 'Parry as the blade falls')
     else if (this.mode === 'battle' && match.wave === 3 && match.waveTime < 3.3) this.tip('F', 'Kick to break a raised guard')

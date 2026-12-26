@@ -70,9 +70,43 @@ body:is([data-screen=controls],[data-screen=settings]) #shade {
   padding: 4vh var(--inset); overflow-y: auto; text-shadow: 0 2px 14px #120d08a1;
 }
 #title { padding-top: 5vh }
+#turntable { display: none; position: fixed; inset: 0 0 0 auto; width: 44vw; touch-action: none; cursor: grab }
+#turntable:active { cursor: grabbing }
+#turntable span {
+  display: flex; align-items: center; gap: .8em; position: absolute; bottom: 5vh; right: 4vw;
+  color: var(--paper); font-size: clamp(12px, min(1.65vh,1.32vw),20px); letter-spacing: .055em;
+  pointer-events: none; text-shadow: 0 1px 3px black, 0 1px 8px black;
+}
+#turntable svg { width: 1.85em; fill: none; stroke: var(--gold); stroke-width: 1.6; filter: drop-shadow(0 1px 2px #140f0c) }
+@media (min-width: 811px) and (aspect-ratio > 6/5) {
+  body:is([data-screen=title],[data-screen=armies],[data-screen=duel]) #turntable { display: block }
+  body[data-screen=title] #turntable { bottom: 12vh }
+  body[data-screen=title] #turntable:not(:hover) span { opacity: 0 }
+  body[data-screen=title] #turntable span { bottom: 0 }
+}
 #title .menu button { height: clamp(36px, 5.85vh, 82px) }
 #armies h2 { font-size: clamp(33px, min(5.3vw, 8vh), 110px) }
 #army-note { width: min(40vw, 62vh); min-height: 3.6em; line-height: 1.47; text-wrap: pretty }
+:is(#armies, #duel) .menu { width: min(45vw, 69vh) }
+:is(#armies, #duel) .menu button { display: flex; align-items: center; gap: 1.2em }
+.planet {
+  margin-left: auto; min-width: 8.8em; font-size: .61em; font-weight: 500; letter-spacing: .19em;
+  color: #efc487; white-space: nowrap;
+}
+#view:is([data-world="Giedi Prime"],[data-world="Enfeil"]) ~ #edge { box-shadow: inset 0 0 15vh rgb(2 8 13 / .13) }
+body:is([data-screen="armies"],[data-screen="duel"]) #view:is([data-world="Giedi Prime"], [data-world="Enfeil"]) ~ #shade {
+  background: linear-gradient(90deg, rgb(7 9 13 / .95), rgb(12 14 16 / .72) 36%, transparent 70%),
+    linear-gradient(0deg, rgb(8 11 14 / .45), transparent 24%);
+}
+@media (max-width: 810px), (max-aspect-ratio: 6/5) {
+  :is(#armies, #duel) .menu { width: min(82vw, 460px) }
+  :is(#armies, #duel) .menu button { gap: .6em }
+  .planet { font-size: 11px; min-width: 0 }
+}
+@media (max-height: 560px) and (min-width: 811px) {
+  :is(#armies, #duel) .menu { width: 45vw }
+  .planet { font-size: 11px }
+}
 .nameplate { width: min(47vw, 86vh); margin: -3vh 0 7.2vh -.15vw }
 .location, .kicker {
   font-weight: 600; font-size: clamp(13px,1.85vh,22px); color: var(--gold);
@@ -175,6 +209,12 @@ h2 {
 }
 #objective, #vitals, #ability, #feedback, #hint { position: absolute }
 #objective { top: 4.9vh; left: 3.55vw }
+#view:is([data-world="Giedi Prime"],[data-world="Enfeil"]) ~ #hud {
+  text-shadow: 0 1px 2px #08090b, 0 1px 5px #08090b, 0 0 12px #07090c;
+  background: radial-gradient(ellipse 46% 20% at 3% 100%, #05090fa8, transparent),
+    radial-gradient(ellipse 32% 24% at 98% 100%, #05090f98, transparent),
+    radial-gradient(ellipse 39% 24% at 3% 0%, #05090fa1, transparent);
+}
 .hud-title { display: flex; align-items: center; gap: .9em; font-size: .88em; text-transform: uppercase; letter-spacing: .23em; color:#ffe1a9; font-weight: 600 }
 .hud-title i { width: .47em; height: .47em; background: currentColor; transform: rotate(45deg); box-shadow: 0 0 0 2px #4d382c,0 0 0 3px #f4cb99 }
 #mission { margin-top: .35em; font: 400 1.28em var(--display); color: #fff7e6 }
