@@ -20,6 +20,10 @@ for (const kind of ['rider', 'guard', 'heavy', 'captain'] as const) {
     assert.equal(armIndices.length, index.count, 'first-person mesh is missing weapon faces')
     geometry.computeBoundingBox()
     assert.ok(Math.abs(geometry.boundingBox!.max.y - tip.y) < 1e-6)
+    if (kind === 'rider') {
+      const overall = geometry.boundingBox!.getSize(new Vector3()).y
+      assert.ok(Math.abs(overall - .48) < .004, 'measure the complete knife from pommel to tip, not just the edge')
+    }
     // Ignore the fittings. Match actual positions across hard normals, UV seams
     // and changes in finish. Each edge needs two faces wound in opposite directions.
     const edges = new Map<string, number>()

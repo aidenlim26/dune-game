@@ -38,6 +38,8 @@ export const bladeStart: Point = [0, BLADE_ROOT, 0]
 
 const gold: Finish = [0xc3a171, 0.254, 0.68]
 const bronze = metal(0x72563e)
+const silver: Finish = [0xada999, .314, .706]
+const pewter: Finish = [0x766f63, .419, .671]
 const recess = metal(0x352e2c)
 const iron = metal(0x34343a)
 const blackNickel: Finish = [0x222425, .364, .54, motif.file]
@@ -200,9 +202,9 @@ function forge(g: Tailor, kind: Kind) {
 type GuardStation = [z: number, y: number, halfWidth: number, halfHeight: number]
 const guards: Record<Exclude<Kind, 'captain'>, GuardStation[]> = {
   rider: [
-    [-56, 52, 1, 1.5], [-54, 58, 4, 4], [-48, 67, 6, 6],
-    [-33, 74, 13, 8], [0, 78, 21, 14], [28, 79, 14, 9],
-    [37, 85, 9, 7], [43, 95, 5, 4], [45, 103, 1, 1],
+    [-42, 53, 1, 1.5], [-41, 58, 4, 4], [-37, 65, 7, 6],
+    [-30, 72, 13, 9], [0, 78, 21, 14], [26, 79, 14, 9],
+    [31, 85, 9, 7], [36, 95, 5, 4], [37, 101, 1, 1],
   ],
   guard: [
     [-47, 72, 5, 4], [-41, 73, 8, 7], [0, 77, 21, 13],
@@ -225,8 +227,8 @@ function crossguard(g: Tailor, kind: Kind, trim: Finish) {
     return
   }
   const path = guards[kind]
-  const core = kind === 'guard' ? kit.guard.shell : kind === 'rider' ? bronze : iron
-  const edge = kind === 'rider' ? gold : steel
+  const core = kind === 'guard' ? kit.guard.shell : kind === 'rider' ? pewter : iron
+  const edge = kind === 'rider' ? silver : steel
   const shape = [
     [-1, -0.42, 0.82], [-0.86, -0.78, 1.28], [-0.48, -1, 0.65],
     [0.48, -1, 0.65], [0.86, -0.78, 1.28], [1, -0.42, 0.82],
@@ -255,7 +257,7 @@ function crossguard(g: Tailor, kind: Kind, trim: Finish) {
 
 function socket(g: Tailor, kind: Kind, trim: Finish) {
   const rider = kind === 'rider', heavy = kind === 'heavy'
-  const facing = rider ? bronze : iron
+  const facing = rider ? pewter : iron
   const depth = rider ? .026 : heavy ? .024 : .022
   const sides = rider ? 24 : 16
   const exponent = rider ? 0.82 : 0.53
@@ -302,12 +304,65 @@ function socket(g: Tailor, kind: Kind, trim: Finish) {
   }
 }
 
+/** A fitted metal tang, about 38 by 46 mm inside the closed glove. The
+ * incisions are paired cuts on either side of the palm swell. The narrow
+ * bands and flared end stop are separate from the carved ivory heel. */
+function knifeHandle(g: Tailor) {
+  function cast(a: number, t: number, d: number): Point {
+    const swelling = Math.cos(t * tau)
+    const radius = .0193 + .0013 * swelling + .00052 * Math.cos(a * 6 + 1.28*t) + d
+    return [Math.sin(a) * radius, .066 - .129 * t, -Math.cos(a) * (radius+.004)]
+  }
+  g.panel([0x665749, .396, .563, motif.rings], 28, 13, .133, .129, (u, v) => {
+    const [x,y,z] = cast(tau * u, v, 0)
+    return {x,y,z,light: .88 + .164 * Math.cos(u * tau * 6 + v)}
+  }, true)
+  for (const s of [-1,1]) {
+    // A broad silver spine, cut back to dark bronze on alternating leaves.
+    const vein = (t: number) => s * (1.48 - .185 * Math.sin(t*tau))
+    for (const side of [-1,1]) {
+      g.cord(silver, Array.from({ length: 13 }, (_,i) => {
+        const t = .039 + i*.077
+        return cast(vein(t) + side * (.126+.131*Math.sin(t*Math.PI)),t,.00048)
+      }), .00116, 5)
+      for (let j = 0; j < 6; j++) {
+        const t = .084 + .144*j
+        const point = (u: number, d: number) => cast(vein(t) + side * (.245+u*.994),
+          t + .088*Math.sin(1.62*u), d)
+        g.cord(j%2 ? pewter : bronze,[point(0,.0004),point(.34,.00048),point(.67,.00056),point(1,.0003)],
+          [.00068,.0014,.00117,.00045],4)
+      }
+    }
+    for (const t of [.167,.481,.81]) {
+      g.oval(gold,cast(vein(t),t,.00076),[.0014,.0038,.0016],7,4)
+    }
+  }
+  for (const y of [-.058,.06]) {
+    g.shell(silver, [
+      [y+.005,.02,.024],[y+.003,.022,.026,0,0,1.25],[y-.003,.022,.026],
+      [y-.005,.02,.024,0,0,.6],
+    ], {sides: 22})
+    g.shell(recess, [[y+.001,.0223,.0263],[y-.0005,.0223,.0263]],{sides:22})
+  }
+  // The end cap curls forward over the little finger.
+  g.shell(pewter, [
+    [-.061,.019,.022],[-.064,.024,.028],[-.071,.023,.03,0,-.002],
+    [-.079,.019,.027,0,-.005],[-.085,.01,.016,0,-.012],
+    [-.087,.0001,.0001,0,-.017],
+  ], {sides:24, exponent:.793})
+  for (const s of [-1,1]) {
+    g.cord(silver,[[s*.022,-.065,.011],[s*.021,-.074,.012],[s*.016,-.081,.006],
+      [s*.009,-.085,-.006],[0,-.087,-.017]],.00155,6)
+  }
+}
+
 function grip(g: Tailor, kind: Kind, trim: Finish) {
+  if (kind === 'rider') return knifeHandle(g)
   const captain = kind === 'captain', heavy = kind === 'heavy'
   const bottom = captain ? -0.196 : heavy ? -0.122 : -0.105
   const span = 0.057 - bottom
   const turns = captain ? 16 : heavy ? 9 : 11
-  const leather = kind === 'rider' ? metal(0x725b46) : captain ? hide(0x171717) : kit[kind].webbing
+  const leather = captain ? hide(0x171717) : kit[kind].webbing
   g.shell(heavy ? graphite : umber, [
     [0.078, 0.017, 0.021], [0.053, 0.016, 0.02],
     [-0.032, 0.0144, 0.0184], [bottom, 0.016, 0.02],
@@ -315,7 +370,7 @@ function grip(g: Tailor, kind: Kind, trim: Finish) {
   // One continuous skived strip. Tuck each edge into the dark underwrap.
   const roll = [[0, -0.0028, 0.29], [0.16, 0.0028, 1.18], [0.25, 0.003, 1.16],
     [0.79, 0.002, 0.9], [0.985, -0.0026, 0.48]]
-  const wire = captain ? 4 : kind === 'rider' ? 2 : 0
+  const wire = captain ? 4 : 0
   function wrap(first: number, last: number, from: number, to: number, mat: Finish) {
     g.panel(mat, to - from, (last - first) * 10, (roll[to][0] - roll[from][0]) * span / turns,
       0.132 * (last - first), (u, v) => {
@@ -338,19 +393,18 @@ function grip(g: Tailor, kind: Kind, trim: Finish) {
     [0.074, 0.014, 0.018], [0.067, 0.022, 0.027, 0, 0, 1.23],
     [0.059, 0.021, 0.026], [0.057, 0.014, 0.017],
   ], { sides: 12 })
-  const z = kind === 'rider' ? 0.012 : 0
   g.shell(trim, [
     [bottom + 0.012, 0.014, 0.017], [bottom + 0.009, 0.022, 0.027, 0, 0, 1.32],
     [bottom + 0.004, 0.022, 0.027], [bottom, 0.02, 0.025, 0, 0, 0.48],
     [bottom - 0.006, 0.022, 0.026, 0, 0, 1.29],
     [bottom - 0.01, 0.017, 0.021],
   ], { sides: 14 })
-  g.shell(kind === 'rider' ? bronze : iron, [
-    [bottom - 0.005, 0.018, 0.02], [bottom - 0.012, 0.021, 0.027, 0, z * 0.24],
-    [bottom - 0.022, 0.019, 0.025, 0, z * 0.56],
-    [bottom - 0.032, 0.012, 0.017, 0, z], [bottom - 0.033, 0.001, 0.001, 0, z],
+  g.shell(iron, [
+    [bottom - 0.005, 0.018, 0.02], [bottom - 0.012, 0.021, 0.027],
+    [bottom - 0.022, 0.019, 0.025],
+    [bottom - 0.032, 0.012, 0.017], [bottom - 0.033, 0.001, 0.001],
   ], { exponent: heavy ? 0.42 : 0.78, sides: 12 })
-  g.oval(trim, [0, bottom - 0.032, z], [0.011, 0.005, 0.014], 10, 4)
+  g.oval(trim, [0, bottom - 0.032, 0], [0.011, 0.005, 0.014], 10, 4)
 }
 
 export function weapon(g: Tailor, kind: Kind): void {
