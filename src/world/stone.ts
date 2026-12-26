@@ -1,0 +1,233 @@
+import * as THREE from 'three'
+import { elevation, ramp, sequence, standards } from './field.ts'
+import { air, output, type Palette } from './materials.ts'
+
+/** Build the outcrops as a few indexed surfaces instead of hundreds of meshes.
+ * Each stratum can overhang the layer below, unlike a vertical height field. */
+class Outcrops {
+  private vertices: number[] = []
+  private uv: number[] = []
+  private weathering: number[] = []
+  private faces: number[] = []
+  private random: () => number
+
+  constructor(seed: number) {
+    this.random = sequence(seed)
+  }
+
+  add(x: number, z: number, rx: number, rz: number, height: number, rotation: number, cols: number, rows: number) {
+    const random = this.random
+    const phase = random() * Math.PI * 2
+    const hardness = 2.35 + random() * 2.3
+    const tilt = (random() - 0.5) * 0.5
+    const skew = (random() - 0.5) * 0.52
+    const c = Math.cos(rotation), s = Math.sin(rotation)
+    const base = elevation(x, z) - height * (height > 6 ? 0.4 : 0.25)
+    const scale = Math.max(0.55, Math.min(25, 1.98 * Math.max(rx, rz)))
+    const baseU = 4 * random(), baseV = 3 * random()
+    const stain = 0.68 + 0.53 * random()
+    const weather = Array.from({ length: cols }, () => random() - 0.5)
+    const tones = Array.from({ length: rows + 1 }, () => random())
+    const rowHeight = Array.from({ length: rows + 1 }, () => random())
+    const first = this.vertices.length / 3
+    for (let i = 0; i <= rows; i++) {
+      const t = i / rows
+      const shelf = 0.024 * Math.sin(t * Math.PI * 6 + phase) + 0.085 * (tones[i] - 0.5)
+      const crown = ramp(0.78, 1, t) * (0.65 + 0.35 * Math.sin(phase))
+      const section = 1.08 - 0.27*t + 0.13*(1-ramp(0.14,0.65,t)) + shelf - 0.33*crown
+      const heightP = t + (i === 0 || i === rows ? 0 : (rowHeight[i] - 0.5) * 0.52 / rows)
+      const ao = 0.6 + 0.4 * ramp(0.12, 0.6, t)
+      for (let j = 0; j <= cols; j++) {
+        const k = j % cols
+        const ang = k / cols * Math.PI * 2
+        const cu = Math.cos(ang), su = Math.sin(ang)
+        const sup = Math.pow(Math.abs(cu) ** hardness + Math.abs(su) ** hardness, -1 / hardness)
+        const groove = Math.sin(5 * ang + phase + t) * 0.068 + Math.cos(9 * ang + phase * 1.45) * 0.031
+        const shear = weather[k] * 0.15 + Math.sin(7 * ang + i * 5) * 0.013
+        const radius = sup * (section + groove + shear)
+        const localX = rx * (cu * radius + t * skew)
+        const localZ = rz * (su * radius + 0.081 * Math.sin(phase * 4) * t)
+        const uplift = cu*tilt*0.36 + Math.sin(3*ang+phase)*0.041 + weather[k]*0.087
+        const crack = 0.32 * Math.sin(4 * ang + phase + i * 0.61) / rows
+        const y = base + height * (heightP + t * uplift + crack * (1 - 0.6*crown))
+        this.vertices.push(x + c * localX - s * localZ, y, z + s * localX + c * localZ)
+        this.uv.push(baseU + 6.85 * (rx + rz) * 0.5 / scale * (j / cols), baseV + height * (heightP + t * uplift * 0.63) / scale)
+        this.weathering.push(stain * ao * (0.83 + 0.33 * tones[i] + shear + 0.47 * shelf))
+        if (i < rows && j < cols) {
+          const a = first + i * (cols + 1) + j
+          const b = a + cols + 1
+          this.faces.push(a, b, a + 1, b, b + 1, a + 1)
+        }
+      }
+    }
+    const top = this.vertices.length / 3
+    const last = top - (cols + 1)
+    this.vertices.push(x + c * rx * skew, base + height * 1.014, z + s * rx * skew)
+    this.uv.push(baseU + 0.5, baseV + 1.5 * height / scale)
+    this.weathering.push(stain * 1.25)
+    for (let j = 0; j < cols; j++) this.faces.push(last + j, top, last + j + 1)
+  }
+
+  geometry() {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.vertices, 3))
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2))
+    g.setAttribute('patina', new THREE.Float32BufferAttribute(this.weathering, 1))
+    g.setIndex(this.faces)
+    g.computeVertexNormals()
+    return g
+  }
+}
+
+function cliffMaterial(p: Palette) {
+  return new THREE.ShaderMaterial({
+    name: 'Wind-eroded sandstone',
+    uniforms: p.uniforms,
+    vertexShader: /* glsl */`
+      attribute float patina;
+      varying float tint;
+      varying vec2 st;
+      varying vec3 pos;
+      varying vec3 surface;
+      void main() {
+        surface = normal;
+        pos = position;
+        st = uv;
+        tint = patina;
+        gl_Position = projectionMatrix * viewMatrix * vec4(pos,1.);
+      }
+    `,
+    fragmentShader: /* glsl */`
+      ${air}
+      uniform float mapsReady;
+      uniform sampler2D rockColor, rockNormal;
+      varying float tint;
+      varying vec2 st;
+      varying vec3 pos;
+      varying vec3 surface;
+      void main() {
+        vec3 side = normalize(cross(dFdx(pos),dFdy(pos)));
+        vec3 base = normalize(mix(surface,side,0.32));
+        vec3 sideAxis = normalize(vec3(-base.z,0.001,base.x));
+        vec3 across = cross(sideAxis,base);
+        vec3 stone = vec3(0.107,0.077,0.064);
+        vec2 detailNormal = vec2(0.);
+        if (mapsReady > 0.5) {
+          stone = texture2D(rockColor, st).rgb;
+          detailNormal = texture2D(rockNormal, st).rg*2.0 - 1.0;
+        }
+        vec3 n = normalize(base + sideAxis*detailNormal.x + across*detailNormal.y);
+        float light = max(0.,dot(n,sun));
+        float plane = smoothstep(-0.25,0.4,dot(base,sun));
+        vec3 sky = vec3(0.335,0.364,0.42)*(0.67 + 0.32*n.y);
+        vec3 sunbeam = vec3(1.92,1.55,1.02)*light*(0.14 + 0.86*plane);
+        float penumbra = shadeTerrain(pos + 1.98*sun + 0.85*normalize(surface)).x;
+        vec3 colour = (sky+sunbeam*(1.-0.69*penumbra)) * stone * vec3(1.6,1.24,0.95)*tint;
+        gl_FragColor = vec4(dustHaze(colour,pos),1.);
+        ${output}
+      }
+    `,
+  })
+}
+
+const sites = [
+  [-50,-60,19,19,48, 0.34], [-62,-87,22,18,53,-0.48], [-30,-74,11,14,27,0.1],
+  [-75,-27,33,24,37, 0.11], [-44,-29,12,12,18,-0.9], [-97,1,15,13,22,-0.19],
+  [-73,63,18,26,54, 0.83], [-43,54,21,17,30,-0.34], [-92,95,27,26,79,0.86],
+  [-16,121,30,8,24, 0.5], [76,102,23,32,55,0.45], [63,61,18,16,28,0.33],
+  [56,31,24,11,25, 0.86], [98,-97,18,24,31,-0.2], [80,-39,26,11,53,-0.76],
+  [62,-30,14,11,25, -0.24], [125,23,30,35,51, 0.07],
+]
+const heaps = [
+  [-21,-15,5,2.5], [-9,-25,2,1.1], [19,-23,4,1.5], [23,-9,2,2.1],
+  [27,11,4,3.7], [12,21,2,2.0], [-8,23,5,2.4], [-23,9,3,1.2], [-33,0,4,4],
+]
+
+/** Conservative clearance for the secondary skirmishes outside the ring. */
+export function canStage(x: number, z: number, margin = 1.5) {
+  const radius = Math.hypot(x, z)
+  if (!Number.isFinite(radius) || !Number.isFinite(margin) || margin < 0) return false
+  if (radius < 19 + margin || radius > 48 - margin) return false
+  for (const [x0, z0] of standards) {
+    if (Math.hypot(x - x0, z - z0) < 0.56 + margin) return false
+  }
+  for (const [bx, bz, rx, rz] of sites) {
+    if (Math.hypot(x-bx, z-bz) < 1.65 * Math.max(rx,rz) + margin) return false
+  }
+  for (const [bx,bz,r] of heaps) {
+    if (Math.hypot(x-bx,z-bz) < 1.2 * r + margin) return false
+  }
+  return true
+}
+
+export function escarpments(p: Palette) {
+  const random = sequence(4082)
+  const ridges = new Outcrops(371)
+  const rim = new Outcrops(642)
+  // Leave a window to the sun and break up the skyline from all four headings.
+  for (const [x,z,rx,rz,h,a] of sites) {
+    ridges.add(x,z,rx,rz,h,a,32,19)
+    // Irregular massive buttresses and fragments detached from the main face.
+    for (let n = 0; n < 7; n++) {
+      const angle = Math.atan2(-z,-x) + (random() - 0.5) * 3.4
+      const bx = x + rx * Math.cos(angle) * (0.74 + 0.58 * random())
+      const bz = z + rz * Math.sin(angle) * (0.74 + 0.58 * random())
+      const width = (rx+rz)*0.5 * (0.12 + 0.29 * random())
+      if (Math.hypot(bx,bz) - width * 1.5 < 26) continue
+      ridges.add(bx,bz,width,width*(0.62 + random()*0.55),h*(0.22 + random()*0.65),a+0.33*random(),12,9)
+    }
+  }
+
+  // Outcrops lie beyond the camera envelope. Only these nearby stones cast
+  // real-time shadows, keeping the high cliffs out of the per-frame shadow pass.
+  for (const [x,z,w,h] of heaps) {
+    for (let i = 0; i < 12; i++) {
+      const angle = random() * Math.PI * 2
+      const scale = (1 - i/12) ** 2
+      const xx = x + Math.sin(angle) * w * (1.2-scale)
+      const zz = z + Math.cos(angle) * w * (1.2-scale)
+      const rx = w*(0.055 + 0.51*scale)
+      if (Math.hypot(xx,zz) - 1.9 * rx < 19.6) continue
+      rim.add(xx,zz,rx,rx*(0.49+random()*0.66),h*(0.1+scale),angle,8,4)
+    }
+  }
+  const material = cliffMaterial(p)
+  const mountains = new THREE.Mesh(ridges.geometry(), material)
+  mountains.name = 'Weathered towers'
+  const talus = new THREE.Mesh(rim.geometry(), material)
+  talus.name = 'Fallen sandstone'
+  talus.castShadow = true
+  return [mountains, talus]
+}
+
+/** A few individual angular grains in asymmetric fans around rock fragments. */
+export function scree() {
+  const random = sequence(1291)
+  const g = new THREE.IcosahedronGeometry(1, 0)
+  const m = new THREE.MeshLambertMaterial({ flatShading: true })
+  const mesh = new THREE.InstancedMesh(g,m,720)
+  mesh.name = 'Wind-deposited scree'
+  const pose = new THREE.Object3D()
+  const tint = new THREE.Color()
+  let centreX = 0, centreZ = 0, radius = 0
+  for (let i = 0; i < mesh.count; i++) {
+    if (i % 12 === 0) {
+      const angle = random() * Math.PI*2
+      radius = i < 384 ? 14.8 + random() * 5.4 : random() * 15
+      centreX = Math.sin(angle) * radius
+      centreZ = Math.cos(angle) * radius
+    }
+    const x = centreX + (random() - 0.5) * 2.6
+    const z = centreZ + (random() - 0.5) * 1.7
+    const size = 0.012 + random()**3 * (radius > 15 ? 0.19 : 0.034)
+    pose.position.set(x, elevation(x,z) - 0.05 * size, z)
+    pose.scale.set(size, size*(0.28+random()*0.36),size*(0.45+random()*0.46))
+    pose.rotation.set(random()*0.42,random()*Math.PI*2,random()*0.4)
+    pose.updateMatrix()
+    mesh.setMatrixAt(i,pose.matrix)
+    mesh.setColorAt(i,tint.setRGB(0.235,0.128,0.068).multiplyScalar(0.45+random()*1.5))
+  }
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  return mesh
+}
