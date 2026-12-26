@@ -56,10 +56,10 @@ export function createLighting() {
   const sky = new THREE.HemisphereLight(0xd5e5ff, 0xe5ab79, .84)
   sky.name = 'Sky and bounce'
 
-  function setQuality(quality: WorldQuality) {
+  function setQuality(quality: WorldQuality, overcast = false) {
     const { size, radius, normalBias, bias } = settings[quality]
     shadow.mapSize.set(size, size)
-    shadow.radius = radius
+    shadow.radius = radius * (overcast ? 2.45 : 1)
     shadow.normalBias = normalBias
     shadow.bias = bias
   }

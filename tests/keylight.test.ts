@@ -6,6 +6,20 @@ import { elevation, standards, SUN_DIR } from '../src/world/field.ts'
 import { createLighting } from '../src/world/keylight.ts'
 import { skyProbe } from '../src/world/sky.ts'
 
+test('the softened coastal shadows do not carry into a desert or foundry battle', () => {
+  const { setQuality, sun, probe } = createLighting()
+  for (const level of ['high', 'medium', 'low'] as const) {
+    setQuality(level)
+    const dry = sun.shadow.radius
+    setQuality(level, true)
+    assert.ok(sun.shadow.radius > dry * 2)
+    setQuality(level, false)
+    assert.equal(sun.shadow.radius, dry)
+  }
+  probe.dispose()
+  sun.dispose()
+})
+
 test('the fixed shadow map covers every standard and the ring at all quality levels', () => {
   const lights = createLighting()
   const { sun } = lights
