@@ -3,10 +3,10 @@ import test from 'node:test'
 import * as THREE from 'three'
 import { createBattlefield } from '../src/battlefield/index.ts'
 import { arrangeArmy, maximum, moveFile } from '../src/battlefield/army.ts'
-import { joint } from '../src/battlefield/figure.ts'
+import { boot, joint } from '../src/battlefield/figure.ts'
 import { arrangeFronts, movePair, type Warrior } from '../src/battlefield/motion.ts'
 import { Poses } from '../src/battlefield/pose.ts'
-import { canStage, groundHeight } from '../src/world/index.ts'
+import { canStage, groundHeight, SUN_DIR } from '../src/world/index.ts'
 
 function fixture() {
   const scene = new THREE.Scene()
@@ -151,6 +151,61 @@ test('disposal releases both batches and pose texture once, preserving other sce
 })
 
 const armies = ['guard', 'heavy', 'captain'] as const
+
+test('the army switch changes light and trail lifetime together, then restores the warm mixed field', () => {
+  const { field, camera, figures, dust } = fixture()
+  assert.equal(dust.material.uniforms.company, figures.material.uniforms.company)
+  const trail = dust.geometry.getAttribute('origin')
+  const rates = []
+  for (const army of [...armies, undefined]) {
+    field.setArmy(army)
+    field.update(0, camera, 1)
+    assert.ok(trail.getW(0) < 0, 'the first contact shadow should precede its boot trail')
+    const start = trail.getW(1)
+    field.update(0.16, camera, 1)
+    rates.push((1 + trail.getW(1) - start) % 1)
+  }
+  const [sand, ash, spray, mixed] = rates
+  assert.ok(ash < sand && sand < spray, 'ash hangs in the air while a splash falls back quickly')
+  assert.ok(Math.abs(mixed - sand) < 1e-6)
+  field.dispose()
+})
+
+test('shore and foundry contact shadows follow both moving boots on the same terrain strip', () => {
+  const { field, camera, figures, dust, poses } = fixture()
+  const origin = dust.geometry.getAttribute('origin')
+  const soles = dust.geometry.getAttribute('soles')
+  const facing = figures.geometry.getAttribute('facing')
+  const anchor = figures.geometry.getAttribute('anchor')
+  const sun = new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize()
+  assert.ok(soles, 'the shadow strip needs the boot offsets from the current pose')
+  for (const army of ['captain', 'heavy'] as const) {
+    field.setArmy(army)
+    for (const dt of [0.13, 1.6, 2.72]) {
+      field.update(dt, camera, 1)
+      let slot = 0
+      for (let i = 0; i < dust.geometry.instanceCount; i++) {
+        if (origin.getW(i) >= 0) continue
+        assert.equal(origin.getX(i), anchor.getX(slot))
+        assert.equal(origin.getZ(i), anchor.getZ(slot))
+        for (const [side, bone] of [joint.left, joint.right].entries()) {
+          const index = 12 * (slot * joint.count + bone + boot)
+          const x = poses.image.data![index+3] * anchor.getW(slot)
+          const z = poses.image.data![index+11] * anchor.getW(slot)
+          const right = soles.getComponent(i, 2*side)
+          const along = soles.getComponent(i, 2*side+1)
+          const dx = right*sun.y - along*sun.x
+          const dz = -right*sun.x - along*sun.y
+          assert.ok(Math.abs(dx + facing.getY(slot)*x + facing.getX(slot)*z) < 1e-5)
+          assert.ok(Math.abs(dz - facing.getX(slot)*x + facing.getY(slot)*z) < 1e-5)
+        }
+        slot++
+      }
+      assert.equal(slot, figures.geometry.instanceCount)
+    }
+  }
+  field.dispose()
+})
 
 test('changing armies replaces the company, repeated selection preserves the clock, and solo play restores the skirmishes', () => {
   const { field, camera, figures, dust, poses, samples } = fixture()

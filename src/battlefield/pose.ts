@@ -21,6 +21,7 @@ export class Poses {
   private readonly end = new Vector3()
   private readonly leftFoot = new Vector3()
   private readonly rightFoot = new Vector3()
+  private readonly feet = [this.leftFoot, this.rightFoot] as const
   private readonly bend = new Vector3()
   private readonly contact = new Vector3()
   private readonly pole = new Vector3()
@@ -230,5 +231,6 @@ export class Poses {
     const contactY = ((w.thrust ? 1.302 : 1.42) + (otherGround - ground) * 0.5) / w.scale
     this.arm(w, time, -1, joint.left, contactY)
     this.arm(w, time, 1, joint.right, contactY)
+    return this.feet
   }
 }

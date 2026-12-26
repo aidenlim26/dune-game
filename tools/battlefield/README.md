@@ -23,6 +23,8 @@ The object owns one group and two instanced draws. It has no combat actors, targ
 
 The Ivory Legion bends its knees and sends a low thrust down each rank. The Ash Guard presses forward with heavy overhead swings. The Vermilion Court keeps its guard high and sweeps around the sides. Riders in teal and muted blue oppose whichever army is selected. A decisive hit drops one fighter. The victor moves through the gap while the other side sends a reserve forward. The falling body follows the slope and settles into the sand as dust blows across the line.
 
+The selected army also sets the lighting and boot trails for both sides. The Salt Pass keeps its warm dust. In the foundry, cloth reflects more light than iron and dark ash curls around the ranks. On the beach, wind pulls the cloaks sideways and droplets fall back to the wet sand in short arcs. Returning to mixed skirmishes restores the Salt Pass lighting.
+
 After changing scenery or formation routes, run the tests below. They sample the full width of every route, verify that relief keeps the same soldier in motion, and check the length of each limb on steep slopes.
 
 ## Reproduce the checks

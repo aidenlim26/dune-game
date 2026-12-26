@@ -32,7 +32,8 @@ export function createBattlefield(scene: THREE.Scene, height: Height) {
   const figures = new THREE.Mesh(geometry, warriorMaterial(bones))
   figures.name = 'The flanking companies'
   figures.frustumCulled = false
-  const dust = createDust(capacity, height)
+  // The same uniform changes the light on the soldiers and on their trail.
+  const dust = createDust(capacity, height, figures.material.uniforms.company)
   const group = new THREE.Group()
   group.name = 'Distant battlefield'
   group.visible = false
@@ -59,13 +60,13 @@ export function createBattlefield(scene: THREE.Scene, height: Height) {
   function add(w: Warrior, ground: number, otherGround: number) {
     bounds.center.set(w.x, ground + 0.93, w.z)
     if (!frustum.intersectsSphere(bounds)) return
-    dust.add(w, ground, time, level)
-    if (w.presence <= 0) return
+    const feet = w.presence > 0 ? poses.write(count, w, ground, otherGround, time) : undefined
+    dust.add(w, ground, time, level, feet)
+    if (!feet) return
     anchor.setXYZW(count, w.x, ground, w.z, w.scale)
     facing.setXYZW(count, w.fx, w.fz, Number(w.pale), w.tint)
     cloth.setXYZW(count, w.seed, w.cape, w.run, Math.max(w.cut, w.parry))
     state.setXYZW(count, w.fall, w.presence, Number(w.seed % 2 > 1), 0)
-    poses.write(count, w, ground, otherGround, time)
     count++
   }
 
