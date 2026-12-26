@@ -116,10 +116,11 @@ export function headgear(g: Tailor, kind: Kind) {
     const side = sin(a) ** 2
     const nape = Math.max(0, -cos(a))
     const drop = Math.max(0, cos(a)) ** 5
-    const w = (lord ? .112 : guard ? .112 : .102) + v * .066 + d
-    return [sin(a) * w, .504 + nape * (lord ? .091 : .032) + side * .01
-      - .044 * drop - v * (.046 + .049 * nape + .033 * drop),
-      -cos(a) * (.108 + .041 * v + .009 * nape + d)]
+    const w = (lord || guard ? .112 : .102) + v * .066 + d
+    const back = lord ? .02 * (1 - v) + .014 * v : 0
+    return [sin(a) * w, .504 + nape * (lord ? .08 : .032) + side * .01
+      - .044 * drop - v * (.046 + (lord ? .111 : .067) * nape + .033 * drop),
+      -cos(a) * (.108 + .041 * v + (.009 - back) * nape + d)]
   }
   const edge = lord ? p.edge : kind === 'heavy' ? metal(0x565552) : kind === 'rider' ? seam : p.shell
   panel(g, lord ? incise(p.shell, grain.ribs) : guard ? p.textile : p.webbing, collar, .813, .085, 44, 6, .008)
