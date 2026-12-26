@@ -66,6 +66,8 @@ export interface Input {
   /** +/-1 right and forward respectively. Sim normalizes diagonals. */
   right: number
   forward: number
+  /** Optional movement direction while the camera catches a new target. */
+  travelYaw?: number
   /** Free camera yaw, or exact heading toward locked target. */
   yaw: number
   sprint: boolean

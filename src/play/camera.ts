@@ -40,6 +40,24 @@ export function pickOpponent(match: Match, yaw: number, skip = -1) {
   return best
 }
 
+/** Rank one press independently from the previous traversal. Close threats
+ * stay ahead of distant ones. Subsequent taps walk the remaining candidates. */
+export function cycleCandidate(match: Match, yaw: number, seen: ReadonlySet<number>, mouse = 0) {
+  let best: Actor | null = null, low = Infinity
+  for (const foe of match.actors) {
+    if (!liveOpponent(foe) || seen.has(foe.id)) continue
+    const d = distance(match.player, foe)
+    const delta = signedAngle(bearing(match.player, foe) - yaw)
+    const angle = Math.abs(delta)
+    const local = d <= 3
+    const side = Math.abs(mouse) > .022 && angle > .10 && delta * mouse > 0 ? 1.65 : 0
+    const threat = foe.phase === 'windup' && d < 2.7 ? .38 : 0
+    const score = (local ? 0 : 16) + (angle > Math.PI / 2 ? 6 : 0) + d + angle * 1.45 + side - threat
+    if (score < low) { low = score; best = foe }
+  }
+  return best
+}
+
 /** The camera may breathe and recoil. These offsets never enter hit detection. */
 export class CameraRig {
   readonly camera = new PerspectiveCamera(54, 16 / 9, 0.025, 550)
@@ -47,6 +65,9 @@ export class CameraRig {
   private lookYaw = 0
   private lookPitch = stand
   private lockId = -1
+  private readonly seen = new Set<number>()
+  private switchedAt = -Infinity
+  private mouseBias = 0
   private orbiting = false
   private orbitYaw = 0
   private orbitPitch = 0
@@ -78,6 +99,9 @@ export class CameraRig {
 
   reset() {
     this.sightlines.reset()
+    this.seen.clear()
+    this.switchedAt = -Infinity
+    this.mouseBias = 0
     this.lockId = -1
     this.lookYaw = 0
     this.lookPitch = this.isFirst ? first : stand
@@ -105,6 +129,7 @@ export class CameraRig {
       this.orbitPitch = clamp(this.orbitPitch - vertical, -1.03 - this.lookPitch, 0.84 - this.lookPitch)
       return
     }
+    if (this.locked) this.mouseBias = clamp(this.mouseBias + dx * scale, -.32, .32)
     if (!this.locked) this.lookYaw = (this.lookYaw - dx * scale) % TAU
     const maxDown = this.isFirst ? 1.35 : 1.03
     const maxUp = this.isFirst ? 1.33 : 0.84
@@ -117,23 +142,39 @@ export class CameraRig {
   }
 
   toggleLock(match: Match) {
+    this.seen.clear()
+    this.mouseBias = 0
     this.lockId = this.locked ? -1 : pickOpponent(match, this.lookYaw)?.id ?? -1
     return this.locked
   }
 
   cycle(match: Match) {
     if (!this.locked) return this.toggleLock(match)
-    const living = match.actors.filter(liveOpponent)
-    const current = living.findIndex(a => a.id === this.lockId)
-    this.lockId = living.length ? living[(current + 1) % living.length].id : -1
+    if (match.time - this.switchedAt > .72) this.seen.clear()
+    this.seen.add(this.lockId)
+    let next = cycleCandidate(match, this.lookYaw, this.seen, this.mouseBias)
+    if (!next) {
+      this.seen.clear()
+      this.seen.add(this.lockId)
+      next = cycleCandidate(match, this.lookYaw, this.seen, this.mouseBias)
+    }
+    this.lockId = (next ?? this.target(match))?.id ?? -1
+    this.switchedAt = match.time
+    this.mouseBias = 0
     return this.locked
   }
 
-  /** A locked player's movement basis stays on the enemy even as the lens catches up. */
+  // Keep movement relative to the visible horizon on a fast switch. The
+  // blade can already aim at its new target. Alt never changes footwork.
+  travelYaw(aim: number) {
+    return this.locked ? this.lookYaw : aim
+  }
+
   aim(match: Match) {
     if (!this.locked) return this.lookYaw
     let foe = this.target(match)
     if (!foe) {
+      this.seen.clear()
       foe = pickOpponent(match, this.lookYaw)
       // Between waves keep the lock intention, so a new formation can acquire focus.
       if (foe) this.lockId = foe.id
@@ -211,6 +252,7 @@ export class CameraRig {
     const foe = this.target(match)
     const motion = this.prefs.shake / 100
     const scale = motion * (pov ? 0.7 : 1)
+    this.mouseBias *= Math.exp(-10 * dt)
     this.followStrike(player, dt)
     if (this.wasFirst !== pov) {
       this.lookPitch = clamp(this.lookPitch + (pov ? first - stand : stand - first), -0.78, 0.55)
@@ -219,7 +261,8 @@ export class CameraRig {
 
     if (foe) {
       const aim = bearing(player, foe)
-      this.lookYaw += signedAngle(aim - this.lookYaw) * blend(24, dt)
+      const turn = signedAngle(aim - this.lookYaw)
+      this.lookYaw += clamp(turn * blend(24, dt), -13 * dt, 13 * dt)
       const pitch = pov ? -Math.atan2(0.30, Math.max(0.87, distance(player, foe))) : stand
       this.lookPitch = lerp(this.lookPitch, pitch, blend(6, dt))
     }
@@ -278,7 +321,8 @@ export class CameraRig {
     const reach = pov ? -0.045 - drive : 1.88 - drive + wide * 1.16 + scale * (this.tilt * .16 + this.forward * .031)
       + .38 * roll + .46 * sand + dead * .82
     const depth = reach * Math.cos(pitch)
-    const height = (pov ? 1.61 : 1.91 - wide * .72) - this.crouch + bob
+    const clearance = pov || !foe ? 0 : .095 * (1 - MathUtils.smoothstep(nearest, .9, 1.57))
+    const height = (pov ? 1.61 : 1.91 - wide * .72) - this.crouch + bob + clearance
     const y = Math.max(0.18, height - Math.sin(pitch) * reach)
     const lensPitch = !pov && y === 0.18 ? Math.atan2(height - y, depth) : pitch
 

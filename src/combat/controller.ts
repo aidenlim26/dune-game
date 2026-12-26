@@ -74,8 +74,8 @@ export class Controller {
       return
     }
     if (action === 'roll') {
-      const dir = move(input.right, input.forward, input.yaw)
-      const angle = dir.x || dir.z ? heading(dir.x, dir.z) : input.yaw + Math.PI
+      const dir = move(input.right, input.forward, input.travelYaw ?? input.yaw)
+      const angle = dir.x || dir.z ? heading(dir.x, dir.z) : (input.travelYaw ?? input.yaw) + Math.PI
       player.roll(angle)
     } else if (action === 'burrow') {
       dive(player, actors, input)
@@ -139,7 +139,7 @@ export class Controller {
     }
 
     if (!player.ready && player.action !== 'attack') return
-    const dir = move(input.right, input.forward, input.yaw)
+    const dir = move(input.right, input.forward, input.travelYaw ?? input.yaw)
     const moving = Math.hypot(dir.x, dir.z) > 0.1
     if (player.stamina >= 15 || !input.sprint) this.sprintLocked = false
     if (player.stamina <= 0) this.sprintLocked = true

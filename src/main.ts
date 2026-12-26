@@ -154,6 +154,7 @@ async function boot() {
   function tick(step: number) {
     stage.frameBegin(match)
     const input = controls.buffer.consume(rig.aim(match))
+    input.travelYaw = rig.travelYaw(input.yaw)
     match.step(step, input)
     tape.record(match)
     for (const e of match.events) {
