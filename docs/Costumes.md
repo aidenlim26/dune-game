@@ -1,10 +1,10 @@
 # Windscar V5 · Armor and weapons
 
-Open **Controls → Armory** to inspect the same meshes used in combat. Choose a name below the image for its dimensions. **Compare** shows the earlier model on the left and the refit on the right. All eight views use the same camera and lighting on both sides. Drag the divider or use the arrow keys. **Escape** first closes the comparison, then returns to the lineup.
+Open **Controls → Armory** for eight views of the working models under the same lights. Choose a name below the image for its measurements. **Escape** returns to the lineup.
 
 ![The four fitted fighters shown at the same scale](../public/armour/quarter.jpg)
 
-[Original front](../public/armour/old-front.jpg) · [Fitted front](../public/armour/front.jpg) · [Profile](../public/armour/side.jpg) · [Back](../public/armour/back.jpg) · [Visors](../public/armour/masks.jpg) · [Collars](../public/armour/rear.jpg)
+[Front](../public/armour/front.jpg) · [Profile](../public/armour/side.jpg) · [Back](../public/armour/back.jpg) · [Visors](../public/armour/masks.jpg) · [Collars](../public/armour/rear.jpg)
 
 ## Proportions
 
@@ -26,15 +26,13 @@ The rig uses a 441 mm thigh, 442 mm shin, 316 mm upper arm and 270 mm forearm. I
 | Calf | 139 | 141 | 138 | 126 |
 | Boot | 121 | 121 | 121 | 121 |
 
-The most visible difference is at the shoulder. The earlier armor measured 658 mm on the rider, 699 mm on the Court fighter, 762 mm on the Ash Guard and 673 mm on the Legion fighter. The refit reduces those spans by 18%, 22%, 28% and 20%, respectively. The earlier knife measured 771 mm when its full pommel was included.
-
 Widths are straight across a section, including its covering. The [fit test](../tests/fit.test.ts) measures the neutral mesh on the skeleton at fixed levels. The Court uses an estimated head crown under its 462 mm hat. A separate test checks the brim. Keep these measurements separate from the animated footprint. Lunging, turning and parrying change projected width.
 
 ## What the references establish
 
 ![Helmet, gorget and shoulder construction](../public/armour/detail.jpg)
 
-- **Rider · Fedaykin.** The helmet in images 5–7 takes precedence over the earlier hood. The raised brow runs over a narrow dark opening. Cheek pieces meet a stepped jaw. Two pairs of diagonal vents flank the chest. The abdominal seals in images 5–6 sit below them. The belt, upper arms and separate thigh plates follow image 7. A short shoulder drape leaves the back seals visible from the chase camera.
+- **Rider · Fedaykin.** Images 5–7 establish the helmet shape. The raised brow runs over a narrow dark opening. Cheek pieces meet a stepped jaw. Two pairs of diagonal vents flank the chest. The abdominal seals in images 5–6 sit below them. The belt, upper arms and separate thigh plates follow image 7. A short shoulder drape leaves the back seals visible from the chase camera.
 - **Vermilion Court · Enfeil.** Images 1–4 establish the wide, shallow cone, exposed eyes, central mask seam, fluted cheek panels and raised neck piece. Twelve raised ribs run over the woven crown. Three dark overlapping leaves sit under each cool steel shoulder cap. Fine lines follow the fan of the chest plates and the spiral of each bracer. [Jacqueline West discussed the headgear and its weatherproofing in Vogue](https://www.vogue.com/article/dune-part-three-costumes-jacqueline-west-interview). Her [description of the coated fibers](https://malaysia.news.yahoo.com/dune-part-three-costume-designer-183000495.html) informed the ridged surface.
 - **Ash Guard · Harkonnen.** The left figure in image 8 sets the shape of the sealed black dome, paired metal air lines, central valve, transverse chest band, scalloped shoulders and diagonal waist strap. The dark skirt sits over the thigh. The long torn cloak now belongs to this fighter. [Keith Christensen's early costume work](https://dunenewsnet.com/2021/11/concept-artist-keith-christensen-shares-his-surreal-experience-working-on-dune-movie/) shows how the film designs evolved. The supplied sheet guides the choices where those versions differ.
 - **Ivory Legion · Sardaukar.** Images 8 and 9 show a smoke-tinted face shield with a slotted respirator, pale shell, wrapped upper arms and dark hip straps. The red streaks come from the concept sheet. The stance follows the formation in [the supplied clip at 0:45](https://www.youtube.com/watch?v=lEIAg1GGJyM&t=45s).

@@ -25,7 +25,7 @@ Press **Tab** to track a defender. Once the lines close, press **Z** for the amb
 
 ![Rider, Vermilion Court, Ash Guard and Ivory Legion at the same scale](public/armour/quarter.jpg)
 
-Open **Controls → Armory** or visit [the comparison view on the default local server](http://127.0.0.1:4173/armour/index.html?compare). Pick a soldier to see limb and armor measurements. Drag the divider in **Compare** to check the earlier and refitted models from any angle. Use **Weapons** to compare the four blades on one scale. The Armory opens in a separate tab so you can return to a paused fight.
+Open **Controls → Armory** or visit [the Armory on the default local server](http://127.0.0.1:4173/armour/index.html). Choose a view, then a soldier to inspect the material, dimensions and armor layers. Choose **Weapons** for the four complete blades on one scale, then select a fighter for the individual grip and blade measurements. The Armory opens in a separate tab so you can return to a paused fight.
 
 [Front](public/armour/front.jpg) · [Side](public/armour/side.jpg) · [Back](public/armour/back.jpg) · [Helmets](public/armour/detail.jpg) · [Blades](public/armour/weapons.jpg)
 
