@@ -1,4 +1,5 @@
 import type { Actor, CombatEvent, Match } from '../shared.ts'
+import { stroke } from './blade.ts'
 import { Mixer } from './mixer.ts'
 import { Footfalls } from './scene.ts'
 
@@ -13,6 +14,12 @@ export interface CombatSound {
 }
 
 const weight = { rider: 1, guard: 1.035, heavy: 0.82, captain: 0.938 }
+// The grip and cloth lead the edge. Keep contact material out of the swing.
+const technique = {
+  sweep:   { cloth: 0.91, tell: 'draw',    air: 0.325, cut: 0.30, body: 0.87, slash: 0.94, bind: 0.86 },
+  reverse: { cloth: 1.54, tell: 'jab',     air: 0.235, cut: 0.24, body: 1.18, slash: 1.39, bind: 1.18 },
+  collar:  { cloth: 1.21, tell: 'warning', air: 0.195, cut: 0.29, body: 1.04, slash: 1.12, bind: 1.09 },
+} as const
 // Distant groups outside the arena, present even on low graphics quality.
 const fronts = [{ x: -16, z: -24 }, { x: 24, z: -1 }, { x: -19, z: 19 },
   { x: 9, z: -26 }, { x: -23, z: 0 }, { x: 17, z: 15 }]
@@ -30,47 +37,76 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
   const contact = { at: pos }
   const heavy = e.attack === 'heavy' || e.attack === 'overhead' || e.attack === 'rise'
   const kick = e.attack === 'kick'
-  const reverse = e.attack === 'backcut'
+  const variant = e.attack === 'sweep' || e.attack === 'reverse' || e.attack === 'collar' ? e.attack : undefined
+  const style = variant && technique[variant]
+  const reverse = e.attack === 'backcut' || e.attack === 'reverse'
   const thrust = e.attack === 'thrust'
   switch (e.type) {
     case 'windup':
       if (e.attack === 'rise') return // simultaneous with the eruption
       if (own) {
-        mix.play('fabric', 0.147, e.riposte ? 1.35 : 1.1, { pan: reverse ? -0.23 : 0.23 })
-        if (e.riposte) mix.play('clink', 0.16, 1.19, { pan: 0.16 })
+        const pan = reverse ? -0.23 : 0.23
+        mix.play('fabric', variant === 'sweep' ? 0.196 : 0.147,
+          (style?.cloth ?? 1.1) * (e.riposte ? 1.22 : 1), { pan })
+        if (variant === 'reverse') mix.play('clink', 0.152, 1.47, { pan })
+        else if (e.riposte) mix.play('clink', 0.16, 1.19, { pan })
       } else {
         // Each starts with the hilt snap. A longer drag, short catch or boot scuff reveals the move.
-        const tell = heavy ? 'draw' : thrust ? 'jab' : kick ? 'brace' : 'warning'
-        mix.play(tell, 0.383, pitch * (e.riposte ? 1.34 : reverse ? 0.93 : 1), from)
-        if (heavy) mix.play('rush', 0.255, 0.91, { ...from, delay: 0.114 })
+        const tell = style?.tell ?? (heavy ? 'draw' : thrust ? 'jab' : kick ? 'brace' : 'warning')
+        mix.play(tell, 0.383, pitch * (e.riposte ? 1.34 : style?.bind ?? (reverse ? 0.93 : 1)), from)
+        if (heavy || variant === 'sweep') mix.play('rush', 0.255, 0.91, { ...from, delay: 0.114 })
         mix.accent(0.65)
       }
       break
     case 'swing': {
-      const arc = kick || thrust || e.attack === 'overhead' ? 0.095 : reverse ? -0.65 : 0.65
+      const blade = { ...from, bladeOf: e.source }
+      const horizontal = variant ?? (e.attack === 'cut' || e.attack === 'backcut' ? e.attack : undefined)
+      if (horizontal) {
+        const { pan, rate, cross } = stroke(horizontal)
+        const pass = own ? { ...blade, pan, sweepTo: -pan } : blade
+        // A lunge adds pressure without pulling the edge ahead of the arm.
+        const closing = source ? -Math.sin(e.yaw) * source.vx - Math.cos(e.yaw) * source.vz : 0
+        const drive = 1 + Math.max(-0.06, Math.min(0.13, closing * 0.016))
+        if (variant && style) mix.play(variant, style.air * drive, 1, { ...pass, panTime: 2 * cross })
+        mix.play('cut', (style?.cut ?? 0.341) * drive, pitch * rate, { ...pass, panTime: 0.15 })
+        break
+      }
+      const arc = kick || thrust || e.attack === 'overhead' ? 0.095 : 0.65
       const speed = heavy ? 0.82 : thrust ? 1.24 : e.riposte ? 1.16 : 1
       mix.play(kick ? 'fabric' : 'cut', heavy ? 0.435 : 0.341, pitch * speed,
-        own ? { pan: arc, sweepTo: -arc } : from)
-      if (heavy || kick) mix.play('rush', 0.243, kick ? 1.63 : 1.17, from)
+        own ? { ...blade, pan: arc, sweepTo: -arc } : blade)
+      if (heavy || kick) mix.play('rush', 0.243, kick ? 1.63 : 1.17, blade)
       break
     }
     case 'block':
-      mix.play('block', 0.538, heavy ? 0.85 : 1.02, contact)
-      mix.accent()
+    case 'parry': {
+      const parry = e.type === 'parry'
+      mix.deflect(e.source)
+      if (parry) {
+        mix.play('parry', 0.628, incoming ? 1.035 : 0.89, contact)
+        mix.play('pulse', 0.269, 1.24)
+      } else {
+        mix.play('block', 0.538, style?.bind ?? (heavy ? 0.85 : 1.02), contact)
+      }
+      // The sleeve snaps back towards the attacking shoulder after the bind.
+      mix.play('fabric', parry ? 0.193 : 0.133, style?.cloth ?? 1.14,
+        { ...from, sweepTo: reverse ? -0.39 : 0.39, delay: parry ? 0.046 : 0.019 })
+      mix.accent(parry ? 0.32 : 0.52)
       break
-    case 'parry':
-      mix.play('parry', 0.628, incoming ? 1.035 : 0.89, contact)
-      mix.play('pulse', 0.269, 1.24)
-      mix.accent(0.32)
-      break
+    }
     case 'break':
     case 'hit': {
       const broken = e.type === 'break'
       const power = Math.min(1, (e.damage ?? 30) / 60)
-      mix.play('body', 0.431 + power * 0.107, heavy || kick ? 0.86 : 1.021, contact)
-      if (!kick) mix.play('slash', thrust ? 0.302 : 0.386, thrust ? 1.18 : heavy ? 0.9 : 1, contact)
+      if (victim?.action === 'stagger' || victim?.action === 'dead') mix.deflect(victim.id)
+      mix.play('body', 0.431 + power * 0.107, style?.body ?? (heavy || kick ? 0.86 : 1.021), contact)
+      if (!kick) {
+        mix.play('slash', thrust || variant === 'collar' ? 0.302 : 0.386,
+          style?.slash ?? (thrust ? 1.18 : heavy ? 0.9 : 1), contact)
+      }
+      if (variant === 'collar') mix.play('clink', 0.277, 1.14, { ...contact, delay: 0.007 })
       if (broken) mix.play('block', 0.383, 0.76, { ...contact, delay: 0.014 })
-      if (incoming || heavy || broken || e.riposte) {
+      if (incoming || heavy || broken || e.riposte || variant === 'sweep') {
         mix.play('pulse', incoming ? 0.374 : 0.262, heavy ? 0.89 : 1.05)
       }
       mix.accent(0.39)
