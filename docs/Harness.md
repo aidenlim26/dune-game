@@ -1,5 +1,7 @@
 # Windscar body armour and field gear
 
+> **Earlier construction notes.** The [V5 costume guide](Costumes.md) supersedes the descriptions of silhouettes, colors and cloth placement below. The player now wears a closed helmet and a narrow shoulder drape. The Ash Guard carries the long cloak.
+
 [wardrobe.ts](../src/fighters/wardrobe.ts) builds the chest, waist, thighs, knees, shins and boots once per fighter kind. The original `kit`, finish exports, `rim` and `dressBody` remain available to the rest of the costume. The build shares the fighter's existing geometry, skeleton and material. It adds no texture requests or animation steps.
 
 ## Fit and construction

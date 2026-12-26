@@ -1,5 +1,7 @@
 # Breakthrough rider kit
 
+> **Earlier construction notes.** The [V5 costume guide](Costumes.md) supersedes the descriptions of silhouettes, colors and cloth placement below. The player now wears a closed helmet and a narrow shoulder drape. The Ash Guard carries the long cloak.
+
 Use `createFighter('rider', { ally: -1 })` for the left rider and `createFighter('rider', { ally: 1 })` for the right. Omit `ally` for the player. Defenders ignore this option.
 
 | Rider | Hood | Cloak | Loose wrap |

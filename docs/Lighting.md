@@ -1,6 +1,6 @@
 # Lighting the Salt Pass
 
-The title pose, all four fighters, first-person hands and the replay share the same reflections. The [first-person hands](../src/fighters/index.ts) still opt out of casting and receiving sun shadows. Turning the camera changes the reflection angle. It never moves the sun or its shadow camera.
+The title pose, fighters, first-person hands and replay use the selected world's lighting. This page covers the desert. See the [V5 world guide](Worlds.md) for industrial light and coastal reflections. The [first-person hands](../src/fighters/index.ts) opt out of casting and receiving sun shadows. Turning the camera changes the reflection angle. It never moves the sun or its shadow camera.
 
 ## What changed
 

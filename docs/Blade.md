@@ -4,10 +4,12 @@ Each fighter has a distinct outline at arm’s length. Close up, the highlights 
 
 | Fighter | Shape and finish |
 | --- | --- |
-| Rider | A narrow heel opens into a curved ivory belly. Uneven bronze branches frame a gold needle. Cool ridges continue towards the point. A green enamel stud sits above the hooked guard. |
-| Sentinel | A straight, shouldered double edge surrounds a dark central channel with two red stamps. The short guard has a pale enamel strip. |
-| Ironclad | A broad cleaver widens into a clipped point. Three copper bars sit close to the thick spine. The angular guard has a dark stud. |
-| Blade captain | A long sabre carries a tapered gold inlay. The swept guard and red enamel echo the armour. A longer grip leaves room for four turns of brass binding. |
+| Rider | The ivory belly narrows to a recurved point. Dark branches cut across the raised grain. A metal grip meets a hooked guard. |
+| Sentinel | A straight serrated sword has a recessed channel, silver edge and compact oval guard. |
+| Ironclad | A dark milled blade has a clipped point. The cutting bevel catches light across the grooves. |
+| Blade captain | The long saber has a shallow curve, a small oval guard and a dark spiral grip. |
+
+The [V5 model guide](Costumes.md#weapons) gives the pommel and grip measurements. [View all four weapons together](../public/armour/weapons.jpg).
 
 ## What informed the design
 

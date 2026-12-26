@@ -1,5 +1,7 @@
 # Windscar mantle
 
+> **Earlier construction notes.** The [V5 costume guide](Costumes.md) supersedes the descriptions of silhouettes, colors and cloth placement below. The player now wears a closed helmet and a narrow shoulder drape. The Ash Guard carries the long cloak.
+
 The rider wears a bias-cut cloak, a short shoulder wrap with a turned binding, and a narrower loose end. The low corner falls to the left to keep the weapon arm clear. The captain wears a longer red cut with a quieter hem. Both use the existing costume material and two chains of six cloth joints.
 
 ## Visual references
