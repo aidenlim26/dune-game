@@ -1,0 +1,243 @@
+import { locate } from './scene.ts'
+import { synthesize, transient } from './synthesis.ts'
+import type { Sound } from './synthesis.ts'
+import { takes } from './takes.ts'
+
+type Point = { x: number, z: number }
+type Placement = { at?: Point, pan?: number, sweepTo?: number, delay?: number }
+
+// Three continuous wind layers plus at most 17 one-shots, with five reserved for combat.
+const MAX_VOICES = 17
+const limit: Partial<Record<Sound, number>> = { flank: 4, foot: 7, fabric: 8, clink: 9, rush: 10, cut: 12 }
+const gap: Partial<Record<Sound, number>> = { gasp: 0.55, clink: 0.075, fabric: 0.05, foot: 0.014 }
+
+function ramp(param: AudioParam, to: number, now: number, seconds: number) {
+  // Anchor even when the preceding ramp finished long ago. Without an explicit start,
+  // Chrome interpolates from that old timestamp and can cut a transient off in one sample.
+  const current = param.value
+  param.cancelScheduledValues(now)
+  param.setValueAtTime(current, now)
+  param.linearRampToValueAtTime(to, now + seconds)
+}
+
+function glide(param: AudioParam, value: number, now: number, threshold: number) {
+  if (Math.abs(param.value - value) > threshold) param.setTargetAtTime(value, now, 0.013)
+}
+
+/** Only the single-use buffer sources change. Keep filters, gains and panners in the pool. */
+class Voice {
+  readonly gain: AudioParam
+  readonly pan: AudioParam
+  readonly cutoff: AudioParam
+  readonly input: BiquadFilterNode
+  source?: AudioBufferSourceNode
+  at?: Point
+  volume = 0
+
+  constructor(ctx: AudioContext, bus: AudioNode) {
+    const filter = ctx.createBiquadFilter()
+    const gain = ctx.createGain()
+    const panner = ctx.createStereoPanner()
+    filter.Q.value = -3
+    filter.connect(gain).connect(panner).connect(bus)
+    this.input = filter
+    this.cutoff = filter.frequency
+    this.gain = gain.gain
+    this.pan = panner.pan
+  }
+
+  position(listener: Point, yaw: number, now: number, init: boolean) {
+    if (!this.at) return
+    const loc = locate(this.at.x - listener.x, this.at.z - listener.z, yaw)
+    if (init) {
+      this.gain.setValueAtTime(loc.gain * this.volume, now)
+      this.pan.setValueAtTime(loc.pan, now)
+      this.cutoff.setValueAtTime(loc.cutoff, now)
+    } else {
+      glide(this.gain, loc.gain * this.volume, now, 0.003)
+      glide(this.pan, loc.pan, now, 0.015)
+      glide(this.cutoff, loc.cutoff, now, 150)
+    }
+  }
+
+  stop(now: number) {
+    if (!this.source) return
+    this.at = undefined
+    ramp(this.gain, 0, now, 0.009)
+    this.source.stop(now + 0.01)
+  }
+}
+
+export class Mixer {
+  private readonly master: GainNode
+  private readonly field: BiquadFilterNode
+  private readonly weather: GainNode
+  private readonly upwind: StereoPannerNode
+  private readonly duck: GainNode
+  private readonly core
+  private readonly pool: Voice[] = []
+  private readonly last = new Map<Sound, number>()
+  private readonly previous = new Map<Sound, number>()
+  private bank?: AudioBuffer
+  private listener: Point = { x: 0, z: 0 }
+  private yaw = 0
+  private muted = true
+  private submerged = false
+  private defeated = false
+
+  constructor(private readonly ctx: AudioContext) {
+    this.core = synthesize(ctx)
+    this.weather = ctx.createGain()
+    this.weather.gain.value = 0.088
+    this.upwind = ctx.createStereoPanner()
+    const grains = ctx.createBufferSource()
+    grains.buffer = this.core.wind
+    grains.loop = true
+    grains.connect(this.upwind).connect(this.weather)
+    grains.start()
+    this.duck = ctx.createGain()
+    this.field = ctx.createBiquadFilter()
+    this.field.Q.value = -3
+    this.field.frequency.value = 18000
+    this.master = ctx.createGain()
+    this.master.gain.value = 0
+
+    const compressor = ctx.createDynamicsCompressor()
+    compressor.threshold.value = -8
+    compressor.knee.value = 6
+    compressor.ratio.value = 14
+    compressor.attack.value = 0.002
+    compressor.release.value = 0.17
+    this.weather.connect(this.duck).connect(this.field)
+    this.field.connect(compressor).connect(this.master).connect(ctx.destination)
+  }
+
+  load(buffer: AudioBuffer) {
+    if (this.bank) return
+    this.bank = buffer
+    // Decoding may finish after the gesture. Fade in from the procedural wind.
+    const bed = this.ctx.createGain()
+    bed.gain.value = 0
+    bed.connect(this.weather)
+    ramp(bed.gain, 1, this.ctx.currentTime, 0.12)
+    // Two seamless, decorrelated field recordings. Different rates keep gusts drifting.
+    for (const [i, [offset, duration]] of takes.wind.entries()) {
+      const source = this.ctx.createBufferSource()
+      const pan = this.ctx.createStereoPanner()
+      source.buffer = buffer
+      source.loop = true
+      source.loopStart = offset
+      source.loopEnd = offset + duration
+      source.playbackRate.value = i ? 0.813 : 0.895
+      pan.pan.value = i ? 0.76 : -0.76
+      source.connect(pan).connect(bed)
+      source.start(this.ctx.currentTime, offset + i * 3.7)
+    }
+  }
+
+  volume(level: number) {
+    this.muted = level === 0
+    // Bring the compressor's automatic makeup gain back down before the master fader.
+    ramp(this.master.gain, 0.76 * level * level, this.ctx.currentTime, 0.016)
+  }
+
+  accent(depth = 0.52) {
+    const now = this.ctx.currentTime
+    ramp(this.duck.gain, depth, now, 0.018)
+    this.duck.gain.setTargetAtTime(1, now + 0.065, 0.165)
+  }
+
+  listen(listener: Point, yaw: number) {
+    this.listener = listener
+    this.yaw = yaw
+  }
+
+  update(speed: number, submerged: boolean, defeated: boolean) {
+    const now = this.ctx.currentTime
+    for (const voice of this.pool) {
+      if (voice.source && voice.at) voice.position(this.listener, this.yaw, now, false)
+    }
+    // World sand travels toward -X. Preserve its bearing as the camera turns.
+    glide(this.upwind.pan, 0.61 * Math.cos(this.yaw), now, 0.018)
+    glide(this.weather.gain, 0.084 + 0.033 * speed + 0.012 * Math.sin(now * 0.57), now, 0.004)
+    if (submerged !== this.submerged || defeated !== this.defeated) {
+      this.submerged = submerged
+      this.defeated = defeated
+      ramp(this.field.frequency, defeated ? 660 : submerged ? 790 : 18000, now,
+        defeated ? 0.37 : submerged ? 0.092 : 0.035)
+    }
+  }
+
+  play(cue: Sound, level: number, rate = 1, { at, pan = 0, sweepTo, delay = 0 }: Placement = {}) {
+    const ctx = this.ctx
+    const now = ctx.currentTime
+    if (this.muted || (cue === 'flank' && !this.bank)) return
+    if (now - (this.last.get(cue) ?? -1) < (gap[cue] ?? 0.024)) return
+    let busy = 0
+    let slot: Voice | undefined
+    for (const voice of this.pool) {
+      if (voice.source) busy++
+      else slot = voice
+    }
+    if (busy >= (limit[cue] ?? MAX_VOICES)) return
+    if (!slot) {
+      slot = new Voice(ctx, this.field)
+      this.pool.push(slot)
+    }
+
+    const source = ctx.createBufferSource()
+    const start = now + delay
+    this.last.set(cue, now)
+    let offset = 0
+    let duration: number
+    if (cue === 'pulse' || cue === 'rush' || !this.bank) {
+      source.buffer = this.core[transient(cue)]
+      duration = source.buffer.duration
+    } else {
+      const group = takes[cue]
+      const last = this.previous.get(cue)
+      const index = last === undefined ? Math.floor(Math.random() * group.length) :
+        (last + 1 + Math.floor(Math.random() * (group.length - 1))) % group.length
+      this.previous.set(cue, index)
+      source.buffer = this.bank
+      offset = group[index][0]
+      duration = group[index][1]
+    }
+    const pitch = rate * (0.963 + 0.074 * Math.random())
+    source.playbackRate.value = pitch
+    slot.source = source
+    slot.at = at
+    slot.volume = level * (0.91 + 0.09 * Math.random())
+    slot.pan.cancelScheduledValues(now)
+    slot.cutoff.cancelScheduledValues(now)
+    slot.gain.cancelScheduledValues(now)
+    if (at) {
+      slot.position(this.listener, this.yaw, now, true)
+    } else {
+      slot.gain.setValueAtTime(slot.volume, now)
+      slot.cutoff.setValueAtTime(16000, now)
+      slot.pan.setValueAtTime(pan, start)
+      if (sweepTo !== undefined) {
+        slot.pan.linearRampToValueAtTime(sweepTo, start + 0.145 / pitch)
+      }
+    }
+    const voice = slot
+    source.onended = () => {
+      source.disconnect()
+      voice.source = undefined
+      voice.at = undefined
+    }
+    source.connect(voice.input)
+    source.start(start, offset, duration)
+  }
+
+  reset() {
+    const now = this.ctx.currentTime
+    for (const voice of this.pool) voice.stop(now)
+    this.last.clear()
+    this.previous.clear()
+    this.defeated = this.submerged = false
+    ramp(this.field.frequency, 18000, now, 0.035)
+    ramp(this.duck.gain, 1, now, 0.035)
+  }
+}
