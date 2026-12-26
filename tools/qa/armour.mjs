@@ -62,6 +62,18 @@ try {
     const lengths = [482, 949, 837, 789]
     assert.equal(await page.locator('#measurements dd').first().textContent(), lengths[i - 1] + ' mm')
     await snap('blade-' + i)
+    await page.click('#compare')
+    await page.locator('#before').evaluate(el => el.decode())
+    assert.equal(await page.getAttribute('#before', 'src'), 'old-weapons.jpg')
+    if (i === 1) assert.match(await page.textContent('#delta'), /771 → 482 mm/)
+    for (const view of ['quarter', 'side', 'back', 'detail', 'masks', 'rear', 'front']) {
+      await page.click('[data-view="' + view + '"]')
+      await page.locator('#before').evaluate(el => el.decode())
+      assert.equal(await page.getAttribute('#before', 'src'), 'old-' + view + '.jpg')
+    }
+    if (i === 3) assert.match(await page.textContent('#delta'), /762 → 546 mm/)
+    await snap('difference-' + i)
+    await page.keyboard.press('Escape')
   }
   assert.deepEqual(errors, [])
   console.log('All eight views and all four uniforms passed at desktop and mobile widths.')
