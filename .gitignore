@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.playtest/
+.game-loop/
+.DS_Store
+*.tsbuildinfo
+
+# Installed game-development instruction sets are local tools.
+.agents/skills/

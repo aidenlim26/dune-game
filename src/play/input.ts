@@ -1,0 +1,174 @@
+import type { Input } from '../shared.ts'
+
+const attackCodes = {
+  KeyQ: 'thrust', KeyE: 'burrow', KeyF: 'kick', Space: 'evade',
+  Mouse0: 'cut', Mouse1: 'overhead',
+} as const
+
+type Edge = (typeof attackCodes)[keyof typeof attackCodes]
+const heldCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Mouse2'])
+const isAction = (key: string): key is keyof typeof attackCodes => Object.hasOwn(attackCodes, key)
+
+/** Edges remain pending until a fixed tick consumes them. Releasing in a
+ * hit-stop window must not erase an entire short click or guard tap. */
+export class InputBuffer {
+  private held = new Set<string>()
+  private edge: Edge | null = null
+  private tappedGuard = false
+
+  down(code: string): boolean {
+    if (!isAction(code) && !heldCodes.has(code)) return false
+    if (this.held.has(code)) return true
+    this.held.add(code)
+    if (isAction(code)) this.edge = attackCodes[code]
+    if (code === 'Mouse2') this.tappedGuard = true
+    return true
+  }
+
+  up(code: string) { this.held.delete(code) }
+
+  wheel(dy: number) {
+    if (dy !== 0) this.edge = dy > 0 ? 'overhead' : 'thrust'
+  }
+
+  clear() {
+    this.held.clear()
+    this.edge = null
+    this.tappedGuard = false
+  }
+
+  consume(yaw: number): Input {
+    const keys = this.held
+    const edge = this.edge
+    const guard = this.tappedGuard || keys.has('Mouse2')
+    this.edge = null
+    this.tappedGuard = false
+    return {
+      right: Number(keys.has('KeyD')) - Number(keys.has('KeyA')),
+      forward: Number(keys.has('KeyW')) - Number(keys.has('KeyS')),
+      yaw, guard,
+      sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+      holdCut: keys.has('Mouse0'), cut: edge === 'cut',
+      thrust: edge === 'thrust', overhead: edge === 'overhead',
+      evade: edge === 'evade', burrow: edge === 'burrow', kick: edge === 'kick',
+    }
+  }
+}
+
+export interface Commands {
+  active: () => boolean
+  pause: () => void
+  lock: () => void
+  cycle: () => void
+  switchView: () => void
+  distance: () => void
+  orbit: (on: boolean) => void
+  hud: () => void
+  mute: () => void
+  look: (dx: number, dy: number) => void
+  pointer: (locked: boolean) => void
+}
+
+export function bindControls(canvas: HTMLCanvasElement, actions: Commands) {
+  const buffer = new InputBuffer()
+  const signal = new AbortController()
+  const opts = { signal: signal.signal }
+  let captured = false
+  let requesting = false
+  let generation = 0
+  const shortcut: Record<string, () => void> = {
+    Escape: actions.pause, KeyP: actions.pause, Tab: actions.lock, KeyX: actions.cycle,
+    KeyV: actions.switchView, KeyC: actions.distance, KeyH: actions.hud, KeyM: actions.mute,
+  }
+
+  // An async grant can arrive after pause. Only the live round may own the cursor.
+  function changed() {
+    const hasCursor = document.pointerLockElement === canvas
+    requesting = false
+    if (hasCursor && !actions.active()) {
+      document.exitPointerLock()
+      return
+    }
+    const lost = captured && !hasCursor
+    captured = hasCursor
+    actions.pointer(captured)
+    if (lost && actions.active()) actions.pause()
+  }
+  function declined() {
+    requesting = false
+    if (actions.active() && !captured) actions.pointer(false)
+  }
+  function capture() {
+    if (captured || requesting || !actions.active()) return
+    if (!canvas.requestPointerLock) return declined()
+    requesting = true
+    const attempt = ++generation
+    try {
+      const result = canvas.requestPointerLock()
+      result?.catch(() => { if (attempt === generation) declined() })
+    } catch {
+      declined()
+    }
+  }
+  function release() {
+    generation++
+    requesting = false
+    captured = false
+    buffer.clear()
+    actions.orbit(false)
+    if (document.pointerLockElement === canvas) document.exitPointerLock()
+  }
+
+  document.addEventListener('pointerlockchange', changed, opts)
+  document.addEventListener('pointerlockerror', declined, opts)
+  window.addEventListener('blur', () => {
+    buffer.clear()
+    if (actions.active()) actions.pause()
+  }, opts)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && actions.active()) actions.pause()
+  }, opts)
+  document.addEventListener('keydown', e => {
+    if (!actions.active() || e.defaultPrevented || e.metaKey || e.ctrlKey) return
+    if (e.code === 'AltLeft' || e.code === 'AltRight') {
+      e.preventDefault()
+      actions.orbit(true)
+      return
+    }
+    if (e.altKey && !heldCodes.has(e.code) && !isAction(e.code)) return
+    if (e.repeat) { e.preventDefault(); return }
+    if (Object.hasOwn(shortcut, e.code)) {
+      e.preventDefault()
+      shortcut[e.code]()
+    } else if (buffer.down(e.code)) e.preventDefault()
+  }, opts)
+  document.addEventListener('keyup', e => {
+    if (e.code === 'AltLeft' || e.code === 'AltRight') actions.orbit(false)
+    buffer.up(e.code)
+  }, opts)
+  document.addEventListener('mousemove', e => {
+    if (actions.active() && (captured || e.target === canvas)) {
+      actions.look(e.movementX, e.movementY)
+    }
+  }, opts)
+  canvas.addEventListener('contextmenu', e => e.preventDefault(), opts)
+  canvas.addEventListener('mousedown', e => {
+    if (!actions.active()) return
+    e.preventDefault()
+    if (!captured) capture()
+    if (e.button === 3 || e.button === 4) actions.cycle()
+    else buffer.down('Mouse' + e.button)
+  }, opts)
+  document.addEventListener('mouseup', e => buffer.up('Mouse' + e.button), opts)
+  canvas.addEventListener('wheel', e => {
+    if (!actions.active() || e.ctrlKey) return
+    e.preventDefault()
+    buffer.wheel(e.deltaY)
+  }, { ...opts, passive: false })
+
+  return {
+    buffer, capture, release,
+    get captured() { return captured },
+    dispose() { signal.abort(); release() },
+  }
+}
