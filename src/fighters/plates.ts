@@ -1,269 +1,293 @@
-import { cloth, hide, metal } from './tailor'
-import type { Point, Tailor } from './tailor'
+import { grain, hide, incise, metal, type Finish, type Point, type Tailor } from './tailor'
 import { inset, panel, stud, tape, type Cut } from './harness'
 import type { Kind } from '../shared'
 import type { Palette } from './wardrobe'
 
 const { abs, cos, sin, PI, max, min } = Math
-const seal = hide(0x191b1e)
-const thread = cloth(0xd6b480)
-const burnished = metal(0x9d7955)
+const seal = hide(0x1c1c1e)
+const sealEdge = metal(0x484541)
+const nickel = metal(0x9d9689)
 const clamp = (t: number) => min(1, max(0, t))
-const rounded = (x: number) => Math.sign(x) * abs(x) ** 0.81
+const rounded = (x: number) => Math.sign(x) * abs(x) ** .873
 
-/** Shared rib cage under the pattern pieces. Angles start at the sternum.
- * The armholes slope inward to clear a raised blade. */
+// Neutral rib cage. Every panel, seam and fitting follows the same tapered
+// cross sections. All additional offsets are real depths, measured in metres.
 function body(angle: number, y: number, lift: number): Point {
-  const rib = clamp((y - 0.122) / 0.212)
-  const shoulder = clamp((y - 0.392) / 0.074)
-  const w = 0.155 + 0.049 * rib - 0.032 * shoulder
-  const d = 0.116 + 0.022 * rib - 0.024 * shoulder
-  return [rounded(sin(angle)) * (w + lift), y, -rounded(cos(angle)) * (d + lift) - 0.007 * rib]
+  const rib = clamp((y - .118) / .213)
+  const shoulder = clamp((y - .391) / .082)
+  const w = .148 + .035 * rib - .032 * shoulder
+  const d = .114 + .011 * rib - .024 * shoulder
+  return [rounded(sin(angle)) * (w + lift), y, -rounded(cos(angle)) * (d + lift) - .005 * rib]
 }
 
-function lining(g: Tailor, p: Palette, lift: number) {
-  g.panel(p.under, 24, 6, 1.11, 0.436, (u, v) => {
-    const a = (u - 0.5) * 2 * PI
-    const y = 0.463 - v * 0.434 - 0.023 * sin(a) ** 2 * (1 - v)
-    const [x, , z] = body(a, y, lift)
-    return { x, y, z, light: 0.71 + 0.13 * sin(v * 7) }
-  }, true)
+function line(g: Tailor, mat: Finish, cut: Cut, a: [number,number], b: [number,number], r: number, n = 10) {
+  g.cord(mat, Array.from({length:n+1},(_, i) => cut(a[0] + (b[0]-a[0])*i/n, a[1] + (b[1]-a[1])*i/n, .0012)),r,5)
 }
 
 export function breastplate(g: Tailor, kind: Kind, p: Palette) {
-  if (kind === 'guard') return carrier(g, p)
-  lining(g, p, kind === 'heavy' ? 0.012 : 0)
-  if (kind === 'heavy') return pressureHull(g, p)
-  if (kind === 'captain') return corselet(g, p)
-  pressureJacket(g, p)
+  const liner: Cut = (u,v,d) => body((u-.5) * 2*PI, .466 - .488*v, d)
+  panel(g, kind === 'guard' ? p.textile : p.webbing, liner, 1.06, .488, 25, 8, .008)
+  // Stretch gusset under the bottom plate, overlapping the pelvic band.
+  g.shell(incise(kind === 'guard' ? p.textile : p.webbing, grain.bellows), [
+    [.134,.149,.118],[.099,.154,.123],[.046,.153,.124],
+    [.014,.155,.123],[-.01,.149,.119],[-.035,.136,.107],
+  ], { sides: 20, exponent: .816, wrinkle:.001 })
+  if (kind === 'guard') return carrier(g,p)
+  if (kind === 'heavy') return pressureHull(g,p)
+  if (kind === 'captain') return corselet(g,p)
+  pressureJacket(g,p)
 }
 
-/** A padded carrier with a rigid insert. The side buckles stay on the canvas
- * as the top corners of the insert turn in towards the collar. */
 function carrier(g: Tailor, p: Palette) {
-  const vest: Cut = (u, v, d) => body((u - 0.5) * PI * 2, 0.451 - 0.408 * v, 0.006 + d)
-  panel(g, p.textile, vest, 1.116, 0.405, 32, 9, 0.009)
-  const bib: Cut = (u, v, d) => {
-    const t = 2 * u - 1
-    const cut = clamp((0.38 - v) / 0.38)
-    const corner = abs(t) ** 5
-    const a = t * (0.848 - cut * 0.353 - 0.118 * v ** 3)
-    const y = 0.453 - 0.216 * v - corner * (0.025 * (1 - v) - 0.029 * v)
-    const keel = 0.021 * (1 - abs(t)) + 0.003 * sin(PI * v)
-    return body(a, y, 0.029 + d + keel)
-  }
-  panel(g, seal, bib, 0.366, 0.215, 16, 8, 0.018)
-  const insert = inset(bib, 0.018, 0.982, 0.01, 0.954, 0.009)
-  panel(g, p.shell, insert, 0.353, 0.208, 16, 8, 0.013)
-  // Narrow reinforcement strips turn down the chamfers. A small top latch
-  // catches the collar while the corners leave the padded straps exposed.
-  const latch: Cut = (u, v, d) => insert(0.5 + (u - 0.5) * (0.344 - v * 0.107),
-    0.026 + v * 0.279 - 0.043 * abs(2 * u - 1), 0.007 + d)
-  panel(g, p.edge, latch, 0.102, 0.059, 6, 3, 0.009)
-  panel(g, p.webbing, inset(latch, 0.117, 0.883, 0.17, 0.87, 0.006), 0.081, 0.042, 6, 2, 0.006)
-  panel(g, p.shell, inset(latch, 0.218, 0.782, 0.319, 0.69, 0.01), 0.057, 0.022, 4, 2, 0.005)
-  for (const u of [0.108, 0.892]) {
-    tape(g, p.edge, insert, [u, 0.12], [u, 0.83], 0.013, 0.002, 8)
-    stud(g, p.edge, insert(u, 0.878, 0.002), 0.006, 1.5 * (u - 0.5))
-  }
-  const stamp = inset(insert, 0.194, 0.361, 0.533, 0.791, 0.002)
-  for (let i = 0; i < 3; i++) {
-    const u = 0.157 + 0.258 * i
-    tape(g, i ? p.webbing : p.red, stamp, [u, 0.06], [u + 0.169, 1], 0.145, 0.002, 4)
-  }
-  for (const s of [-1, 1]) {
-    const yoke: Cut = (u, v, d) => {
-      const a = s * (0.673 + 0.354 * v) + (u - 0.5) * 0.332
-      return body(a, 0.463 - v * 0.218, d + 0.027 + 0.012 * (1 - v))
+  // Tailored white shell, separate soft side walls and a slim ventilated
+  // insert on the back. The shoulder yoke crosses above the armholes.
+  for (const rear of [false,true]) {
+    const bib: Cut = (u,v,d) => {
+      const t = u*2-1
+      const a = t * (1.002 - .356*(1-v)**4 - .061*v**2)
+      const y = .456 - .434*v - (.041 - .063*v) * t*t
+      return body(a + (rear ? PI : 0),y,.015 + d + .004 * cos(a*2) * sin(v * 6))
     }
-    panel(g, p.lining, yoke, 0.067, 0.226, 4, 7, 0.016)
-    for (const u of [0.118, 0.882]) tape(g, p.textile, yoke, [u, 0.111], [u, 0.9], 0.036, 0.0014, 8)
-    const lock = inset(yoke, -0.055, 1.055, 0.382, 0.664, 0.007)
-    panel(g, seal, lock, 0.068, 0.063, 3, 3, 0.009)
-    panel(g, p.edge, inset(lock, 0.181, 0.819, 0.148, 0.855, 0.007), 0.043, 0.044, 3, 2, 0.006)
-    tape(g, p.shell, lock, [0.272, 0.543], [0.728, 0.543], 0.135, 0.01)
-    const side: Cut = (u, v, d) => body(1.72 * s + (u - 0.5) * 1.305,
-      0.297 - 0.187 * v - 0.03 * sin(PI * u), d + 0.02)
-    panel(g, p.lining, side, 0.202, 0.183, 8, 4, 0.014)
-    for (let j = 0; j < 3; j++) {
-      const strip = inset(side, -0.112, 1.112, 0.109 + j * 0.291, 0.295 + j * 0.291, 0.006)
-      panel(g, p.textile, strip, 0.253, 0.035, 10, 1, 0.006)
-      for (const u of [0.224, 0.499, 0.774]) {
-        tape(g, p.lining, strip, [u, 0.13], [u, 0.87], 0.015, 0.0013, 1)
+    panel(g,p.shell,bib,.364,.42,18,9,.011)
+    for (const s of [-1,1]) {
+      const x = .5 + .437 * s
+      tape(g,p.edge,bib,[x,.049],[x-.052*s,.963],.016,.0019,14)
+      const yoke: Cut = (u,v,d) => {
+        const t = (s>0?u:1-u)
+        const a = (1.31 - t*.526) + v*.18
+        return body((rear ? PI : 0) + a*s,.455 - .391*v - .042*(1-t),.011 + .007 * sin(v*PI) + d)
       }
+      panel(g,p.textile,yoke,.107,.391,6,9,.009)
+      for (let k = 0; k < 4; k++) {
+        const strip = inset(yoke,.109,.89,.241+.035*k,.265+.035*k,.002)
+        panel(g,p.lining,strip,.072,.009,4,1,.003)
+      }
+      for (let k = 0; k < 3; k++) {
+        const t = .49 + k * .151
+        tape(g,p.edge,yoke,[.036,t],[.952,t+s*.034],.039,.0025,6)
+      }
+      stud(g, nickel, bib(x - s*.072,.156,.003),.0048,s*.683 + (rear?PI:0))
     }
-  }
-  // Two unconnected abdominal leaves tuck under the lower breastplate.
-  for (let j = 0; j < 2; j++) {
-    const leaf: Cut = (u, v, d) => {
-      const t = 2 * u - 1
-      const y = 0.266 - j * 0.077 - v * 0.098 + t ** 4 * (0.016 + 0.021 * v)
-      return body(t * (0.984 - 0.074 * j), y, 0.018 + d + v * 0.015 + (1 - abs(t) ** 1.6) * 0.016)
+    if (!rear) {
+      for (let j = 0; j < 3; j++) {
+        const a = .502 + (j-1) * .044
+        const stripe: Cut = (u,v,d) => {
+          const width = (.028 - .021*v**4) * (.87 + .115 * sin(23*v+2.8*j) + .05*sin(v*68))
+          return bib(a + (u-.5)*width + .056*v + .0017*sin(v*24+j), .018 + (.288-.033*j)*v, .002+d)
+        }
+        panel(g,p.red,stripe,.012,.117,2,14,.00062)
+      }
+      tape(g,p.edge,bib,[.497,.428],[.497,.957],.009,.002,7)
+      continue
     }
-    panel(g, p.shell, leaf, 0.332, 0.098, 16, 4, 0.013)
-    tape(g, p.edge, leaf, [0.074, 0.82], [0.926, 0.82], 0.048, 0.002, 16)
+    const pack: Cut = (u,v,d) => bib(.282 + .436*u + .053*(1-2*u)*v**4, .179 + .463*v + .037*(2*u-1)**4*(1-2*v), d + .017)
+    panel(g,p.edge,pack,.176,.198,10,6,.014)
+    panel(g,metal(0x827868),inset(pack,.085,.915,.083,.902,.004),.148,.169,9,6,.007)
+    for (let j=0;j<6;j++) {
+      const y = .208 + j*.099
+      panel(g,sealEdge,inset(pack,.316,.684,y,y+.048,.007),.067,.01,4,1,.0034)
+    }
   }
 }
 
-/** The dark suit has a continuous flexible waist. A single row of vertices
- * at the crown of each fold catches the grazing light through the shell. */
 function pressureHull(g: Tailor, p: Palette) {
-  g.panel(p.webbing, 32, 32, 1.14, 0.249, (u, v) => {
-    const a = (u - 0.5) * 2 * PI
-    const y = 0.317 - v * 0.248 - 0.059 * cos(a) ** 4 * (1 - 0.54 * v)
-    const ridge = sin(v * PI * 8) ** 2
-    const [x, , z] = body(a, y, 0.014 + 0.011 * ridge)
-    return { x, y, z, light: 0.57 + 0.61 * ridge }
-  }, true)
-  // The flared shoulder leaves rotate into the rear cowling. Under them the
-  // sternum is a slotted pressure valve with progressively shorter louvers.
-  for (const s of [-1, 1]) {
-    const wing: Cut = (u, v, d) => {
-      const t = s > 0 ? u : 1 - u
-      const a = 0.147 + 0.046 * sin(v * PI) + t * (2.803 - 0.413 * (1 - v) ** 2)
-      const front = max(0, cos(a)), back = max(0, -cos(a))
-      const y = 0.466 - 0.18 * v - 0.03 * sin(a) ** 2 * (1 - v)
-        - v * (0.088 * front ** 3 + 0.061 * back ** 3)
-      const ramp = 0.022 + 0.009 * sin(PI * v) + 0.023 * front ** 4 + 0.019 * back ** 4
-      return body(s * a, y, d + ramp)
+  for (let i=0;i<8;i++) {
+    const rib: Cut = (u,v,d) => {
+      const a = (u-.5)*4.26, y = .221 - i*.023 - v*.031 - .014*sin(a)**2
+      return body(a, y, .006 + .007*sin(v*PI) + .002 * sin(a*3+i) + d)
     }
-    panel(g, seal, wing, 0.571, 0.252, 19, 7, 0.024)
-    const shell = inset(wing, 0.007, 0.993, 0, 0.94, 0.009)
-    panel(g, p.shell, shell, 0.555, 0.224, 19, 8, 0.016)
-    // A broad raised leading edge curves from the collar to the lower tip.
-    const chine: Cut = (u, v, d) => {
-      const t = s > 0 ? u : 1 - u
-      const a = 0.012 + t * (0.327 - 0.267 * v) + 0.011 * sin(v * PI)
-      const lift = 0.007 + 0.009 * sin(PI * t) * sin(PI * v)
-      return shell(s > 0 ? a : 1 - a, 0.058 + 0.913 * v + 0.082 * t * (1 - v), d + lift)
+    panel(g, i%2?p.webbing:seal,rib,.662,.031,22,2,.005)
+  }
+  const cuirass: Cut = (u,v,d) => {
+    const t = 2*u-1, a = t*(1.425 - .538*(1-v)**3)
+    const turn = max(0,1-abs(t)*2.03)
+    const y = .446 - v*.297 - .037*t*t*(1-v) + .062*turn*v
+    const ridge = .011 * max(0,1-abs(.37-abs(t))*3.1) * sin(v*PI)
+    return body(a,y,d+.014+ridge)
+  }
+  panel(g,p.shell,cuirass,.543,.298,26,11,.016)
+  for(const s of [-1,1]) {
+    const vent: Cut = (u,v,d) => {
+      const t = s>0?u:1-u
+      return cuirass(.5+s*(.026+.363*t), .385 + .514*v + .045*abs(2*t-1)*(1-2*v), d+.006)
     }
-    panel(g, p.shell, chine, 0.127, 0.227, 7, 8, 0.011)
-    const stop = s > 0 ? 0.061 : 0.939
-    tape(g, p.edge, chine, [stop, 0.129], [stop, 0.878], 0.035, 0.002, 9)
-    const manifold: Cut = (u, v, d) => {
-      const t = s > 0 ? u : 1 - u
-      const a = 0.739 + 0.151 * t - 0.05 * v
-      return shell(s > 0 ? a : 1 - a, 0.138 + 0.699 * v + t * 0.072, 0.008 + d)
+    panel(g,p.shell,vent,.155,.153,9,5,.008)
+    tape(g,seal,vent,[.172,.355],[.815,.524],.021,.002,6)
+    tape(g,p.edge,vent,[.188,.39],[.801,.553],.013,.0025,6)
+    line(g,p.edge,vent,[.057,.928],[.95,.928],.002)
+  }
+  // High broad chest strap, with a lower hem that angles towards the arm.
+  const strap: Cut = (u,v,d) => {
+    const a = (u-.5) * 2.897
+    const y = .413 - .091*v - .028 * sin(a)**2
+    return body(a,y,.028 + .007*sin(v*PI) + d)
+  }
+  panel(g, [0x403e3a,.49,.34],strap,.584,.099,29,4,.009)
+  for (const v of [.061,.939]) tape(g,sealEdge,strap,[.014,v],[.986,v],.033,.0015,30)
+  for (const u of [.114,.23,.77,.886]) {
+    for (const v of [.18,.826]) stud(g,seal,strap(u,v,.002),.0038,(u-.5)*2.9)
+  }
+  line(g,sealEdge,cuirass,[.045,.969],[.96,.969],.004,26)
+  // Four lower anchors keep the flexible side pleats free of the belt.
+  for (const s of [-1,1]) {
+    const flank: Cut = (u,v,d) => body(s*1.51 + (u-.5)*.555, .36-.27*v, .014+d)
+    panel(g,p.webbing,flank,.094,.27,6,5,.007)
+    for (let j=0;j<5;j++) tape(g,p.edge,flank,[.18,.26+.117*j],[.83,.256+.117*j],.009,.002,4)
+  }
+}
+
+function corselet(g: Tailor,p: Palette) {
+  const fluted = incise([0x4a4539,.472,.43],grain.reeds)
+  for (const rear of [false,true]) {
+    const base: Cut = (u,v,d) => {
+      const t = u*2-1, a = t*(1.453-.59*(1-v)**3)
+      const y = .462-.343*v + .093*abs(t)**1.54*v - .062*t*t*(1-v)
+      const keel = max(0,1-abs(t)*2)
+      return body(a + (rear?PI:0),y,.012 + d + (.014*keel+.004) * sin(v*PI*.79))
     }
-    panel(g, seal, manifold, 0.084, 0.156, 5, 5, 0.009)
-    for (let i = 0; i < 5; i++) {
-      const y = 0.092 + 0.171 * i
-      panel(g, p.shell, inset(manifold, 0.06, 0.94, y, y + 0.106, 0.007), 0.07, 0.017, 4, 1, 0.009)
-    }
-    // The lower scutes slot behind the shell and close around the waist.
-    for (let i = 0; i < 2; i++) {
-      const scute: Cut = (u, v, d) => {
-        const t = s > 0 ? u : 1 - u
-        const a = 0.627 + 0.082 * v + t * 1.779
-        const y = 0.27 - 0.084 * i - 0.098 * v - 0.055 * cos(a) ** 2
-        return body(s * a, y, 0.027 + 0.008 * v + d)
+    panel(g,fluted,base,.522,.34,28,9,.01)
+    // The fan of ridges is modelled separately from the much finer grain.
+    for (const s of [-1,1]) {
+      const outer = .5 + .474 * s
+      const inside = .5 + .006*s
+      for (let k=0;k<4;k++) {
+        const start = .104 + k*.291
+        const end = .32 + k*.197
+        const arc = Array.from({length: 14},(_,i) => {
+          const t = i/13
+          return base(inside + (outer-inside)*t, start + (end-start)*t + .045*sin(t*PI), .0034)
+        })
+        g.cord(p.edge,arc,k===3 ? .0037 : .0027,6)
       }
-      panel(g, p.shell, scute, 0.356, 0.122, 12, 3, 0.013)
-      const u = s > 0 ? 0.143 : 0.857
-      tape(g, seal, scute, [u, 0.249], [u, 0.825], 0.059, 0.002, 3)
+      for(let k = 0;k<14;k++) {
+        const u = .5+s*(.027+k*.031)
+        const spread = (u-.5) * .224
+        tape(g,k%3 ? sealEdge : p.edge,base,[u-spread,.096],[u,.933],k%3 ? .0025 : .0018,.0016,10)
+      }
+      line(g,p.edge,base,[outer,.073],[outer,.922],.0034)
     }
+    line(g,p.edge,base,[.5,.102],[.5,.974],.0027,12)
+    line(g,p.edge,base,[.024,.981],[.976,.981],.004,29)
+    for (const u of [.065,.935]) stud(g,nickel,base(u,.81,.002),.0036,(u-.5)*2.84 + (rear?PI:0))
   }
-  for (const a of [0, PI]) {
-    const spine: Cut = (u, v, d) => {
-      const t = u * 2 - 1
-      const w = a ? 0.323 - 0.16 * v : 0.139 + 0.024 * sin(v * PI) - 0.045 * v ** 3
-      const y = 0.457 - (a ? 0.352 : 0.281) * v + t * t * 0.022 * v
-      return body(a + t * w, y, (a ? 0.062 : 0.064) + d - 0.021 * v ** 2)
-    }
-    panel(g, seal, spine, 0.122, 0.288, 6, 9, 0.029)
-    const count = a ? 7 : 5
-    for (let i = 0; i < count; i++) {
-      const v = 0.13 + 0.80 * i / count
-      const slot = inset(spine, 0.131, 0.869, v, v + 0.575 / count, 0.009)
-      panel(g, p.shell, slot, 0.059, 0.031, 4, 2, 0.009)
-      if (!i) tape(g, a ? p.edge : p.red, slot, [0.155, 0.55], [0.845, 0.55], 0.133, 0.002, 4)
-    }
-  }
+  const sash: Cut = (u,v,d) => body((u-.5)*2*PI,.134-.101*v + .014*sin(u*2*PI),.011 + d)
+  panel(g,p.webbing,sash,.995,.102,36,5,.0075)
+  for (let j=0;j<7;j++) stud(g,seal,sash(.412+.029*j,.817,.002),.0048,j*.193-.578)
 }
 
-/** A turned lip covers the edge of the next course. The paired laces have
- * their own rounded section with dark ends where they enter the plate. */
-export function lamella(
-  g: Tailor, p: Palette, face: Cut, width: number, height: number, cols: number, ties: number[], last: boolean,
-) {
-  const scale: Cut = (u, v, d) => face(u, v, 0.005 + 0.012 * v + d)
-  panel(g, p.shell, scale, width, height, cols, 2, 0.009)
-  tape(g, last ? p.edge : p.webbing, scale, [0.026, 0.814], [0.974, 0.814],
-    last ? 0.091 : 0.059, 0.0016, cols + 2)
-  const offset = 0.006 / width
-  for (const x of ties) {
-    for (const s of [-1, 1]) {
-      g.panel(last ? p.edge : p.textile, 2, 3, 0.009, height * 0.706, (u, v) => {
-        const a = x + offset * ((u - 0.5) * 1.54 + s * (1.681 - v * 1.107))
-        const bow = sin(PI * v), crown = sin(PI * u)
-        const [px, y, z] = scale(a, 0.078 + 0.72 * v, 0.006 * bow + 0.003 * crown - 0.002)
-        return { x: px, y, z, light: 0.52 + 0.36 * bow + 0.398 * crown }
-      })
-    }
+function pressureJacket(g: Tailor,p: Palette) {
+  const insetDye = metal(0x74695b)
+  const cowl: Cut = (u,v,d) => {
+    const a = (u-.5)*4.696
+    return body(a,.416 - .417*v, .006 + d)
   }
+  panel(g,incise(p.webbing,grain.bellows),cowl,.84,.417,23,6,.008)
+  for (const s of [-1,1]) {
+    const chest: Cut = (u,v,d) => {
+      const t = s>0?u:1-u
+      const a = s*(.061 + t*(1.326 - .412*(1-v)**3))
+      const corner = abs(t*2-1)
+      const y = .459 - .247*v - .029*corner**2*(1-v) + .059*t*v
+      const arch = .009*sin(v*PI) * sin(t*PI)
+      return body(a,y,.014+arch+d)
+    }
+    panel(g,p.shell,chest,.241,.249,12,7,.008)
+    const mirror = (u: number) => s>0?u:1-u
+
+    for (const x of [.124,.742,.86]) {
+      tape(g,insetDye,chest,[mirror(x),.059],[mirror(x*.7+.183),.924],.009,.0012,9)
+    }
+    for (const v of [.1,.937]) tape(g, p.edge,chest,[.052,v],[.934,v],.019,.0016,14)
+    for (let i=0;i<2;i++) {
+      // Two oblique cutouts per side, each with a rolled lip and dark inset.
+      const port: Cut = (u,v,d) => {
+        const x = s>0?u:1-u
+        return chest(mirror(.152+.284*x-.071*v), .667-.208*x + i*.133 - .096*v, .003+d)
+      }
+      panel(g,insetDye,port,.095,.024,7,2,.0035)
+      panel(g,seal,inset(port,.048,.952,.119,.889,.0016),.078,.017,6,1,.0017)
+      tape(g,sealEdge,port,[.09,.57],[.917,.57],.084,.0025,5)
+    }
+    const flank: Cut = (u,v,d) => {
+      const t = s>0?u:1-u
+      const a = s * (.201 + t*(1.155 - .133*v) - .063*v)
+      return body(a, .215 + .055*t - v*(.196+.063*t) + .017*t*v, .012 + .004*sin(v*PI) + d)
+    }
+    panel(g,p.shell,flank,.186,.228,10,5,.009)
+    for (let i=0;i<3;i++) {
+      const strip: Cut = (u,v,d) => flank(mirror(.056+i*.283+.268*mirror(u)+.079*(1-v)),
+        .21 + v*.731-.055*i + .093*(1-v)*abs(u*2-1),.004+d)
+      panel(g,i===2?insetDye:p.shell,strip,.056,.165,5,5,.005)
+      tape(g,p.edge,strip,[.128,.106],[.128,.939],.041,.0016,6)
+      for (const v of [.182,.786]) stud(g,insetDye,strip(.5,v,.002),.0027,s*(.463+.311*i))
+    }
+    const clavicle: Cut = (u,v,d) => {
+      const x = s>0?u:1-u
+      return body(s*(.094 + .36*x + .784*(1-v)), .461 - .071*v-.028*(1-x), .026 + d)
+    }
+    panel(g,p.edge,clavicle,.081,.142,7,6,.009)
+    tape(g,insetDye,clavicle,[.5,.094],[.5,.924],.065,.0018,8)
+  }
+  const spine: Cut = (u,v,d) => {
+    const t = 2*u-1
+    const r = .109 + .131*v - .084*v**4
+    return body(t*r,.407 - v*.401,.021 + d + .004*(1-t*t))
+  }
+  panel(g,p.edge,spine,.077,.405,8,12,.005)
+  for (let j=0;j<5;j++) {
+    const y = .085 + .06*j
+    panel(g,p.shell,inset(spine,.18,.82,y,y+.059,.003),.031,.024,3,1,.003)
+  }
+  // Three recessed oval seals above the small bottom connector.
+  for (let j=0;j<4;j++) {
+    const y = .473 + .136*j
+    const cut: Cut = (u,v,d) => {
+      const t = 2*u-1, w = .343 - .061 * max(0,j-2)
+      return spine(.5+t*w, y + .114*(.5 + (v-.5)*Math.sqrt(1-.994*t*t)),d+.002)
+    }
+    panel(g,insetDye,cut,.053,.046,8,3,.0032)
+    panel(g,j===3?seal:sealEdge,inset(cut,.092,.908,.122,.889,.0016),.047,.035,6,2,.0026)
+    tape(g,seal,cut,[.19,.657],[.827,.657],.094,.002,5)
+  }
+  g.case(sealEdge,[0,.399,-.152],[.019,.026,.012])
+  g.case(insetDye,[0,.403,-.163],[.013,.019,.005])
+  g.case(seal,[0,.405,-.167],[.007,.013,.0025])
+  backplate(g,p)
 }
 
-function corselet(g: Tailor, p: Palette) {
-  const cuirass: Cut = (u, v, d) => {
-    const a = (u - 0.5) * PI * 2
-    const y = 0.44 - 0.354 * v - 0.024 * cos(a) ** 6 + 0.015 * sin(a) ** 4 * v
-    return body(a, y, d + 0.009 + 0.012 * sin(v * PI) - 0.034 * max(0, cos(a)) ** 2 * (1 - clamp(v * 2)))
+function backplate(g: Tailor,p: Palette) {
+  const rear: Cut = (u,v,d) => {
+    const t = u*2-1
+    const a = PI + t * (1.545 - .44*(1-v)**4)
+    return body(a,.459 - .441*v - .041*t*t*(1-v),.009 + d)
   }
-  panel(g, p.lining, cuirass, 1.194, 0.367, 32, 6, 0.01)
-  const ties = [0.083, 0.201, 0.348, 0.398, 0.451, 0.549, 0.602, 0.652, 0.799, 0.917]
-  for (let i = 0; i < 6; i++) {
-    const start = i / 6
-    lamella(g, p, inset(cuirass, 0, 1, start, start + 0.193), 1.198, 0.07, 32, ties, i === 5)
+  panel(g,p.webbing,rear,.473,.436,22,7,.008)
+  for (const s of [-1,1]) {
+    const wing: Cut = (u,v,d) => {
+      const t = s>0?u:1-u
+      return rear(.5 + s * (.041 + .416*t), .044 + .552*v - .116*t*v + .037*t*t, .007 + d + .009*sin(t*PI)*sin(v*PI))
+    }
+    panel(g,p.shell,wing,.19,.239,9,6,.009)
+    const ridge = s>0?.16:.84
+    tape(g,p.edge,wing,[ridge,.071],[ridge+.298*s,.9],.022,.002,8)
+    for (let i=0;i<3;i++) {
+      const t = .238 + i*.073
+      tape(g,sealEdge,wing,[.5-.207*s,t+.049],[.5+.041*s,t],.029,.002,4)
+    }
+    for(const u of [.113,.792]) stud(g,sealEdge,wing(u,.764,.002),.0037,PI+s*.392)
+    for(let j=0;j<3;j++) {
+      const rib: Cut = (u,v,d) => {
+        const t = s>0?u:1-u
+        return rear(.5+s*(.037+.42*t), .553+.141*j+.183*v-.072*t,.006 + d+.006*sin(v*PI))
+      }
+      panel(g,p.shell,rib,.209,.087,8,2,.006)
+      tape(g,p.edge,rib,[.037,.753],[.961,.753],.031,.002,10)
+    }
   }
-  // Clear the neck wrap with two raised leather suspension tabs.
-  for (const s of [-1, 1]) {
-    const tab: Cut = (u, v, d) => {
-      const a = 0.5 + s * (0.141 - 0.029 * v) + 0.046 * (u - 0.5)
-      return cuirass(a, 0.071 + v * 0.367 - 0.053 * (u * 2 - 1) ** 2 * v, 0.03 + d)
-    }
-    panel(g, p.webbing, tab, 0.059, 0.145, 4, 6, 0.012)
-    tape(g, p.edge, tab, [0.106, 0.659], [0.894, 0.659], 0.06, 0.002)
-    stud(g, p.edge, tab(0.5, 0.787, 0.002), 0.011, 0.706 * s)
-  }
-}
-
-function pressureJacket(g: Tailor, p: Palette) {
-  const placket: Cut = (u, v, d) => body((u - 0.5) * 0.473, 0.334 - 0.313 * v, 0.019 + d)
-  panel(g, seal, placket, 0.102, 0.295, 6, 8, 0.013)
-  panel(g, p.shell, inset(placket, 0.358, 0.642, 0.032, 0.966, 0.004), 0.028, 0.263, 2, 8, 0.005)
-  for (const u of [0.224, 0.776]) {
-    tape(g, burnished, placket, [u, 0.09], [u, 0.916], 0.042, 0.002, 9)
-  }
-  // The sun cover opens over a dark, ribbed bladder. Pleats and channels
-  // run on the bias from the sternum towards the upper back.
-  for (const s of [-1, 1]) {
-    const jacket: Cut = (u, v, d) => {
-      const t = s > 0 ? u : 1 - u
-      const a = s * (0.249 - 0.102 * v + t * 2.889)
-      const y = 0.454 - v * 0.391 - 0.041 * max(0, cos(a)) ** 3
-      return body(a, y, d + 0.009 + 0.009 * sin(PI * v))
-    }
-    panel(g, p.shell, jacket, 0.527, 0.374, 18, 8, 0.011)
-    for (let i = 0; i < 7; i++) {
-      const v = 0.212 + 0.105 * i
-      const end = 0.626 - 0.014 * i
-      const rib = s > 0 ? inset(jacket, 0.017, end, v, v + 0.092)
-        : inset(jacket, 1 - end, 0.983, v, v + 0.092)
-      const pad: Cut = (u, v, d) => rib(u, v, 0.007 + 0.004 * sin(v * PI) + d)
-      panel(g, i % 3 === 0 ? hide(0x544d43) : hide(0x4b463f), pad, 0.269, 0.032, 9, 2, 0.009)
-    }
-    const stay: Cut = (u, v, d) => {
-      const a = s * (1.168 - 0.418 * v) + (u - 0.5) * (0.428 - 0.121 * v)
-      const y = 0.417 - 0.37 * v + 0.022 * (u - 0.5) * s
-      return body(a, y, 0.023 + 0.013 * sin(v * PI) + d)
-    }
-    panel(g, p.lining, stay, 0.068, 0.359, 4, 10, 0.013)
-    const strip = inset(stay, 0.119, 0.881, 0.064, 0.963, 0.005)
-    panel(g, p.webbing, strip, 0.05, 0.327, 3, 8, 0.005)
-    for (const u of [0.089, 0.911]) tape(g, thread, strip, [u, 0.109], [u, 0.914], 0.042, 0.0015, 12)
-    const clasp = inset(strip, -0.128, 1.128, 0.302, 0.476, 0.007)
-    panel(g, seal, clasp, 0.068, 0.059, 3, 2, 0.007)
-    tape(g, burnished, clasp, [0.129, 0.723], [0.871, 0.723], 0.112, 0.002)
-    stud(g, p.edge, clasp(0.5, 0.35, 0.004), 0.008, s * 0.91)
+  for (let j=0;j<7;j++) {
+    const v = .107 + j*.122
+    const segment = inset(rear,.455,.545,v,v+.118,.013)
+    panel(g,p.edge,segment,.047,.052,4,2,.005)
+    panel(g,sealEdge,inset(segment,.271,.729,.197,.741,.0015),.018,.028,2,2,.0024)
   }
 }
