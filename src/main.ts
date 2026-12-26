@@ -12,7 +12,7 @@ import type { Duelist } from './ui/menu.ts'
 import { ReplayBuffer } from './play/replay.ts'
 import { Review } from './ui/review.ts'
 import { Hud } from './ui/hud.ts'
-import { STEP } from './shared.ts'
+import { companion, hostile, STEP } from './shared.ts'
 import type { Actor, CombatEvent, Kind, Mode } from './shared.ts'
 
 async function boot() {
@@ -153,7 +153,7 @@ async function boot() {
     match.step(step, input)
     tape.record(match)
     for (const e of match.events) {
-      clock.impact(e)
+      clock.impact(e, match.player.id)
       rig.onEvent(e, match.player.id)
       hud.onEvent(e, match)
       stage.event(e, match)
@@ -256,7 +256,8 @@ async function boot() {
         screen: flow.screen, mode: flow.mode, view: prefs.view, replay: review.info,
         quality: prefs.quality, difficulty: prefs.difficulty, muted: !prefs.volume,
         time: match.time, wave: match.wave, waveTime: match.waveTime, kills: match.kills,
-        player: sample(match.player), enemies: match.actors.slice(1).map(sample),
+        player: sample(match.player), enemies: match.actors.filter(hostile).map(sample),
+        allies: match.actors.filter(companion).map(sample),
         camera: { position: rig.camera.position.toArray(), fov: rig.camera.fov, pitch: rig.camera.rotation.x },
         yaw: rig.yaw, pitch: rig.pitch, target: rig.target(match)?.id, events: tickLog.map(e => ({...e})),
         lockedPointer: controls.captured, frames, fps, stats: stage.stats(), parries: hud.parries,
