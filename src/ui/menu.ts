@@ -1,0 +1,249 @@
+import type { Difficulty, Kind, Match, Mode } from '../shared.ts'
+import type { Flow, Screen } from '../play/flow.ts'
+import { saveSettings, validateSettings } from '../play/preferences.ts'
+import type { Preferences } from '../play/preferences.ts'
+
+export const node = <T extends HTMLElement = HTMLElement>(id: string): T => {
+  const el = document.getElementById(id)
+  if (!el) throw new Error('Missing interface element ' + id)
+  return el as T
+}
+
+export type Duelist = Exclude<Kind, 'rider'>
+export const modeName = { battle: 'The Salt Pass', gauntlet: 'Gauntlet', duel: 'Practice duel' } as const
+export const titles = { guard: 'Sentinel', heavy: 'Ironclad', captain: 'Blade captain' } as const
+
+const notes: Record<string, string> = {
+  battle: 'Break through three waves and defeat the captain.',
+  duel: 'Choose a single opponent and perfect your timing.',
+  gauntlet: 'Survive eight waves against eighteen soldiers.',
+  controls: 'Review movement, blade work and camera controls.',
+  settings: 'Adjust the camera, graphics, sound and effects.',
+  guard: 'A quick swordsman with light armor.',
+  heavy: 'A slower fighter with a punishing overhead strike.',
+  captain: 'An expert duelist who punishes predictable attacks.',
+}
+
+interface Handlers {
+  run: (mode: Mode, opponent?: Duelist) => void
+  watch: () => void
+  resume: () => void
+  menu: () => void
+  changed: (key: keyof Preferences) => void
+}
+
+const formatTime = (seconds: number) => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
+const screens = ['loading', 'title', 'paused', 'duel', 'settings', 'controls', 'result', 'replay'] as const
+
+export class Menu {
+  private opener: HTMLElement | null = null
+  private noticeTime = 0
+  private oldVolume = 72
+  private loaded = false
+
+  constructor(private flow: Flow, private prefs: Preferences, private handlers: Handlers) {
+    node('reload').onclick = () => location.reload()
+    document.addEventListener('keydown', e => this.handleKey(e))
+    document.addEventListener('fullscreenchange', () => this.syncSettings())
+    const fullscreen = document.querySelector<HTMLButtonElement>('button[data-do="fullscreen"]')!
+    fullscreen.hidden = !document.fullscreenEnabled
+    for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-do]')) {
+      button.addEventListener('click', () => this.choose(button))
+      if (!button.closest('.menu')) continue
+      button.addEventListener('focus', () => this.select(button))
+      button.addEventListener('pointermove', e => {
+        if (e.pointerType !== 'touch' && (e.movementX || e.movementY)) {
+          button.focus({ preventScroll: true })
+          this.select(button)
+        }
+      })
+    }
+    for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('.options input, .options select')) {
+      const key = el.id.slice(5) as keyof Preferences
+      el.addEventListener('input', () => {
+        const value = el instanceof HTMLSelectElement ? el.value :
+          el.type === 'range' ? el.valueAsNumber : el.checked
+        Object.assign(this.prefs, validateSettings({ ...this.prefs, [key]: value }))
+        this.change(key)
+      })
+    }
+    this.syncSettings()
+  }
+
+  ready() {
+    this.loaded = true
+    this.show()
+  }
+
+  notice(message: string, duration = 1.35) {
+    node('notice').textContent = message
+    node('notice').style.opacity = '1'
+    this.noticeTime = duration
+  }
+
+  step(dt: number) {
+    if (this.noticeTime <= 0) return
+    this.noticeTime -= dt
+    if (this.noticeTime <= 0) node('notice').style.opacity = '0'
+  }
+
+  mute() {
+    if (this.prefs.volume) {
+      this.oldVolume = this.prefs.volume
+      this.prefs.volume = 0
+    } else {
+      this.prefs.volume = this.oldVolume
+    }
+    this.change('volume')
+    this.notice(this.prefs.volume ? 'Sound on' : 'Sound off')
+  }
+
+  private change(key: keyof Preferences) {
+    this.syncSettings()
+    saveSettings(this.prefs)
+    this.handlers.changed(key)
+  }
+
+  private syncSettings() {
+    node('difficulty').textContent = this.prefs.difficulty
+    for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('.options input, .options select')) {
+      const value = this.prefs[el.id.slice(5) as keyof Preferences]
+      if (el instanceof HTMLInputElement && el.type === 'checkbox') el.checked = !!value
+      else el.value = String(value)
+      if (typeof value === 'number') node('value-' + el.id.slice(5)).textContent = value + '%'
+    }
+    const clarity = node<HTMLInputElement>('pref-sharpness')
+    clarity.disabled = this.prefs.quality === 'low'
+    if (clarity.disabled) node('value-sharpness').textContent = 'Off'
+    const muted = this.prefs.volume === 0
+    node('utilities').classList.toggle('muted', muted)
+    for (const [key, label] of [['mute', muted ? 'Unmute' : 'Mute'], ['fullscreen', document.fullscreenElement ? 'Exit full screen' : 'Full screen']]) {
+      const button = document.querySelector<HTMLButtonElement>('[data-do="' + key + '"]')!
+      button.title = label
+      button.setAttribute('aria-label', label)
+    }
+  }
+
+  private select(button: HTMLButtonElement) {
+    const menu = button.closest('.menu')
+    if (!menu) return
+    for (const other of menu.querySelectorAll('button')) other.classList.toggle('chosen', button === other)
+    const key = button.dataset.do!
+    if (this.flow.screen === 'title') node('mode-note').textContent = notes[key] ?? ''
+    if (this.flow.screen === 'duel') node('opponent-note').textContent = notes[key] ?? ''
+  }
+
+  private changeDifficulty(direction: number) {
+    const values: Difficulty[] = ['recruit', 'veteran', 'master']
+    this.prefs.difficulty = values[(values.indexOf(this.prefs.difficulty) + 3 + direction) % 3]
+    this.change('difficulty')
+  }
+
+  private closePanel() {
+    if (!this.flow.back()) return
+    const focus = this.opener
+    this.opener = null
+    this.show()
+    focus?.focus({ preventScroll: true })
+  }
+
+  private choose(button: HTMLButtonElement) {
+    if (this.flow.active || !this.loaded || button.closest('[hidden]')) return
+    const key = button.dataset.do
+    switch (key) {
+      case 'settings': case 'controls': case 'duel':
+        if (this.flow.open(key)) {
+          this.opener = button
+          this.show()
+        }
+        break
+      case 'battle': case 'gauntlet':
+        this.handlers.run(key)
+        break
+      case 'guard': case 'heavy': case 'captain':
+        this.flow.back()
+        this.opener = null
+        this.handlers.run('duel', key)
+        break
+      case 'title': this.handlers.menu(); break
+      case 'resume': this.handlers.resume(); break
+      case 'replay': this.handlers.watch(); break
+      case 'restart': this.handlers.run(this.flow.mode); break
+      case 'back': this.closePanel(); break
+      case 'mute': this.mute(); break
+      case 'easier': this.changeDifficulty(-1); break
+      case 'harder': this.changeDifficulty(1); break
+      case 'fullscreen': {
+        const op = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+        op.catch(() => this.notice('Full screen is unavailable in this window.'))
+      }
+    }
+  }
+
+  private handleKey(e: KeyboardEvent) {
+    if (this.flow.active || !this.loaded || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return
+    const screen = this.flow.screen
+    if (e.code === 'Escape' || (e.code === 'KeyP' && screen === 'paused')) {
+      if (e.repeat) return
+      e.preventDefault()
+      if (this.flow.inPanel) this.closePanel()
+      else if (screen === 'paused') this.handlers.resume()
+      else if (screen !== 'title') this.handlers.menu()
+      return
+    }
+    if (e.code === 'KeyM' && !e.repeat) { this.mute(); return }
+    if ((screen === 'victory' || screen === 'defeat') && e.code === 'KeyR' && !e.repeat) {
+      this.handlers.run(this.flow.mode)
+      return
+    }
+    if (screen === 'title' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+      e.preventDefault()
+      this.changeDifficulty(e.code === 'ArrowLeft' ? -1 : 1)
+      return
+    }
+    if (screen === 'settings' || screen === 'controls') return
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('.screen:not([hidden]) .menu button')]
+    if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+      e.preventDefault()
+      const index = buttons.findIndex(btn => btn === document.activeElement)
+      buttons[(index + buttons.length + (e.code === 'ArrowDown' ? 1 : -1)) % buttons.length]?.focus()
+    }
+    if ((e.code === 'Enter' || e.code === 'Space') && e.repeat) e.preventDefault()
+  }
+
+  show(match?: Match, parries = 0) {
+    const screen: Screen = this.flow.screen
+    const result = screen === 'defeat' || screen === 'victory'
+    const visible = result ? 'result' : screen
+    document.body.dataset.screen = screen
+    for (const id of screens) node(id).hidden = id !== visible
+    node('hud').hidden = !this.flow.playing
+    node('utilities').hidden = this.flow.active || this.flow.inPanel
+    this.noticeTime = 0
+    node('notice').textContent = ''
+    if (this.flow.active) {
+      node('view').focus({ preventScroll: true })
+      return
+    }
+    if (match) {
+      const label = modeName[this.flow.mode] + (match.waves > 1 ? '  /  Wave ' + match.wave + ' of ' + match.waves : '')
+      node('pause-wave').textContent = label
+      if (result) {
+        node('result-detail').textContent = label
+        node('result-heading').textContent = screen === 'victory' ? 'Victory' : 'Defeat'
+        node('stat-kills').textContent = String(match.kills)
+        node('stat-parries').textContent = String(parries)
+        node('stat-time').textContent = formatTime(match.time)
+        node('retry').textContent = screen === 'defeat' ? 'Try again' : 'Fight again'
+      }
+    }
+    this.syncSettings()
+    const el = node(visible)
+    el.scrollTop = 0
+    const focus = el.querySelector<HTMLButtonElement>(screen === 'duel' ? '[data-do="captain"]' : 'button,select,input')
+    if (focus) {
+      focus.focus({ preventScroll: true })
+      if (focus instanceof HTMLButtonElement) this.select(focus)
+    }
+  }
+}

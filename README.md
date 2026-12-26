@@ -1,1 +1,64 @@
-# dune-game
+# Windscar · The Salt Pass
+
+A single-player 3D knife fight in a desert fortress pass. Play as the rider, an ambusher who dives under loose sand and fights with a curved ivory blade. The game runs locally with Three.js, TypeScript and WebGL 2. Art, motion, controls and sound work offline once the game has been built.
+
+## Play V1
+
+Use a desktop browser with graphics acceleration, a keyboard and a mouse. On macOS, double-click **Play Windscar.command**. For a fresh checkout, install Node.js 22.12 or newer, then run the following in the repository.
+
+```sh
+npm ci
+npm run play
+```
+
+Open the address printed in Terminal, normally [127.0.0.1:4173](http://127.0.0.1:4173/). The launcher serves only a snapshot of the packaged files on this computer. Press Control-C in the terminal to stop it. For development use `npm run dev`.
+
+Choose **Enter battle** and press **E** as the sentry approaches. In the second wave, press **Tab** to track a target. Watch the weapon hand. Tap the right button just before contact and answer with **Q**. Strafing around the formation keeps the other soldiers in view.
+
+| Action | Input |
+| --- | --- |
+| Move in any direction, sprint | W A S D, Shift |
+| Aim, look around without changing direction | Mouse, hold Alt or Option in third person |
+| Cut, link a return cut, charge a heavy attack | Left click, click again, hold left |
+| Guard, timed parry, riposte | Hold right, tap right before impact, attack after a block |
+| Thrust, running lunge | Q or wheel up, sprint forward into Q |
+| Overhead, break a guard | Wheel down or middle click, F |
+| Redirect an early windup | Begin a cut, then press Q |
+| Roll, backward roll | Direction + Space, Space alone |
+| Dive and strike from the sand | E. Use A or D for a close sidestep |
+| Lock or release, cycle targets | Tab, X |
+| First or third person, close or wide framing | V, C |
+| Pause, mute, hide the display | Escape or P, M, H |
+| Retry from the result | R |
+
+**Practice duel** lets you face a sentinel, ironclad or blade captain. **The Salt Pass** has three waves and five opponents. **Gauntlet** has eight waves and eighteen opponents. The arrows beside Difficulty change the next encounter.
+
+Select **Watch last exchange** on the result screen for a cinematic replay. Drag to orbit, scroll to zoom, press Space to pause, or press the right arrow to advance one simulation tick. The diamond marks the lethal contact. Replay controls include quarter, half and normal speed. H hides the overlay. Escape returns to the result.
+
+## Graphics and controls
+
+High is the default. Ultra renders up to 4.2 million pixels, including supersampling on standard displays. Balanced uses fewer pixels. Performance bypasses the film pass. The image sharpness slider affects the other three modes. Reduce camera motion, turn off blood or reduce flashes in Settings. Preferences stay in this browser and are specific to the local address.
+
+The starting camera follows behind the middle of the fighter, above the hood. Mouse turns pivot instantly. The hips, feet and cloth follow with different delays. In close combat the lens rises to hold the opponent’s weapon in view. First person has a separate arm rig. A locked target controls horizontal aim until released.
+
+## Inside the build
+
+- [Build plan, states and checks](docs/BuildPlan.md)
+- [Footage study](docs/Choreography.md) and [pose lab](tools/poses/README.md)
+- [Blade craft](docs/Blade.md), [armor](docs/Harness.md), [cloth](docs/Mantle.md) and [materials](docs/Materials.md)
+- [Image clarity](docs/Clarity.md), [sound](tools/sound/README.md), [background battle](tools/battlefield/README.md) and [texture credits](public/world/CREDITS.md)
+
+The arena, factions, models, emblems and choreography are original. The game uses local CC0 ground and rock maps, generated nonmusical sound effects, Three.js, and the Marcellus and Barlow Semi Condensed fonts. See [third-party licenses](public/credits). Reference footage is linked for study only.
+
+## Verify
+
+```sh
+npm run check
+npm run test:browser
+node tools/qa/battle.mjs
+node tools/qa/battle.mjs --gauntlet --profile
+node tools/qa/recovery.mjs
+node tools/qa/release.mjs
+```
+
+Browser checks use an isolated Chrome profile and real keys and clicks. They write screenshots and logs under `.playtest/`. The release check requires a completed build. The development query `?inspect` exposes a read-only snapshot to these tests. Production excludes the hook. The browser runs are hardware-dependent. A capped 60 Hz capture cannot establish a 120 Hz display rate.

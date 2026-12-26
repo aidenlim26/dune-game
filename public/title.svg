@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 795 92" role="img" aria-label="Windscar">
+ <defs>
+   <linearGradient id="sunlit" x1="0" y1="0" x2="0.15" y2="1">
+    <stop stop-color="#fff9eb"/><stop offset=".64" stop-color="#f7ead4"/><stop offset="1" stop-color="#ead0a3"/>
+   </linearGradient>
+ </defs>
+ <g fill="url(#sunlit)">
+  <path d="M1 4h11l31 72L71 2h1l30 74 29-72h4L100 91h-1L69 19 39 91h-1z"/>
+  <path d="M166 4h9v84h-9z"/>
+  <path d="M217 88h-4V1h1l72 73V4h4v87h-1l-72-72z"/>
+  <path fill-rule="evenodd" d="M329 4h30c32 0 52 14 52 42 0 27-21 42-52 42h-30zm9 3v78h20c29 0 43-16 43-39 0-25-15-39-43-39z"/>
+  <path d="M449 77c9 7 18 10 30 10 16 0 25-7 25-17 0-11-10-16-28-21-20-6-29-13-29-25 0-14 13-22 31-22 11 0 20 2 29 7l-2 6c-8-7-17-10-28-10-13 0-22 6-22 15 0 11 10 15 27 21 20 6 30 12 30 26 0 15-13 23-34 23-13 0-23-3-31-7z"/>
+  <path d="M619 13c-8-5-16-8-27-8-22 0-37 17-37 41s15 41 37 41c10 0 20-4 28-10l-1 6c-8 5-17 7-28 7-28 0-46-18-46-44 0-25 20-44 46-44 11 0 21 3 29 7z"/>
+  <path d="M640 88l42-87h1l41 87h-11l-34-73-35 73zM669 67l11-21 10 21z"/>
+  <path fill-rule="evenodd" d="M748 4h12c22 0 32 10 32 23 0 12-8 19-22 22l25 39h-11l-24-38h-3v38h-9zm9 3v40h3c14 0 23-8 23-20s-7-20-23-20z"/>
+ </g>
+</svg>
