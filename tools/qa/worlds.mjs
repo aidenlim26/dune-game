@@ -93,7 +93,7 @@ await browse('worlds-' + quality, async ({ page, click, press, until, state, scr
     await click('restart')
     await until(() => window.windscar().time > .14 && window.windscar().time < 1)
     await expect(planet)
-    await press('e')
+    await press('r')
     await until(() => window.windscar().player.attack === 'collar')
     assert.equal((await state()).player.cooldown, 0)
     await press('p')

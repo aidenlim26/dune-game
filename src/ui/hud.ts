@@ -200,13 +200,13 @@ export class Hud {
       const { stage, feedback, passed } = match.lesson
       const coach = match.actors[1]
       const cue = stage === 1 ? 'Right click as the blade falls' :
-        stage === 2 ? 'Parry, then left click immediately' : 'Middle click, then Q during the lift'
+        stage === 2 ? 'Parry, then left click immediately' : 'Press T, then Q during the lift'
       meter(this.progress, passed / 3)
       text(this.cue, feedback || cue)
       if (feedback) this.tip()
       else if (stage === 3) {
         if (coach.highGuard) this.tip('Q', 'Thrust below the guard')
-        else this.tip('Wheel down', 'Start an overhead')
+        else this.tip('T', 'Start an overhead')
       } else if (p.riposte && stage === 2) this.tip('Left click', 'Riposte now')
       else if (coach.phase === 'windup' && coach.phaseT < .65) this.tip('Wait', 'Watch the raised elbow')
       else if (coach.attack) this.tip('Right click', 'Parry now')

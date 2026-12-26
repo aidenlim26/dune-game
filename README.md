@@ -4,7 +4,7 @@ A single-player melee game on three worlds. Lead eleven riders across sunlit dun
 
 ![Windscar main menu and the rider in the Salt Pass](media/Windscar.jpg)
 
-## Play V7
+## Play V8
 
 Use a desktop browser with graphics acceleration, a keyboard and a mouse. On macOS, double-click **Play Windscar.command**. For a fresh checkout, install Node.js 22.12 or newer, then run the following in the repository.
 
@@ -15,11 +15,11 @@ npm run play
 
 Open the address printed in Terminal, normally [127.0.0.1:4173](http://127.0.0.1:4173/). The launcher serves only a snapshot of the packaged files on this computer. Press Control-C in the terminal to stop it. For development use `npm run dev`.
 
-Start with **Army clash → Objectives → Ivory Legion** to rally at the ridge and take the standard. **Quick clash** remains the default. Choose **Practice duel → Blade drills** for a short parry, riposte and feint lesson. Read the [V7 move guide, balance checks and multiplayer plan](docs/V7.md).
+Start with **Army clash → Objectives → Ivory Legion** to rally at the ridge and take the standard. **Quick clash** remains the default. Choose **Practice duel → Blade drills** for a short parry, riposte and feint lesson. V8 puts the fastest strikes beside WASD. Press **E** for a quick reverse cut, **R** for the armored collar and **T** for an overhead. Try **T → Q** to feint. The [V7 combat notes and multiplayer plan](docs/V7.md) use the previous bindings.
 
 Choose **Army clash** and hover over an army to see its battlefield. In **Practice duel**, the same choice gives you one opponent on that world. Drag a model to turn it or adjust the height of the view. Scroll to zoom and double-click to reset. The keyboard equivalents are **[** and **]** to turn, **−** and **+** to zoom and **Home** to reset.
 
-Press **Tab** to track a defender. In Army clash, press **G** to send a rider to help. Once the lines close, press **Z** for the ambush. Tap the right mouse button just before contact, then press **E** for a high cut. Release the lock with **Tab** to turn freely.
+Press **Tab** to track a defender. In Army clash, press **G** to send a rider to help. Once the lines close, press **Z** for the ambush. Tap the right mouse button just before contact, then press **R** for a high cut. Release the lock with **Tab** to turn freely.
 
 [Watch V5 gameplay](media/Windscar.mp4) · [Worlds and reference notes](docs/Worlds.md) · [Costume sources and dimensions](docs/Costumes.md)
 
@@ -55,11 +55,11 @@ The [battle rules](docs/War.md) cover all 24 active fighters. Line soldiers, vet
 | Aim, look around without changing direction | Mouse, hold Alt or Option in third person |
 | Cut, link a return cut, charge a heavy attack | Left click, click again, hold left |
 | Wide sweep across several enemies | Shift + left click |
-| Interrupt at close range with a reverse-grip cut | R or mouse button 4 |
-| High cut across the collar of heavy armor | E or mouse button 5 |
+| Interrupt at close range with a reverse-grip cut | E or mouse button 4 |
+| High cut across the collar of heavy armor | R or mouse button 5 |
 | Guard, timed parry, riposte | Hold right, tap right just before impact, attack after a parry |
 | Thrust, running lunge | Q or wheel up, sprint forward into Q |
-| Overhead, break a guard | Wheel down or middle click, F |
+| Overhead, break a guard | T or wheel down, F |
 | Redirect an early windup | Begin a cut or overhead, then press Q |
 | Roll, backward roll | Direction + Space, Space alone |
 | Ambush from sand, ash or the wet shore | Z. Use A or D for a close sidestep |

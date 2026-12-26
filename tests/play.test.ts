@@ -146,7 +146,7 @@ test('a modified click selects only the sweep even if Shift comes up before the 
     assert.ok(s.sweep && !s.cut && !s.sprint, 'latch sweep at press time')
     assert.equal(b.consume(0).sweep, false)
   }
-  for (const [code, action] of [['KeyR', 'reverse'], ['KeyE', 'collar'], ['KeyZ', 'burrow']] as const) {
+  for (const [code, action] of [['KeyE', 'reverse'], ['KeyR', 'collar'], ['KeyT', 'overhead'], ['KeyZ', 'burrow']] as const) {
     b.down(code)
     assert.equal(b.consume(0)[action], true)
     assert.equal(b.consume(0)[action], false)
@@ -156,4 +156,18 @@ test('a modified click selects only the sweep even if Shift comes up before the 
   b.down('ShiftLeft')
   assert.ok(b.consume(0).cut, 'sprinting after the press must preserve the ordinary cut')
   b.clear()
+})
+
+test('middle click cannot attack or replace a pending attack while strafing', () => {
+  const b = new InputBuffer()
+  b.down('KeyD')
+  assert.equal(b.down('Mouse1'), false)
+  assert.equal(b.consume(0).overhead, false)
+  b.down('KeyE')
+  b.down('Mouse1')
+  const input = b.consume(0)
+  assert.ok(input.reverse && !input.overhead)
+  assert.equal(input.right, 1)
+  b.wheel(1)
+  assert.ok(b.consume(0).overhead)
 })
