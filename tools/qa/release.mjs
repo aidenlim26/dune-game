@@ -20,7 +20,7 @@ try {
     await screen('playing')
     await until(() => document.pointerLockElement && document.querySelector('#mission').textContent)
     await shot('approach')
-    await press('e')
+    await press('z')
     await page.getByText('Reinforcements approaching').waitFor({ state: 'visible' })
     await shot('ambush')
     await page.getByText('3 enemies remain').waitFor({ state: 'visible' })

@@ -112,14 +112,14 @@ await browse(name, async ({ press, click, page, state, until, shot, output, jour
     await walk(!dive && gap > 1.17, !dive && gap > 3 && p.stamina >= 30)
     if (!ready || now - lastAttack < .31) continue
     if (dive) {
-      await press('e')
+      await press('z')
     } else if (gap < 1.55 && enemy.action === 'guard' && p.stamina > 25) {
       await press('f')
     } else if (gap < 2.26 && (p.riposte || gap > 1.67)) {
       await press('q')
     } else if (gap < 1.9) {
       if (rush) {
-        const attack = ['r', 'z', 'sweep'][combo++ % 3]
+        const attack = ['r', 'e', 'sweep'][combo++ % 3]
         if (attack === 'sweep') {
           await page.keyboard.down('Shift')
           await page.mouse.down()

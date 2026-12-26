@@ -5,7 +5,7 @@ await browse('playback', async ({ press, page, shot, state, until, click, screen
   await click('duel')
   await click('guard')
   await until(() => window.windscar().time > .15)
-  await press('e')
+  await press('z')
   await screen('victory')
   const result = await state()
   await shot('win', true)
