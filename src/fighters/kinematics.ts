@@ -23,7 +23,7 @@ const start = new Vector3(), end = new Vector3(), pole = new Vector3(), out = ne
 const offset = new Vector3()
 const previous = new Vector3(), normal = new Vector3()
 const lastGrip = new Quaternion(), edgeAim = new Quaternion(), inverse = new Quaternion()
-const lastCheck = new Quaternion(), tilt = new Quaternion()
+const lastCheck = new Quaternion(), tilt = new Quaternion(), identity = new Quaternion()
 const heel = new Vector3(), forearm = new Vector3()
 
 /** Transport the previous reference into the new plane before correcting
@@ -85,9 +85,9 @@ function hinge(
 
 export function chain(
   a: Bone, b: Bone, from: Vector3, to: Vector3, guide: Vector3,
-  lateral: Vector3, first: number, second: number, twist = Math.PI,
+  lateral: Vector3, first: number, second: number, twist = Math.PI, hingeTwist = twist,
 ) {
-  hinge(a, b, from, to, guide, first, second, twist)
+  hinge(a, b, from, to, guide, first, second, hingeTwist)
   segment(a, from, middle, lateral, first, twist)
   segment(b, middle, to, lateral, second, twist)
 }
@@ -113,11 +113,11 @@ export function copyGrip(rig: Rig) {
  * knuckles around the hilt before solving the actual wrist and forearm.
  * At full extension the edge and forearm can be nearly parallel. Keep
  * the previous roll there instead of flipping the hand through 180°. */
-function seatGrip(rig: Rig, pose: Pose, twist: number) {
+function seatGrip(rig: Rig, pose: Pose, twist: number, elbowTurn: number) {
   const { upperR, lowerR, handR } = rig.joint
   armRoot(rig, 1, start)
   pole.set(0.78 + 0.362 * pose.reach, -1.26 + 0.54 * pose.tuck, 0.76)
-  hinge(upperR, lowerR, start, pose.knife, pole, upper, lower + 0.063, twist)
+  hinge(upperR, lowerR, start, pose.knife, pole, upper, lower + 0.063, elbowTurn)
   forearm.subVectors(middle, pose.knife).normalize()
   inverse.copy(handR.quaternion).invert()
   lastGrip.premultiply(inverse)
@@ -133,22 +133,22 @@ function seatGrip(rig: Rig, pose: Pose, twist: number) {
   heel.lerp(forearm, flex).setLength(0.07)
 }
 
-function seatCheck(rig: Rig, pose: Pose, twist: number) {
-  const { upperL, lowerL, handL } = rig.joint
-  armRoot(rig, -1, start)
-  pole.set(-0.78 - 0.362 * pose.reach, -1.26 + 0.54 * pose.tuck, 0.76)
-  hinge(upperL, lowerL, start, pose.check, pole, upper, lower + 0.026, twist)
-  forearm.subVectors(middle, pose.check).normalize()
-  normal.copy(zAxis).applyQuaternion(handL.quaternion)
-  const angle = normal.angleTo(forearm)
-  if (angle > 0.68) {
-    axisX.crossVectors(normal, forearm).normalize()
-    handL.quaternion.premultiply(tilt.setFromAxisAngle(axisX, angle - 0.68))
+// The free hand can pivot around the solved wrist. An extra elbow prediction
+// here can choose the other bend direction when a frame spans a reversal.
+function seatCheck(hand: Bone, elbow: Bone, wrist: Vector3) {
+  forearm.subVectors(elbow.position, wrist).normalize()
+  normal.copy(zAxis).applyQuaternion(hand.quaternion)
+  if (normal.dot(forearm) < Math.SQRT1_2) {
+    tilt.setFromUnitVectors(normal, forearm).rotateTowards(identity, Math.PI / 4)
+    hand.quaternion.premultiply(tilt)
+    hand.position.copy(wrist).sub(offset.set(0, 0, 0.026).applyQuaternion(hand.quaternion))
   }
-  if (twist < Math.PI) handL.quaternion.copy(lastCheck.rotateTowards(handL.quaternion, twist * 1.72))
 }
 
 function arms(rig: Rig, pose: Pose, twist: number, actor: Actor) {
+  // Bound elbow rotation during a long display frame without slowing the
+  // wrist around its hilt. A fresh rig has no prior elbow to follow.
+  const elbowTurn = twist >= Math.PI ? twist : Math.min(twist, 0.4)
   const { handL, handR } = rig.joint
   let yaw = pose.edge.x * rad, pitch = (pose.edge.y - 90) * rad
   if (actor.action === 'roll') {
@@ -165,15 +165,15 @@ function arms(rig: Rig, pose: Pose, twist: number, actor: Actor) {
   handR.rotateY(pose.edge.z * rad)
   edgeAim.copy(handR.quaternion)
   if (pose.reverse) handR.rotateZ(Math.PI * pose.reverse)
-  seatGrip(rig, pose, twist)
+  seatGrip(rig, pose, twist, elbowTurn)
   lastCheck.copy(handL.quaternion)
   handL.rotation.set(
     (-6 - pose.tuck * 24 + pose.protect * 49 - 18 * pose.checkTurn) * rad,
     (-13 - pose.protect * 8 + pose.tuck * 26 + 24 * pose.checkTurn) * rad,
     (-39 - pose.protect * 27 + pose.tuck * 29 + 17 * pose.reach) * rad, 'YXZ',
   )
-  seatCheck(rig, pose, twist)
-  solveArms(rig, pose, pose.knife, pose.check, twist, undefined, heel)
+  if (twist < Math.PI) handL.quaternion.copy(lastCheck.rotateTowards(handL.quaternion, twist * 1.72))
+  solveArms(rig, pose, pose.knife, pose.check, elbowTurn, undefined, heel)
   rig.joint.weapon.quaternion.copy(edgeAim)
 }
 
@@ -218,7 +218,16 @@ export function solveArms(
     }
     hand.position.copy(end).sub(offset)
     pole.set(s * (0.78 + 0.362 * pose.reach), -1.26 + 0.54 * pose.tuck, 0.76)
-    chain(upperArm, lowerArm, start, end, pole, out, upper, lower, twist)
+    let turn = twist
+    if (!right && !mount) {
+      // When the new reach points along the old upper arm, the projected
+      // elbow direction vanishes. Prefer the guide until it is stable again.
+      previous.subVectors(lowerArm.position, upperArm.position)
+      forearm.subVectors(end, start).normalize()
+      turn += Math.PI * ease(0.82, 0.98, previous.dot(forearm) / upper)
+    }
+    chain(upperArm, lowerArm, start, end, pole, out, upper, lower, twist, turn)
+    if (!right && !mount) seatCheck(hand, lowerArm, end)
     segment(right ? j.wristR : j.wristL, end, hand.position, out, 0.091, twist)
   }
   copyGrip(rig)
