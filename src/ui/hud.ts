@@ -1,0 +1,298 @@
+import { Vector3 } from 'three'
+import type { CameraRig } from '../play/camera.ts'
+import type { Preferences } from '../play/preferences.ts'
+import type { Actor, CombatEvent, Match, Mode } from '../shared.ts'
+import { SAND_COOLDOWN } from '../shared.ts'
+import { clamp, signedAngle, heading } from '../combat/geometry.ts'
+import { node, titles } from './menu.ts'
+
+type Point = { x: number; y: number }
+const aimPoint = new Vector3()
+
+function text(el: HTMLElement, value: string) {
+  if (el.textContent !== value) el.textContent = value
+}
+function meter(el: HTMLElement, amount: number) {
+  const scale = 'scaleX(' + clamp(amount).toFixed(3) + ')'
+  if (el.style.transform !== scale) el.style.transform = scale
+}
+
+function objective(match: Match, mode: Mode) {
+  if (match.waveTime < 0) return 'Reinforcements approaching'
+  if (mode === 'duel') return 'Defeat the ' + titles[match.actors[1].kind as keyof typeof titles].toLowerCase()
+  if (match.wave === 1) return 'Ambush the sentry'
+  if (mode === 'battle' && match.wave === match.waves) return 'Defeat the captain'
+  const left = match.actors.reduce((n, a) => n + Number(a !== match.player && a.hp > 0), 0)
+  return left === 1 ? 'One enemy remains' : left + ' enemies remain'
+}
+
+export class Hud {
+  private canvas = node<HTMLCanvasElement>('indicators')
+  private ctx = this.canvas.getContext('2d')!
+  private health = node('health')
+  private stamina = node('stamina')
+  private hurt = node('hurt')
+  private hp = node('hp')
+  private ready = node('ready')
+  private ability = node('ability')
+  private charge = document.querySelector<SVGCircleElement>('#cool')!
+  private mission = node('mission')
+  private stage = node('stage')
+  private feedback = node('feedback')
+  private hint = node('hint')
+  private hintKey = ''
+  private width = 0
+  private height = 0
+  private unit = 1
+  private impactAngle = 0
+  private hit = 0
+  private hitPos = new Vector3()
+  private lastKill = false
+  private incoming = 0
+  private messageTime = 0
+  private engaged = false
+  private usedSand = false
+  private didLock = false
+  private mode: Mode = 'battle'
+  hidden = false
+  parries = 0
+
+  constructor(private prefs: Preferences) {}
+
+  reset(mode: Mode) {
+    this.mode = mode
+    this.hidden = this.engaged = this.usedSand = this.didLock = false
+    this.messageTime = this.parries = this.incoming = this.hit = 0
+    this.hintKey = ''
+    this.feedback.textContent = this.hint.textContent = ''
+    this.ctx.clearRect(0, 0, this.width, this.height)
+  }
+
+  resize(w: number, h: number) {
+    this.width = w
+    this.height = h
+    this.unit = clamp(h / 880, 0.78, 1.8)
+    const ratio = Math.min(window.devicePixelRatio, 1.45)
+    this.canvas.width = Math.round(w * ratio)
+    this.canvas.height = Math.round(h * ratio)
+    this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+  }
+
+  private message(label: string, time = 0.65) {
+    this.messageTime = time
+    text(this.feedback, label)
+  }
+
+  onEvent(e: CombatEvent, match: Match) {
+    const own = e.source === match.player.id
+    const toPlayer = e.target === match.player.id
+    if (e.type === 'burrow' && own) this.usedSand = true
+    if (e.type === 'swing' && own) this.engaged = true
+    if (e.type === 'exhausted' && own) this.message('Exhausted')
+    if (e.type === 'parry' && toPlayer) {
+      this.parries++
+      this.message('Parry  ·  Riposte', 0.58)
+    }
+    if (e.type === 'parry' && own) this.message('Parried', 0.48)
+    if (e.type === 'block') this.message(toPlayer ? 'Block' : 'Guarded', .34)
+    if (e.type === 'break') this.message(toPlayer ? 'Guard broken' : 'Guard break')
+    if (e.type === 'hit' || e.type === 'break') {
+      if (toPlayer) {
+        this.impactAngle = e.yaw + Math.PI
+        this.incoming = 0.42
+      }
+      if (own) {
+        this.hit = .18
+        this.lastKill = false
+        this.hitPos.set(e.x, e.y ?? 1.21, e.z)
+        if (e.riposte) this.message('Riposte')
+      }
+    }
+    if (e.type === 'death' && own) {
+      this.hit = .26
+      this.lastKill = true
+    }
+  }
+
+  private tip(key = '', label = '') {
+    if (this.hintKey === key + label) return
+    this.hintKey = key + label
+    if (!label) {
+      this.hint.replaceChildren()
+      return
+    }
+    const kbd = document.createElement('kbd')
+    kbd.textContent = key
+    this.hint.replaceChildren(kbd, label)
+  }
+
+  private indicators(match: Match, rig: CameraRig) {
+    const p = match.player
+    const waiting = match.waveTime < 0
+    const r = p.hp / p.maxHp
+    meter(this.health, r)
+    meter(this.hurt, r)
+    meter(this.stamina, p.stamina / p.maxStamina)
+    text(this.hp, String(Math.ceil(p.hp)))
+    text(this.stage, this.mode === 'duel' ? 'Practice duel' :
+      (this.mode === 'gauntlet' ? 'Gauntlet' : 'Wave') + '   ' + match.wave + ' / ' + match.waves)
+    text(this.mission, objective(match, this.mode))
+    const cooldown = p.sandCooldown
+    this.ability.classList.toggle('cooling', cooldown > 0)
+    const offset = Math.round(100 * cooldown / SAND_COOLDOWN)
+    this.charge.style.strokeDasharray = '100'
+    this.charge.style.strokeDashoffset = String(offset)
+    text(this.ready, cooldown > 0 ? cooldown.toFixed(1) + ' s' : p.stamina < 18 ? 'Low stamina' : 'Ready')
+    if (rig.locked) this.didLock = true
+    if (!this.prefs.hints || waiting) this.tip()
+    else if (this.mode !== 'duel' && !this.engaged && !this.usedSand && match.wave === 1 && match.time < 5.2) this.tip('E', 'Strike from beneath the sand')
+    else if (match.waveTime < 3.4 && !this.didLock && match.wave <= 2 && (match.wave > 1 || this.mode === 'duel')) this.tip('Tab', 'Lock onto your opponent')
+    else if (this.mode === 'duel' && this.parries === 0 && match.time < 8) this.tip('Right click', 'Parry as the blade falls')
+    else if (this.mode === 'battle' && match.wave === 3 && match.waveTime < 3.3) this.tip('F', 'Kick to break a raised guard')
+    else this.tip()
+  }
+
+  private project(point: Vector3, rig: CameraRig): Point | null {
+    point.project(rig.camera)
+    if (point.z < -1 || point.z >= 1 || Math.abs(point.x) > .96 || point.y < -.96 || point.y > .96) return null
+    return { x: (.5 + point.x * .5) * this.width, y: (.5 - point.y * .5) * this.height }
+  }
+
+  private enemy(a: Actor, match: Match, rig: CameraRig, focus: Actor | null) {
+    if (a === match.player || a.hp <= 0 || a.kind === 'rider') return
+    const dx = a.x - match.player.x
+    const dz = a.z - match.player.z
+    const range = Math.hypot(dx, dz)
+    const locked = a === focus
+    const c = this.ctx
+    const danger = a.phase === 'windup' && range < 3.5
+    const center = this.project(aimPoint.set(a.x, rig.isFirst ? 1.3 : 1.49, a.z), rig)
+    if (!center) {
+      if (!danger && !locked && range > 4.2) return
+      const rel = signedAngle(heading(dx, dz) - rig.yaw)
+      c.save()
+      c.translate(this.width / 2, this.height / 2)
+      c.rotate(-rel)
+      c.translate(0, -.34 * this.height)
+      c.scale(this.unit, this.unit)
+      c.lineWidth = 2.5
+      c.strokeStyle = danger ? '#ff8e60' : '#fff1d1'
+      c.shadowColor = '#280e08'
+      c.shadowBlur = 4
+      c.beginPath()
+      c.moveTo(-10, 6); c.lineTo(0, 0); c.lineTo(10, 6)
+      c.stroke()
+      if (danger) { c.translate(0, 6); c.stroke() }
+      c.restore()
+      return
+    }
+    if (locked) {
+      c.save()
+      c.translate(center.x, center.y)
+      c.scale(this.unit, this.unit)
+      c.shadowColor = '#150706'
+      c.shadowBlur = 4
+      c.strokeStyle = '#ffecbc'
+      c.lineWidth = 1.55
+      c.beginPath()
+      for (const sign of [-1, 1]) {
+        c.moveTo(11 * sign, -7); c.lineTo(16 * sign, 0); c.lineTo(11 * sign, 7)
+      }
+      c.stroke()
+      c.restore()
+    }
+    if (!locked && !danger && a.hp === a.maxHp && range > 6.5) return
+    const above = this.project(aimPoint.set(a.x, a.kind === 'captain' ? 2.11 : 1.97, a.z), rig)
+    let anchor = above
+    if (!anchor && rig.isFirst) anchor = { x: center.x, y: this.height * .12 }
+    if (!anchor) return
+    const y = Math.max(this.unit * 48, anchor.y)
+    const width = (locked ? 112 : 73) * this.unit
+    const h = (locked ? 4 : 3) * this.unit
+    const left = Math.round(anchor.x - width * .5)
+    c.fillStyle = 'rgba(32,18,12,.77)'
+    c.fillRect(left - 1, y - 1, width + 2, h + 2)
+    c.fillStyle = danger ? '#ff7845' : locked ? '#ffe4ac' : '#f3c497'
+    c.fillRect(left, y, width * clamp(a.hp / a.maxHp), h)
+    if (locked || danger || a.kind === 'captain') {
+      c.save()
+      c.fillStyle = '#fff3d8'
+      c.shadowColor = '#230f06'
+      c.shadowBlur = 4
+      c.shadowOffsetY = 1
+      c.textAlign = 'center'
+      c.font = '600 ' + Math.round(15.5 * this.unit) + 'px "Barlow Semi Condensed", sans-serif'
+      c.fillText(titles[a.kind].toUpperCase(), anchor.x, y - 8 * this.unit)
+      c.restore()
+    }
+    if (danger) {
+      c.strokeStyle = '#ff7545'
+      c.lineWidth = 2.4 * this.unit
+      c.beginPath()
+      const sign = a.attack === 'backcut' ? 1 : -1
+      const x = anchor.x + (width / 2 + 12 * this.unit) * sign
+      c.moveTo(x + sign * 8 * this.unit, y - 6 * this.unit)
+      c.lineTo(x, y + 2 * this.unit)
+      c.lineTo(x + sign * 8 * this.unit, y + 10 * this.unit)
+      c.stroke()
+    }
+  }
+
+  private drawImpact(rig: CameraRig) {
+    const c = this.ctx
+    const w = this.width, h = this.height
+    if (this.incoming > 0) {
+      const theta = signedAngle(this.impactAngle - rig.yaw)
+      const alpha = this.incoming / .42
+      c.save()
+      c.translate(w / 2, h / 2)
+      c.rotate(-theta)
+      const radius = Math.min(h, w) * 0.28
+      c.globalAlpha = alpha
+      c.strokeStyle = '#f45732'
+      c.shadowColor = '#610a03'
+      c.shadowBlur = this.unit * 10
+      c.lineWidth = 4 * this.unit
+      c.beginPath()
+      c.arc(0, 0, radius, -.5 * Math.PI - .38, -.5 * Math.PI + .38)
+      c.stroke()
+      c.restore()
+      if (!this.prefs.reducedFlash) {
+        const grad = c.createRadialGradient(w / 2, h / 2, h * .24, w / 2, h / 2, Math.hypot(w, h) * .5)
+        grad.addColorStop(0, 'rgba(168,33,0,0)')
+        grad.addColorStop(1, 'rgba(146,20,0,' + (.43 * alpha) + ')')
+        c.fillStyle = grad
+        c.fillRect(0, 0, w, h)
+      }
+    }
+    if (this.hit > 0) {
+      const pos = this.project(aimPoint.copy(this.hitPos), rig)
+      if (!pos) return
+      c.save()
+      c.translate(pos.x, pos.y)
+      c.scale(this.unit * (1.24 - this.hit * 1.5), this.unit * (1.24 - this.hit * 1.5))
+      c.strokeStyle = this.lastKill ? '#ff7347' : '#fff6de'
+      c.globalAlpha = Math.min(1, this.hit * 9)
+      c.shadowColor = '#471710'; c.shadowBlur = 3; c.lineWidth = 2
+      for (let i = 0; i < 4; i++) {
+        c.rotate(Math.PI / 2)
+        c.beginPath(); c.moveTo(8, 8); c.lineTo(15, 15); c.stroke()
+      }
+      c.restore()
+    }
+  }
+
+  draw(dt: number, match: Match, rig: CameraRig) {
+    this.hit -= dt
+    this.incoming -= dt
+    this.messageTime -= dt
+    node('hud').hidden = this.hidden
+    if (this.hidden) return
+    this.feedback.style.opacity = String(clamp(this.messageTime * 8))
+    this.indicators(match, rig)
+    this.ctx.clearRect(0, 0, this.width, this.height)
+    const foe = rig.target(match)
+    for (const actor of match.actors) this.enemy(actor, match, rig, foe)
+    this.drawImpact(rig)
+  }
+}

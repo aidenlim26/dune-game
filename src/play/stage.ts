@@ -1,0 +1,241 @@
+import {
+  ACESFilmicToneMapping, MathUtils, MeshBasicMaterial, Scene, SkinnedMesh,
+  SRGBColorSpace, Vector3, WebGLRenderer,
+} from 'three'
+import { createWorld, groundHeight } from '../world/index.ts'
+import { createWear } from '../wear/index.ts'
+import { createImpacts } from '../impact/index.ts'
+import { createSand } from '../sand/index.ts'
+import { createFilm } from '../film/index.ts'
+import { createBattlefield } from '../battlefield/index.ts'
+import { createFighter } from '../fighters/index.ts'
+import type { FighterView } from '../fighters/index.ts'
+import { createGrounding } from './grounding.ts'
+import type { Actor, CombatEvent, Kind, Match } from '../shared.ts'
+import type { Director } from './director.ts'
+import type { CameraRig } from './camera.ts'
+import { retireBuffers } from './retire.ts'
+import { pixelRatio } from './resolution.ts'
+import type { Preferences } from './preferences.ts'
+import { signedAngle } from '../combat/geometry.ts'
+
+interface Figure {
+  wear: ReturnType<typeof createWear>
+  view: FighterView
+  skin: SkinnedMesh
+  cloth: SkinnedMesh['material']
+  x: number
+  z: number
+  yaw: number
+  retired: number
+}
+
+const kinds: Kind[] = ['rider', 'guard', 'heavy', 'captain']
+export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings: Preferences) {
+  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false })
+  renderer.toneMapping = ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1
+  renderer.outputColorSpace = SRGBColorSpace
+  const scene = new Scene()
+  const world = createWorld(scene, renderer)
+  // The landscape and postprocessing pass each manage their own context loss.
+  const landscape = new Set(scene.children)
+  scene.add(rig.camera)
+  const film = createFilm(renderer)
+  const impacts = createImpacts(scene)
+  const sand = createSand(scene)
+  const field = createBattlefield(scene, groundHeight)
+  const contact = createGrounding(scene)
+  const shadowOnly = new MeshBasicMaterial({ colorWrite: false, depthWrite: false })
+  const actors = new Map<number, Figure>()
+  const portraits = new Map<Kind, FighterView>()
+  const base = new Vector3(), tip = new Vector3()
+  let portraitTime = 0, battleTime = 0
+  let width = 1, height = 1
+  let visiblePortrait: Kind | null = null
+
+  // Keep a single prebuilt wardrobe for each silhouette. Later waves reuse the
+  // geometry and material, but every new soldier starts with a fresh skeleton.
+  for (const kind of kinds) {
+    const model = createFighter(kind, { portrait: true })
+    model.root.visible = false
+    scene.add(model.root)
+    portraits.set(kind, model)
+  }
+
+  function resize(w: number, h: number) {
+    width = Math.max(1, w)
+    height = Math.max(1, h)
+    const ratio = pixelRatio(settings.quality, width, height, window.devicePixelRatio, renderer.capabilities.maxTextureSize)
+    renderer.setPixelRatio(ratio)
+    renderer.setSize(width, height, false)
+    rig.camera.aspect = width / height
+    rig.camera.updateProjectionMatrix()
+    film.resize()
+  }
+
+  function configure() {
+    const quality = settings.quality === 'ultra' ? 'high' : settings.quality
+    world.setQuality(quality)
+    film.setQuality(quality)
+    film.setSharpness(settings.sharpness / 100)
+    for (const a of actors.values()) a.wear.setVisible(settings.blood)
+    sand.setQuality(quality)
+    field.setQuality(quality)
+    impacts.configure(settings.blood, settings.reducedFlash)
+  }
+
+  function reset() {
+    for (const a of actors.values()) {
+      a.wear.dispose()
+      a.view.dispose()
+    }
+    actors.clear()
+    if (visiblePortrait) portraits.get(visiblePortrait)!.root.visible = false
+    visiblePortrait = null
+    field.setVisible(false)
+    sand.reset()
+    impacts.reset()
+    contact.begin()
+    contact.flush()
+    battleTime = 0
+  }
+
+  function drawPortrait(dt: number, subject: Actor, kind: Kind) {
+    portraitTime += dt
+    if (visiblePortrait && visiblePortrait !== kind) portraits.get(visiblePortrait)!.root.visible = false
+    visiblePortrait = kind
+    const hero = portraits.get(kind)!
+    const yaw = Math.PI - (kind === 'rider' ? 0.47 : 0.58)
+    const actor = { ...subject, kind, yaw, moveYaw: yaw, x: 0, z: 5 }
+    hero.root.visible = true
+    hero.root.position.set(0, kind === 'captain' ? -.15 : -.035, 5)
+    hero.root.rotation.y = yaw
+    hero.update(actor, dt, portraitTime)
+    const focus = rig.portrait(portraitTime)
+    world.update(dt, rig.camera, rig.focus)
+    film.render(scene, rig.camera, dt, focus)
+  }
+
+  function attach(a: Actor) {
+    const view = createFighter(a.kind)
+    const skin = view.root.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh
+    scene.add(view.root)
+    if (view.viewModel) rig.camera.add(view.viewModel)
+    const hands = view.viewModel?.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh | undefined
+    const wear = createWear(skin, hands)
+    wear.setVisible(settings.blood)
+    const figure = { view, wear, skin, cloth: skin.material, x: a.x, z: a.z, yaw: a.yaw, retired: 0 }
+    actors.set(a.id, figure)
+    return figure
+  }
+
+  function frameBegin(match: Match) {
+    for (const a of match.actors) {
+      const f = actors.get(a.id)
+      if (!f) continue
+      f.x = a.x
+      f.z = a.z
+      f.yaw = a.yaw
+    }
+  }
+
+  function drawBattle(match: Match, elapsed: number, real: number, alpha: number, outro: number, director?: Director) {
+    battleTime += elapsed
+    field.setVisible(true)
+    contact.begin()
+    const cam = rig.camera
+    const player = match.player
+    const prev = actors.get(player.id)
+    const px = MathUtils.lerp(prev?.x ?? player.x, player.x, alpha)
+    const pz = MathUtils.lerp(prev?.z ?? player.z, player.z, alpha)
+    const focalDepth = director?.compose(cam, rig.focus, match, elapsed) ?? null
+    if (!director) rig.update(real, match, outro, px, pz)
+
+    for (const actor of match.actors) {
+      const f = actors.get(actor.id) ?? attach(actor)
+      const { view } = f
+      const pov = !director && actor === player && rig.isFirst && player.hp > 0
+      const origin = view.root
+      origin.position.set(MathUtils.lerp(f.x, actor.x, alpha), 0, MathUtils.lerp(f.z, actor.z, alpha))
+      origin.rotation.y = f.yaw + signedAngle(actor.yaw - f.yaw) * alpha
+      f.skin.material = pov ? shadowOnly : f.cloth
+      if (view.viewModel) view.viewModel.visible = pov
+      view.update(actor, elapsed, battleTime)
+      origin.updateMatrixWorld()
+      if (pov) view.viewModel?.updateMatrixWorld()
+      contact.add(view)
+      const start = pov && view.viewBase ? view.viewBase : view.bladeBase
+      const end = pov && view.viewTip ? view.viewTip : view.bladeTip
+      impacts.blade(actor, base.setFromMatrixPosition(start.matrixWorld), tip.setFromMatrixPosition(end.matrixWorld), elapsed)
+    }
+
+    // Leave bodies where they landed while the next formation enters the pass.
+    for (const [id, f] of actors) {
+      if (match.actors.some(a => a.id === id)) continue
+      f.retired += elapsed
+      if (f.retired > 8) {
+        f.wear.dispose()
+        f.view.dispose()
+        actors.delete(id)
+      } else {
+        f.view.root.position.y = -0.86 * MathUtils.smoothstep(f.retired, 5.5, 8)
+        f.view.root.updateMatrixWorld()
+        contact.add(f.view)
+      }
+    }
+    contact.flush()
+    world.update(elapsed, cam, rig.focus)
+    field.update(elapsed, cam, match.wave)
+    sand.update(elapsed, match, cam)
+    impacts.update(elapsed, cam)
+    film.render(scene, cam, real, focalDepth)
+  }
+
+  function event(e: CombatEvent, match: Match) {
+    if (e.type === 'hit' || e.type === 'break') {
+      for (const a of match.actors) {
+        if (a.id === e.source || a.id === e.target) actors.get(a.id)?.wear.strike(e, a)
+      }
+    }
+    impacts.event(e, match)
+    sand.event(e, match)
+  }
+
+  function release() {
+    const hidden = [shadowOnly] as SkinnedMesh['material'][]
+    for (const f of actors.values()) {
+      f.wear.release()
+      hidden.push(f.cloth)
+    }
+    retireBuffers(scene.children.filter(child => !landscape.has(child)), hidden.flat())
+  }
+  canvas.addEventListener('webglcontextlost', release)
+
+  function dispose() {
+    canvas.removeEventListener('webglcontextlost', release)
+    reset()
+    for (const view of portraits.values()) view.dispose()
+    shadowOnly.dispose()
+    field.dispose()
+    contact.dispose()
+    sand.dispose()
+    impacts.dispose()
+    world.dispose()
+    film.dispose()
+    renderer.dispose()
+  }
+
+  configure()
+  return {
+    ready: world.ready, reset, dispose, drawPortrait, drawBattle, frameBegin, event, resize, configure,
+    heading: () => rig.camera.rotation.y,
+    redraw() { film.render(scene, rig.camera, 0, null) },
+    loop: (frame: (() => void) | null) => renderer.setAnimationLoop(frame),
+    stats() {
+      const { calls, triangles } = renderer.info.render
+      const { geometries, textures } = renderer.info.memory
+      return { calls, triangles, textures, geometries, figures: actors.size, w: canvas.width, h: canvas.height }
+    },
+  }
+}

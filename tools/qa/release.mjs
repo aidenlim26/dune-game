@@ -1,0 +1,46 @@
+import { strict as assert } from 'node:assert'
+import { launch } from '../launch.mjs'
+import { browse } from './browse.mjs'
+
+const { url, server } = await launch({ port: 0 })
+try {
+  await browse('release', async ({ page, press, click, shot, screen, until, state }) => {
+    assert.equal(await state(), undefined, 'the production build must omit observation hooks')
+    assert.equal(await page.title(), 'Windscar · The Salt Pass')
+    await shot('title', true)
+    await click('settings')
+    await page.selectOption('#pref-quality', 'low')
+    assert.ok(await page.locator('#pref-sharpness').isDisabled())
+    await page.selectOption('#pref-quality', 'high')
+    assert.ok(await page.locator('#pref-sharpness').isEnabled())
+    await page.locator('#pref-sharpness').fill('83')
+    assert.equal(await page.locator('#value-sharpness').textContent(), '83%')
+    await click('back')
+    await click('battle')
+    await screen('playing')
+    await until(() => document.pointerLockElement && document.querySelector('#mission').textContent)
+    await shot('approach')
+    await press('e')
+    await page.getByText('Reinforcements approaching').waitFor({ state: 'visible' })
+    await shot('ambush')
+    await page.getByText('3 enemies remain').waitFor({ state: 'visible' })
+    await press('Tab')
+    await press('v')
+    await shot('first-person')
+    await press('p')
+    await screen('paused')
+    await shot('pause', true)
+    await click('title')
+    await screen('title')
+    await page.reload()
+    await screen('title')
+    await click('settings')
+    assert.equal(await page.locator('#pref-sharpness').inputValue(), '83')
+    assert.equal(await page.locator('#pref-view').inputValue(), 'eyes')
+    const requests = await page.evaluate(() => performance.getEntriesByType('resource').map(r => r.name))
+    assert.ok(requests.every(r => r.startsWith(url) || r.startsWith('data:') || r.startsWith('blob:')))
+    assert.ok(requests.some(r => r.endsWith('windscar.flac')))
+  }, { url: url + '?inspect', width: 1512, height: 945, dpr: 2 })
+} finally {
+  server.close()
+}
