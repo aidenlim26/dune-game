@@ -39,6 +39,8 @@ function copyActor(to: Actor, from: Actor) {
   to.hitYaw = from.hitYaw
   to.hitAge = from.hitAge
   to.hitPower = from.hitPower
+  if (from.hitAttack) to.hitAttack = from.hitAttack
+  else if (to.hitAttack) delete to.hitAttack
   if (from.fallMotion) {
     to.fallMotion = Object.assign(to.fallMotion ?? {}, from.fallMotion)
   } else if (to.fallMotion) {
