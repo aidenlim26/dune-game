@@ -2,10 +2,11 @@ import type { Input } from '../shared.ts'
 
 const attackCodes = {
   KeyQ: 'thrust', KeyE: 'burrow', KeyF: 'kick', Space: 'evade',
-  Mouse0: 'cut', Mouse1: 'overhead',
+  KeyR: 'reverse', KeyZ: 'collar', Mouse0: 'cut', Mouse1: 'overhead',
+  Mouse3: 'reverse', Mouse4: 'collar',
 } as const
 
-type Edge = (typeof attackCodes)[keyof typeof attackCodes]
+type Edge = (typeof attackCodes)[keyof typeof attackCodes] | 'sweep'
 const heldCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Mouse2'])
 const isAction = (key: string): key is keyof typeof attackCodes => Object.hasOwn(attackCodes, key)
 
@@ -20,7 +21,11 @@ export class InputBuffer {
     if (!isAction(code) && !heldCodes.has(code)) return false
     if (this.held.has(code)) return true
     this.held.add(code)
-    if (isAction(code)) this.edge = attackCodes[code]
+    if (isAction(code)) {
+      // The modifier belongs to the press, even if released during hit-stop.
+      const shifted = this.held.has('ShiftLeft') || this.held.has('ShiftRight')
+      this.edge = code === 'Mouse0' && shifted ? 'sweep' : attackCodes[code]
+    }
     if (code === 'Mouse2') this.tappedGuard = true
     return true
   }
@@ -49,6 +54,7 @@ export class InputBuffer {
       yaw, guard,
       sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
       holdCut: keys.has('Mouse0'), cut: edge === 'cut',
+      sweep: edge === 'sweep', reverse: edge === 'reverse', collar: edge === 'collar',
       thrust: edge === 'thrust', overhead: edge === 'overhead',
       evade: edge === 'evade', burrow: edge === 'burrow', kick: edge === 'kick',
     }
@@ -152,12 +158,12 @@ export function bindControls(canvas: HTMLCanvasElement, actions: Commands) {
     }
   }, opts)
   canvas.addEventListener('contextmenu', e => e.preventDefault(), opts)
+  canvas.addEventListener('auxclick', e => e.preventDefault(), opts)
   canvas.addEventListener('mousedown', e => {
     if (!actions.active()) return
     e.preventDefault()
     if (!captured) capture()
-    if (e.button === 3 || e.button === 4) actions.cycle()
-    else buffer.down('Mouse' + e.button)
+    buffer.down('Mouse' + e.button)
   }, opts)
   document.addEventListener('mouseup', e => buffer.up('Mouse' + e.button), opts)
   canvas.addEventListener('wheel', e => {

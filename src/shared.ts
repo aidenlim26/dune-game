@@ -4,7 +4,7 @@
  * Positive yaw turns left. Position is the ground point at the feet.
  */
 export type Kind = 'rider' | 'guard' | 'heavy' | 'captain'
-export type Attack = 'cut' | 'backcut' | 'thrust' | 'overhead' | 'heavy' | 'kick' | 'rise'
+export type Attack = 'cut' | 'backcut' | 'sweep' | 'reverse' | 'collar' | 'thrust' | 'overhead' | 'heavy' | 'kick' | 'rise'
 export type Action = 'idle' | 'guard' | 'attack' | 'roll' | 'burrow' | 'stagger' | 'dead'
 export type Phase = 'none' | 'windup' | 'active' | 'recover'
 export type Difficulty = 'recruit' | 'veteran' | 'master'
@@ -59,6 +59,10 @@ export interface Input {
   /** Edge and held state, so clicks between frames still fire. */
   cut: boolean
   holdCut: boolean
+  /** Deliberate, single-press alternate knife techniques. */
+  sweep?: boolean
+  reverse?: boolean
+  collar?: boolean
   thrust: boolean
   overhead: boolean
   kick: boolean
