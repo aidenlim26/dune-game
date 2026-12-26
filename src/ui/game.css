@@ -175,7 +175,7 @@ h2 {
 #controls h2 { margin-bottom: 3.2vh }
 #controls .tip { margin-top: 3.4vh }
 #controls .back { margin-top: 2.9vh }
-.manual-links { display: flex; align-items: baseline; gap: min(6vw, 6em) }
+.manual-links { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 min(5vw, 5em) }
 .manual-links a { text-decoration: none; white-space: nowrap }
 .manual-links a:hover { color: var(--paper) }
 .manual-links a:hover span { transform: translate(.16em, -.16em) }
@@ -267,6 +267,8 @@ h2 {
   .difficulty { margin-top: 3vh }
 }
 @media (max-width: 670px) {
+  .manual-links { column-gap: 3.4vw }
+  .manual-links .back { font-size: 12px; gap: .38em; padding-right: 0; letter-spacing: .09em }
   .score:has(#own-score:not([hidden])) { display: grid; grid-template-columns: 1fr 1fr }
   .formation { display: none }
   .manual { grid-template-columns: 1fr }
