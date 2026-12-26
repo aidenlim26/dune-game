@@ -9,19 +9,25 @@ export type Direction = keyof typeof directions
 
 export const titles = {
   cut: 'Cut', backcut: 'Backcut', thrust: 'Thrust', overhead: 'Overhead',
+  sweep: 'Sweep', reverse: 'Reverse', collar: 'Collar',
   heavy: 'Heavy cut', kick: 'Kick', rise: 'Rise',
   idle: 'Idle', walk: 'Walk', sprint: 'Sprint', guard: 'Guard',
   roll: 'Roll', burrow: 'Burrow', block: 'Block', stagger: 'Stagger', dead: 'Knockdown',
   chain: 'Cut → Backcut → Overhead', counter: 'Parry → Thrust',
+  flurry: 'Sweep → Reverse → Collar', charge: 'Sweep → Heavy → Sweep',
   dodge: 'Roll → Cut', emerge: 'Burrow → Rise', collapse: 'Stagger → Knockdown',
 } satisfies Record<Attack | Exclude<Actor['action'], 'attack'>, string> & Record<string, string>
 export type Clip = keyof typeof titles
 
+export const commands: Partial<Record<Clip, string>> = {
+  sweep: 'Shift + left click', reverse: 'R', collar: 'Z', heavy: 'Hold left click',
+}
+
 export const groups: Record<string, Clip[]> = {
-  Strikes: ['cut', 'backcut', 'thrust', 'overhead', 'heavy', 'kick', 'rise'],
+  Strikes: ['cut', 'backcut', 'sweep', 'reverse', 'collar', 'thrust', 'overhead', 'heavy', 'kick', 'rise'],
   Movement: ['idle', 'walk', 'sprint', 'roll', 'burrow'],
   Defense: ['guard', 'block', 'stagger', 'dead'],
-  Sequences: ['chain', 'counter', 'dodge', 'emerge', 'collapse'],
+  Sequences: ['chain', 'flurry', 'charge', 'counter', 'dodge', 'emerge', 'collapse'],
 }
 
 export function directionLabel(clip: Clip) {
@@ -72,12 +78,13 @@ function annotate(id: Clip, frames: Actor[]): Take {
     const label = action === 'guard' && actor.hitAge < 1
       ? (id === 'counter' ? 'Parry' : 'Block') : titles[move]
     const last = spans.at(-1)
-    if (last && last.label === label && last.phase === phase) last.end++
+    const continued = last && last.label === label && last.phase === phase
+    if (continued) last.end++
     else spans.push({ start: i, end: i + 1, label, phase })
     const ray = rays[i]
     if (!ray) continue
     const previous = contacts.at(-1)
-    if (previous === undefined || frames[i - 1]?.phase !== 'active') contacts.push(i)
+    if (previous === undefined || !continued) contacts.push(i)
     else if (ray.alignment < rays[previous]!.alignment) contacts[contacts.length - 1] = i
   }
   const key = id === 'block' ? 0.32 : id === 'burrow' ? 0.12 : id === 'dead' ? 0.24 : 0.48
@@ -86,11 +93,55 @@ function annotate(id: Clip, frames: Actor[]): Take {
   return { id, frames, spans, contacts, rays, focus, underground }
 }
 
+/** One window per release, with exclusive ends. A rider's held cut can change
+ * names mid-windup. Keep that preparation with the resulting heavy strike. */
+export function strikes(take: Take) {
+  const { frames } = take
+  return take.contacts.map(contact => {
+    let active = contact, recover = contact + 1
+    while (frames[active - 1]?.phase === 'active') active--
+    while (frames[recover]?.phase === 'active') recover++
+    let start = active, end = recover
+    while (frames[start - 1]?.phase === 'windup') start--
+    while (frames[end]?.phase === 'recover') end++
+    const attack = frames[contact].attack!
+    let charge: number | undefined
+    if (attack === 'heavy' && frames[start].attack !== attack) {
+      charge = start
+      while (frames[charge].attack !== attack) charge++
+    }
+    return { attack, start, charge, active, contact, recover, end }
+  })
+}
+
+/** Absolute frames take precedence over one-based impact numbers in links. */
+export function reviewFrame(take: Take, query: URLSearchParams) {
+  const frame = Number(query.get('frame') ?? NaN)
+  if (Number.isFinite(frame)) return frame
+  return take.contacts[Number(query.get('impact')) - 1]
+}
+
 /** Keep a paused comparison on the same phase even when tell lengths differ. */
 export function matchFrame(from: Take, index: number, to: Take) {
   if (from.id !== to.id) return to.focus
   const cue = from.contacts.indexOf(index)
   if (cue >= 0) return to.contacts[cue] ?? to.focus
+  const strike = strikes(from).findIndex(s => index >= s.start && index < s.end)
+  if (strike >= 0) {
+    const target = strikes(to)[strike]
+    if (!target) return to.focus
+    const { phase, phaseT } = from.frames[index]
+    let best = target.contact, distance = Infinity
+    for (let i = target.start; i < target.end; i++) {
+      const frame = to.frames[i]
+      const delta = Math.abs(frame.phaseT - phaseT)
+      if (frame.phase === phase && delta < distance) {
+        best = i
+        distance = delta
+      }
+    }
+    return best
+  }
   const old = from.spans.find(s => index >= s.start && index < s.end)
   if (!old) return to.focus
   const next = to.spans.find(s => s.phase === old.phase && s.label === old.label)
@@ -106,6 +157,7 @@ export function record(kind: Kind, id: Clip, direction: Direction = 'forward'): 
   const frames: Actor[] = []
   const yaw = directions[direction]
   const hit = yaw + Math.PI
+  let holdCut = false
 
   function tick() {
     if (frames.length > 8 / STEP) throw new Error('Unbounded motion: ' + id)
@@ -117,7 +169,7 @@ export function record(kind: Kind, id: Clip, direction: Direction = 'forward'): 
     f.integrate(STEP)
     f.measure(STEP)
     frames.push({ ...f })
-    f.begin(STEP, id === 'heavy' && kind === 'rider', true)
+    f.begin(STEP, holdCut, true)
   }
   function hold(seconds: number) {
     for (let i = 0; i < Math.round(seconds / STEP); i++) tick()
@@ -126,6 +178,14 @@ export function record(kind: Kind, id: Clip, direction: Direction = 'forward'): 
     while (!f.ready) {
       if (chain && f.phase === 'recover' && f.phaseT >= 0.46) break
       tick()
+    }
+  }
+  function sequence(...requests: Attack[]) {
+    for (const [i, request] of requests.entries()) {
+      holdCut = request === 'heavy' && kind === 'rider'
+      if (holdCut) f.strike('cut', { holdCut })
+      else f.strike(request)
+      finish(i < requests.length - 1)
     }
   }
   function fall() {
@@ -182,17 +242,16 @@ export function record(kind: Kind, id: Clip, direction: Direction = 'forward'): 
       fall()
       break
     case 'heavy':
-      if (kind === 'rider') f.strike('cut', { holdCut: true })
-      else f.strike('heavy')
-      finish()
+      sequence('heavy')
       break
     case 'chain':
-      f.strike('cut')
-      finish(true)
-      f.strike('cut') // The combat actor reverses a chained cut.
-      finish(true)
-      f.strike('overhead')
-      finish()
+      sequence('cut', 'cut', 'overhead') // Combat reverses a chained cut.
+      break
+    case 'flurry':
+      sequence('sweep', 'reverse', 'collar')
+      break
+    case 'charge':
+      sequence('sweep', 'heavy', 'sweep')
       break
     default:
       f.strike(id)
