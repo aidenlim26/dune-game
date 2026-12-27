@@ -7,7 +7,7 @@ import { Assembly } from './caravan.ts'
 
 const half = Math.PI / 2
 
-function launcher(material: Material) {
+export function launcher(material: Material) {
   const a = new Assembly()
   const shell = 0x786953, trim = 0xc9ae80, dark = 0x292725
   a.drum(shell,0,0,0,.113,1.42,half)
