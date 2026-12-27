@@ -19,7 +19,7 @@ test('the harvester raid starts well beyond the pass and a miss reloads without 
   assert.equal(m.actors.filter(hostile).length, 0)
 })
 
-import { BACK, BAY, BASIN, GATE, HEART, PYLONS, SAFE, cameraClearance } from '../src/combat/basin.ts'
+import { BACK, BAY, BASIN, FEEDS, GATE, HEART, PYLONS, SAFE, cameraClearance } from '../src/combat/basin.ts'
 import { heading } from '../src/combat/geometry.ts'
 import { type Match, type Pylon, type Input } from '../src/shared.ts'
 import { BODY_RADIUS } from '../src/combat/moves.ts'
@@ -80,8 +80,9 @@ function run(m: Match, exit: boolean) {
       if (p.z < 3 && p.z > 0 && !p.sandCooldown) input.burrow = true
       if (p.sandCooldown > 6.68) input.holdBurrow = true
     } else if (h.phase === 'engine') {
-      input.yaw = heading(HEART.x - p.x, HEART.z - p.z)
-      const near = Math.hypot(HEART.x - p.x, HEART.z - p.z) < 2.29
+      const target = h.openedBy ? HEART : FEEDS.find((_, i) => !h.feeds.includes(i))!
+      input.yaw = heading(target.x - p.x, target.z - p.z)
+      const near = Math.hypot(target.x - p.x, target.z - p.z) < target.radius + 1.1
       if (near) { input.forward = 0; input.cut = true }
       else if (p.z < -18 && p.z > -22 && !p.sandCooldown) input.burrow = true
       if (p.sandCooldown > 6.84) input.holdBurrow = true
@@ -119,4 +120,45 @@ test('remaining inside the engine room after the alarm loses and a fresh launch 
   const next = createMatch('harvest', 'recruit')
   assert.equal(next.harvest?.disabled, null)
   assert.equal(next.harvest?.phase, 'ride')
+})
+
+test('the live captain protects the core until both feeds are cut, then any blade can arm it once', () => {
+  const m = createMatch('harvest', 'recruit')
+  fire(m, 'guns')
+  const p = m.player
+  for (const a of m.actors.slice(1)) a.hp = 0
+  Object.assign(p, { x: 0, z: GATE - 1 })
+  m.step(STEP, idle)
+  assert.equal(m.harvest?.phase, 'engine')
+  const boss = m.actors.find(a => a.kind === 'captain')!
+  function swing(x: number, z: number, yaw: number, kick = false) {
+    Object.assign(p, { x, z, yaw })
+    for (let i = 0; i < 130; i++) {
+      Object.assign(boss, { x: 0, z: -17 })
+      m.step(STEP, { ...idle, yaw, cut: i === 0 && !kick, kick: i === 0 && kick })
+    }
+  }
+  swing(0, -28.1, 0)
+  assert.equal(m.harvest.phase, 'engine', 'a rush straight to the core must not skip the encounter')
+  swing(-5.4, -24.5, Math.PI / 2, true)
+  assert.deepEqual(m.harvest.feeds, [])
+  swing(-5.4, -24.5, Math.PI / 2)
+  swing(-5.4, -24.5, Math.PI / 2)
+  assert.equal(m.harvest.feeds.length, 1, 'a single feed may only be cut once')
+  assert.equal(m.harvest.openedBy, null)
+  swing(5.4, -24.5, -Math.PI / 2)
+  assert.equal(m.harvest.openedBy, 'feeds')
+  swing(0, -28.1, 0)
+  assert.equal(m.harvest.phase, 'escape')
+})
+
+test('defeating the captain exposes the core even with both feeds intact', () => {
+  const m = createMatch('harvest','recruit')
+  fire(m, 'barracks')
+  Object.assign(m.player, { x: 0, z: GATE - 1 })
+  m.step(STEP, idle)
+  m.actors.find(a => a.kind === 'captain')!.hp = 0
+  m.step(STEP, idle)
+  assert.equal(m.harvest?.openedBy, 'captain')
+  assert.deepEqual(m.harvest.feeds, [])
 })

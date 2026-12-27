@@ -71,9 +71,19 @@ await browse('v11', async ({ page, click, until, press, state, shot, screen, jou
       await shot(h.phase)
     }
     const escape = h.phase === 'escape'
-    const near = h.phase === 'engine' && Math.hypot(p.x, p.z + 30) < 2.31
-    const tz = escape ? 2 : h.phase === 'engine' ? -30 : -19
-    await aim(page, s, Math.atan2(p.x, p.z - tz))
+    const feed = h.phase === 'engine' && !h.openedBy
+    const tx = feed ? h.feeds.includes(0) ? 6.82 : -6.82 : 0
+    const tz = escape ? 2 : feed ? -24.5 : h.phase === 'engine' ? -30 : -19
+    const near = h.phase === 'engine' && Math.hypot(p.x - tx, p.z - tz) < (feed ? 1.64 : 2.2)
+    await aim(page, s, Math.atan2(p.x - tx, p.z - tz))
+    if (h.feeds.length && !journal.firstCut) {
+      journal.firstCut = s.time
+      await shot('feed')
+    }
+    if (h.openedBy && !journal.openedBy) {
+      journal.openedBy = h.openedBy
+      await shot('reactor')
+    }
     if (near === walking) {
       walking = !near
       if (walking) await page.keyboard.down('w')
@@ -95,6 +105,7 @@ await browse('v11', async ({ page, click, until, press, state, shot, screen, jou
     await next(s.frames)
   }
   assert.deepEqual(phases, ['ride', 'breach', 'engine', 'escape'])
+  assert.equal(journal.openedBy, 'feeds')
   await page.keyboard.up('w')
   await page.keyboard.up('Shift')
   await page.keyboard.up('z')

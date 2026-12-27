@@ -95,7 +95,7 @@ export interface Input {
   holdEvade?: boolean
   sight?: { x: number; y: number; z: number; yaw: number; pitch: number }
 }
-export type EventType = 'launch' | 'rupture' | 'shell' | 'sabotage' | 'miss' | 'windup' | 'swing' | 'hit' | 'parry' | 'block' | 'break' | 'death'
+export type EventType = 'launch' | 'rupture' | 'shell' | 'feed' | 'sabotage' | 'miss' | 'windup' | 'swing' | 'hit' | 'parry' | 'block' | 'break' | 'death'
   | 'roll' | 'burrow' | 'emerge' | 'wave' | 'victory' | 'defeat' | 'exhausted'
 export interface CombatEvent {
   type: EventType
@@ -155,6 +155,8 @@ export type Position = { x: number; y: number; z: number }
 export interface Harvest {
   phase: 'ride' | 'breach' | 'engine' | 'escape'
   disabled: Pylon | null
+  feeds: number[]
+  openedBy: null | 'captain' | 'feeds'
   brokenAt: number
   landedAt: number
   reload: number

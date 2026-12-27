@@ -9,6 +9,8 @@ export const BAY = 7.8
 export const BACK = -34
 export const SAFE = -4
 export const HEART = { x: 0, z: -30, radius: 1.12 }
+export const FEEDS = [-6.82, 6.82].map(x => ({ x, z: -24.5, radius: .56 }))
+const fixtures = [HEART, ...FEEDS]
 export const RUNOUT = 14
 export const BLAST = 3.8
 export const RELOAD = 1.44
@@ -41,18 +43,27 @@ export function confine(f: Fighter) {
     else if (d === f.z - b) f.z = b
     else f.x = d === f.x - l ? l : r
   }
-  const dx = f.x - HEART.x, dz = f.z - HEART.z
-  const gap = Math.hypot(dx, dz)
-  if (gap < HEART.radius + BODY_RADIUS) {
-    f.x = HEART.x + (gap ? dx / gap : 0) * (HEART.radius + BODY_RADIUS)
-    f.z = HEART.z + (gap ? dz / gap : 1) * (HEART.radius + BODY_RADIUS)
+  for (const target of fixtures) {
+    let dx = f.x - target.x
+    const dz = f.z - target.z
+    const reach = target.radius + BODY_RADIUS
+    if (dx * dx + dz * dz >= reach * reach) continue
+    // Wall-mounted feeds have no passable space behind them.
+    if (target !== HEART && dx * target.x >= 0) dx = -Math.sign(target.x) * .2
+    const gap = Math.hypot(dx, dz)
+    f.x = target.x + (gap ? dx / gap : 0) * reach
+    f.z = target.z + (gap ? dz / gap : 1) * reach
   }
 }
+
+const lensObstacles = [...walls, ...fixtures.map(({ x, z, radius: r }) => ({
+  left: x - r, right: x + r, back: z - r, front: z + r,
+}))]
 
 // The lens follows the same vertical hulls that constrain feet, rolls and dives.
 export function cameraClearance(x: number, z: number, dx: number, dz: number) {
   let fraction = 1
-  for (const w of [...walls, { left: -1.08, right: 1.08, back: HEART.z - 1.08, front: HEART.z + 1.08 }]) {
+  for (const w of lensObstacles) {
     const ax = (w.left - .12 - x) / (dx || 1e-8), bx = (w.right + .12 - x) / (dx || 1e-8)
     const az = (w.back - .12 - z) / (dz || 1e-8), bz = (w.front + .12 - z) / (dz || 1e-8)
     const near = Math.max(Math.min(ax, bx), Math.min(az, bz))
