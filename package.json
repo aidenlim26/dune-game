@@ -1,6 +1,6 @@
 {
   "name": "windscar",
-  "version": "13.0.0",
+  "version": "14.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -21,7 +21,7 @@
     "test:v9": "node tools/qa/v9.mjs",
     "test:v10": "node tools/qa/v10.mjs",
     "test:v11": "node tools/qa/v11.mjs",
-    "test:v13": "node tools/qa/v13.mjs",
+    "test:v14": "node tools/qa/v14.mjs",
     "test:v12": "node tools/qa/v12.mjs",
     "test:raid": "node tools/qa/raid.mjs"
   },

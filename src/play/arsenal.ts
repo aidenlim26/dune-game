@@ -4,9 +4,9 @@ import {
   type Material, type PerspectiveCamera, type Texture,
 } from 'three'
 import { dune, wardens, weapons, type Weapon } from '../command.ts'
-import type { Actor, Match } from '../shared.ts'
+import type { Match } from '../shared.ts'
 import { Assembly } from './caravan.ts'
-import { crest, saddle } from './approach.ts'
+import { saddle } from './approach.ts'
 
 const obsidian=0x211e1d, steel=0x494540, brass=0xbf8544, sand=0x947555
 const along=Math.PI/2
@@ -76,32 +76,25 @@ export function arsenal(root:Group,metal:Material,soft:Texture) {
     if(lit) mesh.setColorAt(mesh.count,color)
     mesh.count++
   }
-  return (m:Match,p:Actor,cam:PerspectiveCamera,pov:boolean,reduced:boolean) => {
+  return (m:Match,cam:PerspectiveCamera,reduced:boolean) => {
     const c=m.citadel!, t=m.time
     for(const mesh of batches) mesh.count=0
     shown.clear()
-    for(let id=0;id<c.guns.length;id++){
+    for(let id=1;id<c.guns.length;id++){
       const g=c.guns[id]
       if(!g || !g.raised) continue
-      const f=id ? m.actors[id] : p
+      const f=m.actors[id]
       if(!f.hp || f.action!=='idle') continue
       const worm=id<50 ? c.mounts[Math.floor(id/5)] : undefined
-      const lift=worm ? saddle(worm,t) : 0
-      if(lift && id) continue
-      const first=!id && pov, gun=guns[g.kind]
-      const yaw=id ? f.yaw : cam.rotation.y, pitch=id ? g.pitch : cam.rotation.x
+      if(worm && saddle(worm,t)) continue
+      const gun=guns[g.kind]
+      const yaw=f.yaw, pitch=g.pitch
       const kick=Math.max(0,1-(t-g.fired)/.115)**2
       const change=Math.sin(Math.PI*g.reload/weapons[g.kind].reload)
-      const floor=lift && worm ? dune(worm.x,worm.z)+lift*crest(worm,t) : dune(f.x,f.z)
-      if(first) {
-        stamp.position.set(.216,-.189-.13*change,-.38+.061*kick)
-          .applyQuaternion(cam.quaternion).add(cam.position)
-      } else {
-        stamp.position.set(f.x,floor+1.382-.075*lift,f.z)
-        pivot.set(.203,-change*.09,-.315+.056*kick)
-        stamp.rotation.set(pitch,yaw,0,'YXZ')
-        stamp.position.add(pivot.applyQuaternion(stamp.quaternion))
-      }
+      stamp.position.set(f.x,dune(f.x,f.z)+1.382,f.z)
+      pivot.set(.203,-change*.09,-.315+.056*kick)
+      stamp.rotation.set(pitch,yaw,0,'YXZ')
+      stamp.position.add(pivot.applyQuaternion(stamp.quaternion))
       stamp.rotation.set(pitch+.045*kick-.29*change,yaw,.48*change,'YXZ')
       draw(gun,1,1,1)
       muzzle[id].set(0,.01,g.kind==='flame'?-.73:-.81).applyQuaternion(stamp.quaternion).add(stamp.position)

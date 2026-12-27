@@ -1,4 +1,4 @@
-import { BREAKER_RADIUS, defences, dune, mounted, PAD, REARM, TOWER, type Citadel } from '../command.ts'
+import { BREAKER_RADIUS, canCall, defences, dune, mounted, PAD, TOWER, VENT_PERIOD, type Citadel } from '../command.ts'
 import type { Input, Position } from '../shared.ts'
 import type { Fighter, Notify } from './fighter.ts'
 import { clamp, heading } from './geometry.ts'
@@ -26,32 +26,75 @@ function beacon(player: Fighter, index: number) {
     z: TOWER.z + Math.cos(a) * 4.25 }
 }
 
-function launch(p: Fighter, c: Citadel, input: Input, now: number) {
-  const y = dune(p.x, p.z) + (mounted(c, 0) ? 4.53 : 1.53)
-  const sight = input.sight ?? { x: p.x, z: p.z, y, yaw: input.yaw, pitch: 0 }
-  const dir = ray(sight)
-  const hit = c.weak && aimed(sight, c.weak)
-  const start = { x: p.x + dir.x, y, z: p.z + dir.z }
-  const range = Math.hypot(TOWER.x - sight.x, TOWER.y - sight.y, TOWER.z - sight.z)
-  const end = hit ? c.weak! : {
-    x: sight.x + dir.x * range,
-    y: Math.max(.1, sight.y + dir.y * range),
-    z: sight.z + dir.z * range,
-  }
-  c.reload = REARM
-  c.rocket = { start, end, fired: now, duration: clamp(range / 141, .24, 1.27), hit: hit ? 'guns' : null }
-}
-
 export class Sentry {
-  private pulse = 0
+  private nextVent = VENT_PERIOD
+  private face = 0
   private nextBurst = 2
   private volley = 0
+  private readonly fired = new Set<number>()
   private readonly struck = new Set<number>()
 
-  constructor(private readonly c: Citadel & { launcher: boolean }, private readonly actors: Fighter[],
+  constructor(private readonly c: Citadel, private readonly actors: Fighter[],
     private readonly emit: Notify, private readonly random: () => number) {
-    this.pulse = Math.floor(random()*4)
-    c.weak = beacon(actors[0], this.pulse)
+    this.face = Math.floor(random()*4)
+    c.weak = beacon(actors[0], this.face)
+  }
+
+  // The commander spots a target. Two other seats can fire in parallel
+  // on their own, even while the commander is fighting or dismounting.
+  private crew(called: boolean) {
+    const { c, actors } = this
+    let best: Fighter | undefined, distance = Infinity
+    for (let i=1; i<50; i++) {
+      const a = actors[i]
+      if (c.guns[i]?.kind !== 'machine' || !a.hp || a.submerged || this.fired.has(i)) continue
+      if (!called && !mounted(c,i)) continue
+      const d = Math.hypot(a.x-actors[0].x, a.z-actors[0].z)
+      if (d < distance) { best=a; distance=d }
+    }
+    return best
+  }
+
+  private launch(now: number, target: Position, sight?: Sight) {
+    const { c } = this
+    const gunner = this.crew(!!sight)
+    if (!gunner && !sight) return
+    // An unmanned rack at the staging ridge keeps a last survivor's
+    // aimed order viable if every specialist has fallen.
+    const source = gunner?.id ?? -1
+    const mount = gunner && mounted(c,source)
+    const x = gunner?.x ?? -14, z = gunner?.z ?? 116
+    const y = mount ? dune(mount.x,mount.z)+4.53 : dune(x,z)+1.53
+    const hit = !sight || aimed(sight,target)
+    let end = target
+    if (sight && !hit) {
+      const dir = ray(sight)
+      const d = Math.hypot(TOWER.x-sight.x,TOWER.y-sight.y,TOWER.z-sight.z)
+      end = { x:sight.x+dir.x*d, y:Math.max(.1,sight.y+dir.y*d), z:sight.z+dir.z*d }
+    }
+    const yaw = heading(end.x-x,end.z-z)
+    const start = { x:x-Math.sin(yaw), y, z:z-Math.cos(yaw) }
+    const duration = clamp(Math.hypot(end.x-x,end.y-y,end.z-z)/141,.24,1.27)
+    this.fired.add(source)
+    c.rockets.push({ source, called:!!sight, start, end, fired:now, duration, hit })
+    this.emit({ type:'launch', source, ...start, yaw })
+  }
+
+  private salvo(input: Input, available: boolean, now: number) {
+    const { c } = this
+    if (!c.weak) return
+    const signal = input.signal || (mounted(c,0) && (input.cut || input.sweep))
+    if (available && signal && input.sight && canCall(c)) {
+      c.called = true
+      this.launch(now,c.weak,input.sight)
+    }
+    // The two rack crews reload through one vent. The aimed channel
+    // stays independent so a player can save a full cycle.
+    if (now + 1e-8 >= c.nextSalvo) {
+      c.nextSalvo += 2 * VENT_PERIOD
+      const count = Math.min(2,c.shield-c.rockets.filter(r=>r.hit).length)
+      for (let i=0; i<count; i++) this.launch(now,c.weak)
+    }
   }
 
   private sweep(now: number) {
@@ -115,7 +158,7 @@ export class Sentry {
       if (now - this.c.mounts[Math.floor(id / 5)].landedAt < LANDING || mounted(this.c, id)) continue
       if (f.ready && Math.hypot(f.x - PAD.x, f.z - PAD.z) <= 2.9) ready++
     }
-    b.progress = ready ? Math.min(1, b.progress + dt / 2.3) : 0
+    b.progress = ready ? Math.min(1, b.progress + dt / 1.6) : 0
     b.state = !alive ? 'failed' : !ready ? 'moving' : b.progress < 1 ? 'arming' : 'fired'
     if (b.state !== 'fired') return
     this.emit({ type: 'sabotage', source: b.ids[0], ...PAD, yaw: 0 })
@@ -124,52 +167,39 @@ export class Sentry {
   tick(dt: number, now: number, input: Input, available: boolean) {
     const { c, actors } = this
     const p = actors[0]
-    c.reload = Math.max(0, c.reload - dt)
-    const tuning = defences[p.difficulty]
-    // No empty field to wait on after a rout.
-    const cleared = c.recovering && !actors.some(f => f.id>=50 && f.id<80 && f.hp)
-    c.pulse = Math.max(0, Math.min(c.pulse,cleared ? 8 : Infinity) - dt)
-    if (!c.pulse && !c.rocket?.hit) {
-      if (c.weak) c.weak = null
-      else {
-        c.recovering = false
-        this.pulse = (this.pulse + 1 + Math.floor(this.random()*3)) % 4
-        c.weak = beacon(p, this.pulse)
-        this.emit({ type:'vent',source:-1, ...c.weak, yaw:p.yaw })
-      }
-      c.pulse = c.weak ? tuning.window : 3.4
+    // No shot or casualty can change the clock or consume a later vent.
+    if (now + 1e-8 >= this.nextVent) {
+      this.nextVent += VENT_PERIOD
+      this.fired.clear()
+      c.called = false
+      this.face = (this.face + 1 + Math.floor(this.random()*3)) % 4
+      c.weak = beacon(p, this.face)
+      this.emit({ type:'vent',source:-1, ...c.weak, yaw:p.yaw })
     }
-    if (available && c.launcher && !c.rocket && !c.reload && (input.cut || input.sweep)) {
-      launch(p, c, input, now)
-      this.emit({ type: 'launch', source: 0, ...c.rocket!.start, yaw: input.yaw })
-    }
-    const rocket = c.rocket
-    if (rocket && now - rocket.fired >= rocket.duration) {
-      c.rocket = null
-      c.impact = { ...rocket.end, at: now }
-      if (!rocket.hit) {
-        this.emit({ type: 'miss', source: 0, ...rocket.end, yaw: p.yaw })
-      }
-    }
+    const close = this.nextVent - VENT_PERIOD + defences[p.difficulty].window
+    if (now + 1e-8 >= close) c.weak = null
+    this.salvo(input,available,now)
     this.sabotage(dt,now)
-    if (rocket?.hit && !c.rocket) {
-      c.shield--
-      c.weak = null
-      if (c.shield) {
-        c.pulse = tuning.cycle
-        c.recovering = true
-        this.emit({ type: 'plate', source: 0, ...rocket.end, yaw: p.yaw })
+    c.pulse = (c.weak ? close : this.nextVent) - now
+    for (let i=c.rockets.length-1; i>=0; i--) {
+      const shot = c.rockets[i]
+      if (now-shot.fired < shot.duration) continue
+      c.rockets.splice(i,1)
+      c.impact = { ...shot.end, at:now }
+      const event = { source:shot.source, ...shot.end, yaw:p.yaw }
+      if (!shot.hit) this.emit({ type:'miss', ...event })
+      else if (--c.shield > 0) this.emit({ type:'plate', ...event })
+      else {
+        c.phase = 'breach'
+        c.brokenAt = now
+        c.burst = c.weak = null
+        c.rockets.length = 0
+        c.pulse = 0
+        if (c.burner?.state !== 'fired') c.burner = null
+        this.emit({ type:'rupture', source:shot.source, ...TOWER, yaw:p.yaw })
+        return
       }
     }
-    if (c.shield === 0) {
-      c.recovering = false
-      c.phase = 'breach'
-      c.brokenAt = now
-      c.launcher = false
-      c.burst = c.weak = c.rocket = null
-      c.pulse = c.reload = 0
-      if (c.burner?.state !== 'fired') c.burner = null
-      this.emit({ type: 'rupture', source: 0, ...TOWER, yaw: p.yaw })
-    } else this.sweep(now)
+    this.sweep(now)
   }
 }

@@ -1,4 +1,4 @@
-import type { Actor, Difficulty, Harvest, Position } from './shared.ts'
+import type { Actor, Difficulty, Position } from './shared.ts'
 
 // Shared metres in world space. The great doorway faces south (+Z).
 export const FRONT = -20, BACK = -84, GATE = 11, HALL = 24, WIDTH = 45, REAR = -94
@@ -7,18 +7,18 @@ export const TOWER = { x: 0, y: 37, z: -43 }
 export const THRONE = { x: 0, z: -75 }
 export const PAD = { x: -18, z: -13 }
 export const BREAKER_RADIUS = 1.8
-export const REARM = 1.55
 export const spawns = ['west', 'ridge', 'east'] as const
 export type Spawn = typeof spawns[number]
 export type Order = 'rally' | 'flank' | 'burner'
 
-// The sentry has to expose a fresh panel after a confirmed hit. A miss
-// simply rotates the vent. Damage, heat and remaining plates persist.
+// Openings are timed from the start of the assault. Even the longest
+// exposure leaves enough time for the last shot to land before the next.
+export const VENT_PERIOD = 4
 export const defences = {
-  recruit: { plates:3, window:4.2, cycle:71, salvo:5.1, warning:1.7 },
-  veteran: { plates:4, window:3.7, cycle:49, salvo:4.3, warning:1.5 },
-  master:  { plates:5, window:3.35,cycle:37, salvo:3.9, warning:1.35 },
-  legend:  { plates:5, window:3, cycle:37, salvo:3.45, warning:1.18 },
+  recruit: { plates:3, window:2.6, salvo:5.1, warning:1.7 },
+  veteran: { plates:4, window:2.4, salvo:4.3, warning:1.5 },
+  master:  { plates:5, window:2.2, salvo:3.9, warning:1.35 },
+  legend:  { plates:5, window:2,   salvo:3.45, warning:1.18 },
 } satisfies Record<Difficulty,object>
 
 // Hold back the two wings until the centre has committed. Reinforcements
@@ -28,7 +28,6 @@ export function mobilised(c: Citadel, file: number, t: number) {
   const stage = 1-c.shield/c.plates
   return t>=file*51 || (stage>=file/3 && t>=file*31)
 }
-export const VENT_BONUS = 2
 export const wardens = [80,84,88,92,96,97,98,99] as const
 export function guardDetail(actors: readonly Actor[]) {
   return wardens.filter(i => actors[i].hp > 0)
@@ -64,6 +63,16 @@ export interface Mount {
   /** Groups of five contiguous actors, starting at id * 5. */
   landedAt: number // -1 while mounted
 }
+export interface Breaker {
+  source: number
+  called: boolean
+  start: Position
+  end: Position
+  fired: number
+  duration: number
+  hit: boolean
+}
+
 export interface Citadel {
   phase: 'tower' | 'breach' | 'hall' | 'won' | 'lost'
   spawn: Spawn
@@ -73,15 +82,15 @@ export interface Citadel {
   pulse: number
   readonly plates: number
   shield: number
-  recovering: boolean
   /** Last damage taken by the player, in simulation seconds. */
   woundedAt: number
   weak: Position | null
-  launcher: boolean
-  guns: (Gun | null)[]
+  readonly guns: readonly (Gun | null)[]
   tracers: Tracer[]
-  reload: number
-  rocket: Harvest['rocket']
+  /** One aimed call per opening, independent of the riders' paired salvo. */
+  called: boolean
+  rockets: Breaker[]
+  nextSalvo: number
   /** Time and position of the last visible shield ripple. */
   impact: (Position & { at: number }) | null
   brokenAt: number
@@ -90,6 +99,11 @@ export interface Citadel {
   burner: null | { ids: number[]; progress: number; state: 'moving' | 'arming' | 'failed' | 'fired' }
   /** Actor 100 is a noncombatant in addition to the 50 defenders. */
   resolution: null | 'captured' | 'killed' | 'fallen'
+}
+
+export function canCall(c: Citadel) {
+  return c.phase === 'tower' && !!c.weak && !c.called &&
+    c.rockets.filter(r => r.hit).length < c.shield
 }
 
 export function dune(x: number, z: number) {

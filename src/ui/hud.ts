@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { guardDetail, weapons, VENT_BONUS, FRONT, REARM, THRONE, type Citadel } from '../command.ts'
+import { canCall, guardDetail, FRONT, THRONE, type Citadel } from '../command.ts'
 import { battlefield, warning } from './command-hud.ts'
 import { destinations } from '../campaign.ts'
 import type { CameraRig } from '../play/camera.ts'
@@ -100,11 +100,6 @@ export class Hud {
   private orders = node('orders')
   private rally = node('rally')
   private flank = node('flank')
-  private weapons = node('weapons')
-  private primary = node('primary')
-  private primaryLabel = node('primary-label')
-  private machine = node('machine')
-  private flame = node('flame')
   private burner = node('burner')
   private squad = node('squad')
   private task = node('task')
@@ -139,7 +134,6 @@ export class Hud {
     node('objective').classList.toggle('trial', mode === 'trial')
     this.task.hidden = mode !== 'training' && mode !== 'objective' && mode !== 'trial' && mode !== 'raid' && mode !== 'harvest' && mode !== 'citadel'
     this.orders.hidden = mode !== 'citadel'
-    this.weapons.hidden = mode !== 'citadel'
     this.terrain = army === 'heavy' ? 'Ash' : 'Sand'
     this.hidden = this.engaged = this.usedSand = false
     this.messageTime = this.parries = this.personal = this.incoming = this.hit = 0
@@ -166,9 +160,9 @@ export class Hud {
   onEvent(e: CombatEvent, match: Match) {
     const own = e.source === match.player.id
     const toPlayer = e.target === match.player.id
-    if (e.type === 'vent') this.message(match.citadel?.launcher ? 'Vent exposed' : 'Vent exposed  ·  R for launcher',1.35)
+    if (e.type === 'vent') this.message('Vent exposed',.75)
     if (e.type === 'plate') this.message('Shield hit  ·  '+match.citadel?.shield+' remaining',1.2)
-    if (e.type === 'miss') this.message('Miss  ·  Reloading', .8)
+    if (e.type === 'miss') this.message(match.citadel ? 'Missed the vent' : 'Miss  ·  Reloading', .8)
     if (e.type === 'rupture') this.message(match.citadel ? 'Sentry destroyed' : match.harvest?.disabled === 'guns' ? 'Artillery offline' : 'Barracks sealed', 1)
     if (e.type === 'feed') this.message(match.harvest?.openedBy ? 'Core exposed' : 'Power feed severed', .8)
     if (e.type === 'sabotage') this.message(match.citadel ? 'Burner planted  ·  Sweep power reduced' : 'Reactor critical', 1)
@@ -182,11 +176,6 @@ export class Hud {
         this.impactAngle=e.yaw+Math.PI
         this.incoming=.28
       }
-      if (own && e.damage) {
-        this.hit=.12
-        this.hitPos.set(e.x,e.y ?? 1.2,e.z)
-        this.lastKill=false
-      } else if (own && !e.damage) this.message('Shielded  ·  Use flame or blade',.65)
     }
     if (match.citadel || match.harvest || match.raid || this.mode === 'war' || this.mode === 'objective' || this.mode === 'rush') {
       const assist = this.assists.record(e, match)
@@ -224,8 +213,6 @@ export class Hud {
     }
     if (e.type === 'death' && own && !(match.citadel && e.target===100)) {
       this.personal++
-      if (match.citadel?.recovering && e.target!==undefined && e.target>=50 && e.target<80 && match.citadel.guns[e.target])
-        this.message('Gunner down  ·  Vent −'+VENT_BONUS+' s',1)
       this.hit = .26
       this.lastKill = true
     }
@@ -255,10 +242,6 @@ export class Hud {
     const clock = Math.floor(match.time/60)+':'+String(Math.floor(match.time%60)).padStart(2,'0')
     text(this.stage,'Fremen  '+friends+'   /   Sardaukar  '+foes+'   ·   '+clock)
     const tower = c.brokenAt<0, riding = c.mounts[0].landedAt<0
-    this.primary.classList.toggle('ordered',!c.guns[0])
-    this.machine.classList.toggle('ordered',c.guns[0]?.kind==='machine')
-    this.flame.classList.toggle('ordered',c.guns[0]?.kind==='flame')
-    text(this.primaryLabel,tower ? (c.launcher && !riding ? 'Knife' : 'Breaker') : 'Knife')
     this.rally.classList.toggle('ordered',c.order==='rally')
     this.flank.classList.toggle('ordered',c.order==='flank')
     const b = c.burner
@@ -271,16 +254,14 @@ export class Hud {
       text(this.mission,'Destroy the sentry')
       const plates = c.plates
       meter(this.progress,c.shield/plates)
-      text(this.cue, 'Shield '+c.shield+' / '+plates+'  ·  '+(warning(match,c) ? 'Incoming sweep  ·  Move clear' :
-        c.rocket?.hit ? 'Shield breaker in flight' : !c.weak ? 'Next vent in '+Math.ceil(c.pulse)+' s' :
-        !c.launcher ? 'R to equip the launcher' : 'Hit the yellow vent'))
-      if (riding && c.guns[0]) this.tip('LMB','Hold to fire   ·   R for breaker   ·   Space dismount')
-      else if (riding) this.tip('W / S','Speed or reverse   ·   A / D steer   ·   Shift brake   ·   Space dismount')
-      else if (c.recovering && c.pulse>6 && c.guns[0])
-        this.tip('LMB','Hunt enemy gunners to expose the vent sooner')
-      else if (c.guns[0]) this.tip('LMB','Hold to fire   ·   R for shield breaker')
-      else if (c.recovering) this.tip('4','Cover the advance while the vent cools')
-      else this.tip('R',c.launcher ? 'Draw your knife' : 'Raise the shield breaker')
+      const shots = c.rockets.length
+      const cue = warning(match,c) ? 'Incoming sweep  ·  Move clear' :
+        shots ? (shots===1 ? '1 breaker in flight' : shots+' breakers in flight') :
+        !c.weak ? 'Next vent in '+Math.ceil(c.pulse)+' s' :
+        c.called ? 'Shot called' : 'Aim at yellow for an extra shot'
+      text(this.cue, 'Shield '+c.shield+' / '+plates+'  ·  '+cue)
+      if (riding) this.tip('Space','Dismount   ·   Riders fire automatically')
+      else this.tip('LMB','Crysknife   ·   Riders fire automatically')
     } else if (c.phase==='breach' || p.z>FRONT) {
       text(this.mission,'Breach the hall')
       const d = Math.hypot(p.x,p.z-FRONT)
@@ -295,7 +276,7 @@ export class Hud {
         text(this.mission,'Break the royal guard')
         text(this.cue,live.length+' remaining  ·  Blades pierce their shields')
         meter(this.progress,1-live.length/8)
-        this.tip('1','Rally your fighters   ·   5 burns through shields')
+        this.tip('1','Rally your fighters   ·   Strike with your crysknife')
         return
       }
       const d = Math.hypot(p.x-THRONE.x,p.z-THRONE.z)
@@ -322,27 +303,18 @@ export class Hud {
       text(this.stage, stageName(match, this.mode))
       text(this.mission, objective(match, this.mode))
     }
-    const gun=c?.guns[0]
-    if (gun) {
-      const spec=weapons[gun.kind]
-      this.abilityKey.classList.add('mouse-key')
-      this.ability.classList.toggle('cooling',gun.reload>0)
-      text(this.abilityKey,'LMB')
-      text(this.abilityName,spec.name)
-      this.charge.style.strokeDasharray='100'
-      this.charge.style.strokeDashoffset=String(100*(gun.reload ? gun.reload/spec.reload : 1-gun.rounds/spec.capacity))
-      text(this.ready,gun.reload ? 'Reload  '+gun.reload.toFixed(1)+' s' :
-        gun.kind==='machine' ? gun.rounds+' / '+spec.capacity : Math.ceil(100*gun.rounds/spec.capacity)+'% fuel')
-      return
-    }
-    if (c?.launcher || (c && c.mounts[0].landedAt<0)) {
-      this.abilityKey.classList.toggle('mouse-key', !!c.launcher)
-      this.ability.classList.toggle('cooling', c.reload>0)
-      text(this.abilityKey,c.launcher ? 'LMB' : '↧')
-      text(this.abilityName,c.launcher ? 'Shield breaker' : 'Dismount')
+    if (c && (c.brokenAt<0 || c.mounts[0].landedAt<0)) {
+      const riding = c.mounts[0].landedAt<0
+      const tower = c.brokenAt<0
+      const available = canCall(c)
+      this.abilityKey.classList.toggle('mouse-key', tower && riding)
+      this.ability.classList.toggle('cooling', tower && !available)
+      text(this.abilityKey,tower ? riding ? 'LMB' : '4' : '↧')
+      text(this.abilityName,tower ? 'Call extra shot' : 'Dismount')
       this.charge.style.strokeDasharray = '100'
-      this.charge.style.strokeDashoffset = String(100*c.reload/REARM)
-      text(this.ready,!c.launcher ? 'Space' : c.reload>0 ? c.reload.toFixed(1)+' s' : 'Ready')
+      this.charge.style.strokeDashoffset = '0'
+      text(this.ready,!tower ? 'Space' : available ? 'Aim at vent' :
+        !c.weak ? c.pulse.toFixed(1)+' s' : c.called ? 'Called' : 'Inbound')
       return
     }
     const h = match.harvest

@@ -1,5 +1,5 @@
 import { Vector3, type PerspectiveCamera } from 'three'
-import { BACK, BREAKER_RADIUS, guardDetail, FRONT, GATE, HALL, PAD, REAR, THRONE, TOWER, WIDTH, type Citadel } from '../command.ts'
+import { BACK, BREAKER_RADIUS, canCall, guardDetail, FRONT, GATE, HALL, PAD, REAR, THRONE, TOWER, WIDTH, type Citadel } from '../command.ts'
 import { aimed } from '../combat/sentry.ts'
 import { clamp, heading, signedAngle } from '../combat/geometry.ts'
 import type { Match } from '../shared.ts'
@@ -117,10 +117,11 @@ export function battlefield(g: Ink, m: Match, c: Citadel, cam: PerspectiveCamera
   const d = Math.hypot(p.x-x,p.z-z)
   if (c.resolution || (!tower && (d<3.4 || m.time-c.brokenAt<1.05))) return
   const {position,rotation} = cam
-  const on = c.weak && c.launcher && aimed({x:position.x,y:position.y,z:position.z,yaw:rotation.y,pitch:rotation.x}, c.weak)
+  const on = c.weak && canCall(c) && aimed({x:position.x,y:position.y,z:position.z,yaw:rotation.y,pitch:rotation.x}, c.weak)
   const u = Math.min(unit,w/435)
-  const label = tower ? c.rocket?.hit ? 'Incoming' : !c.weak ? 'Vent  ·  '+Math.ceil(c.pulse)+' s' :
-    on && c.reload<=0 ? 'Fire' : 'Sentry  ·  '+c.pulse.toFixed(1)+' s'
+  const label = tower ? !c.weak ? 'Vent  ·  '+Math.ceil(c.pulse)+' s' :
+    on ? (c.mounts[0].landedAt<0 ? 'LMB' : '4')+'  ·  Call shot' :
+    !canCall(c) ? (c.rockets.length ? 'Inbound' : 'Called') : 'Sentry  ·  '+c.pulse.toFixed(1)+' s'
     : (nearest ? 'Royal guard' : inside ? 'Emperor' : behind ? 'South approach' : 'Gate') + '  ·  ' + Math.ceil(d) + ' m'
   focus.set(x,y,z).project(cam)
   const turn = signedAngle(heading(x-p.x,z-p.z) - rotation.y)

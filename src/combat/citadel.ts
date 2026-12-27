@@ -1,4 +1,4 @@
-import { BACK, defences, guardDetail, HALL, PAD, THRONE, VENT_BONUS, type Citadel, type Spawn } from '../command.ts'
+import { BACK, defences, guardDetail, HALL, PAD, THRONE, type Citadel, type Spawn } from '../command.ts'
 import type { CombatEvent, Difficulty, Input, Match, Rank } from '../shared.ts'
 import { Controller } from './controller.ts'
 import { Fireteam, loadout } from './fireteam.ts'
@@ -16,7 +16,7 @@ export class CitadelMatch implements Match {
   readonly actors: Fighter[] = []
   readonly events: CombatEvent[] = []
   readonly player: Fighter
-  readonly citadel: Citadel & { launcher: boolean }
+  readonly citadel: Citadel
   readonly waves = 3
   get wave() { return this.citadel.brokenAt < 0 ? 1 : this.entered ? 3 : 2 }
   time = 0
@@ -34,10 +34,6 @@ export class CitadelMatch implements Match {
     if (event.type === 'death' && event.target !== undefined && event.target < 100) {
       this.ranks.fallen(event.target)
       if (event.target >= 50) this.kills++
-      const c=this.citadel
-      if (c.recovering && event.source===0 && event.target>=50 && event.target<80 && c.guns[event.target]) {
-        c.pulse = Math.max(0,c.pulse-VENT_BONUS)
-      }
     }
   }
   private readonly controller = new Controller(this.emit)
@@ -46,8 +42,8 @@ export class CitadelMatch implements Match {
   constructor(difficulty: Difficulty, random: () => number, spawn: Spawn = 'west') {
     this.citadel = {
       spawn, mounts: deploy(spawn), order: 'rally', phase: 'tower', pulse: defences[difficulty].window,
-      plates: defences[difficulty].plates, shield: defences[difficulty].plates, recovering: false, woundedAt: -20, weak: null, reload: 0,
-      launcher: true, guns:loadout(), tracers:[], rocket: null, impact: null, brokenAt: -1, burst: null, burner: null, resolution: null,
+      plates: defences[difficulty].plates, shield: defences[difficulty].plates, woundedAt: -20, weak: null, called: false, nextSalvo: 1,
+      guns:loadout(), tracers:[], rockets: [], impact: null, brokenAt: -1, burst: null, burner: null, resolution: null,
     }
     const skill = SKILL[difficulty]
     for (let id = 0; id < 100; id++) {
@@ -64,7 +60,7 @@ export class CitadelMatch implements Match {
       const armour = difficulty==='veteran' ? 1.07 : skill.hp
       const hp = !id ? 220 : Math.round(base * (1 + .12 * rank) * (rider ? 1 : armour))
       // Higher settings should never buff the player's entire army.
-      const damage = rider ? .24 : escort ? .68 : inner ? .46 : .35
+      const damage = rider ? .29 : escort ? .68 : inner ? .46 : .35
       const force = !id ? 1 : damage * (1 + .07 * rank) / ROLE[kind].damage
       const f = new Fighter(id, kind, x, z, Math.PI, difficulty, this.emit, { rank, hp, force }, undefined, this.constrain)
       if (inner) f.drill = 1
@@ -160,9 +156,7 @@ export class CitadelMatch implements Match {
     }
     const walking = !riding && (c.spawn === 'ridge' || this.time - c.mounts[0].landedAt >= LANDING)
     const tower = c.brokenAt < 0
-    const switching = !!c.guns[0]
-    this.fire.update(dt,this.time,input)
-    const armed = !!c.guns[0] || c.launcher
+    this.fire.update(dt,this.time)
     const ground = this.ground
     ground.length = 0
     for (let i = 0; i < 100; i++) {
@@ -173,16 +167,12 @@ export class CitadelMatch implements Match {
       }
       if (!f.hp && f.elapsed >= 2) continue
       ground.push(f)
-      f.begin(dt, !i && input.holdCut && !armed, true)
+      f.begin(dt, !i && input.holdCut, true)
     }
     if (walking && p.hp) {
       const capture = input.kick && !tower && Math.hypot(p.x - THRONE.x, p.z - THRONE.z) <= 2.25
-      this.controller.tick(dt, {
-        ...input, kick: input.kick && !capture, collar: !tower && !switching && !armed && input.collar,
-        cut: !armed && input.cut, sweep: !armed && input.sweep, holdCut: !armed && input.holdCut,
-      }, p, ground)
+      this.controller.tick(dt, { ...input, kick: input.kick && !capture }, p, ground)
     }
-    if (p.hp && (riding || walking)) this.fire.trigger(this.time,input)
     for (const f of ground) {
       if (f.hp && f.id && !this.fire.cover(dt,this.time,f)) this.ranks.tick(dt, c, this.time, f)
     }
@@ -190,7 +180,8 @@ export class CitadelMatch implements Match {
     for (const f of ground) f.integrate(dt)
     this.ranks.contact(dt, ground, this.emit)
     if (p.hp && tower) {
-      this.sentry.tick(dt, this.time, input, riding || (walking && p.ready))
+      // A squad order needs line of sight, independent of the knife's recovery.
+      this.sentry.tick(dt, this.time, input, riding || (walking && !p.submerged))
       if (c.brokenAt >= 0) this.waveTime = 0
     }
     if (!p.hp) this.finish('fallen')

@@ -31,9 +31,9 @@ const briefings = {
 
 const notes: Record<string, string> = {
   assault: 'Lead 50 Fremen against the Sardaukar. Take the imperial command post.',
-  west: 'Ride with the west wing. Send five fighters to weaken sentry fire. Hit each vent with the launcher.',
-  ridge: 'Start on foot. Hit the yellow vent, then use 4 for a machine gun or 5 for a flamethrower.',
-  east: 'Sweep around the base on a worm. Shoot each vent between sweeps. Use 4 to cover your squad.',
+  west: 'Ride with the west wing. Riders fire in pairs. Aim at yellow and left-click to call an extra shot.',
+  ridge: 'Start on foot with your crysknife. Riders fire automatically. Aim at yellow and press 4 for an extra shot.',
+  east: 'Circle the east flank. Your riders attack the sentry. Aim at yellow and left-click for an extra shot.',
   harvest: 'Ride a sandworm, break the shield and sabotage the spice harvester.',
   raid: 'Ambush the convoy with two riders. Face the captain alone.',
   custom: 'Return to Harvester Run, the convoy raid or the original arena battles.',
@@ -339,7 +339,7 @@ export class Menu {
           match.harvest.disabled === 'barracks' ? 'Hit the right emitter to silence the guns.' : 'Hit the left emitter to face fewer guards.')
         const assault = match.citadel && (match.citadel.resolution === 'captured' ? 'The Emperor is in custody.' :
           match.citadel.resolution === 'killed' ? 'The Emperor has fallen.' :
-          match.citadel.brokenAt < 0 ? 'Press 3 to weaken sweeps. Keep moving and hit each yellow vent.' : 'Press 1 to call your fighters together.')
+          match.citadel.brokenAt < 0 ? 'Evade sweeps while riders fire. Aim at yellow and press 4 for an extra shot.' : 'Press 1 to call your fighters together.')
         const cause = assault || report || match.objective?.reason || match.lesson?.feedback ||
           (route === 'riders' ? 'You freed the riders.' : route === 'relay' ? 'You silenced the relay.' : '')
         node('result-cause').hidden = !cause
