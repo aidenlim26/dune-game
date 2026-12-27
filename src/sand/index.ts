@@ -1,3 +1,4 @@
+import { mounted, dune } from '../command.ts'
 import { wingPosition } from '../combat/basin.ts'
 import { MathUtils, Vector3 } from 'three'
 import type { Camera, Object3D, Scene } from 'three'
@@ -201,8 +202,10 @@ export function createSand(scene: Scene) {
       }
       for (const a of match.actors) {
         if (riding && a.kind === 'rider') continue
+        if (match.citadel && (mounted(match.citadel,a.id) || a.id === 100 || a.z < -21 ||
+            (a.x-eye.x)**2+(a.z-eye.z)**2 > 18**2 || Math.abs(dune(a.x,a.z)) > .15)) continue
         const track = trackFor(a)
-        if (!track.joints) track.joints = findContacts(scene, a)
+        if (match.citadel || !track.joints) track.joints = findContacts(scene, a)
         const previous = track.gait.gait
         if (!track.joints) track.gait.advance(a, dt)
         const distanceSq = (a.x - eye.x) ** 2 + (a.z - eye.z) ** 2

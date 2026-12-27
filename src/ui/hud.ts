@@ -1,4 +1,6 @@
 import { Vector3 } from 'three'
+import { FRONT, REARM, THRONE, type Citadel } from '../command.ts'
+import { battlefield, warning } from './command-hud.ts'
 import { destinations } from '../campaign.ts'
 import type { CameraRig } from '../play/camera.ts'
 import type { Preferences } from '../play/preferences.ts'
@@ -95,6 +97,11 @@ export class Hud {
   private ability = node('ability')
   private charge = document.querySelector<SVGCircleElement>('#cool')!
   private mission = node('mission')
+  private orders = node('orders')
+  private rally = node('rally')
+  private flank = node('flank')
+  private burner = node('burner')
+  private squad = node('squad')
   private task = node('task')
   private progress = node('task-progress')
   private cue = node('task-cue')
@@ -125,7 +132,8 @@ export class Hud {
     this.mode = mode
     this.assists.clear()
     node('objective').classList.toggle('trial', mode === 'trial')
-    this.task.hidden = mode !== 'training' && mode !== 'objective' && mode !== 'trial' && mode !== 'raid' && mode !== 'harvest'
+    this.task.hidden = mode !== 'training' && mode !== 'objective' && mode !== 'trial' && mode !== 'raid' && mode !== 'harvest' && mode !== 'citadel'
+    this.orders.hidden = mode !== 'citadel'
     this.terrain = army === 'heavy' ? 'Ash' : 'Sand'
     this.hidden = this.engaged = this.usedSand = false
     this.messageTime = this.parries = this.personal = this.incoming = this.hit = 0
@@ -153,10 +161,15 @@ export class Hud {
     const own = e.source === match.player.id
     const toPlayer = e.target === match.player.id
     if (e.type === 'miss') this.message('Miss  ·  Reloading', .8)
-    if (e.type === 'rupture') this.message(match.harvest?.disabled === 'guns' ? 'Artillery offline' : 'Barracks sealed', 1)
+    if (e.type === 'rupture') this.message(match.citadel ? 'Sentry destroyed' : match.harvest?.disabled === 'guns' ? 'Artillery offline' : 'Barracks sealed', 1)
     if (e.type === 'feed') this.message(match.harvest?.openedBy ? 'Core exposed' : 'Power feed severed', .8)
-    if (e.type === 'sabotage') this.message('Reactor critical', 1)
-    if (match.harvest || match.raid || this.mode === 'war' || this.mode === 'objective' || this.mode === 'rush') {
+    if (e.type === 'sabotage') this.message(match.citadel ? 'Stone burner armed' : 'Reactor critical', 1)
+    if (e.type === 'shell' && toPlayer) {
+      this.incoming = .42
+      this.impactAngle = e.yaw + Math.PI
+      if (match.citadel) this.message('Sentry hit')
+    }
+    if (match.citadel || match.harvest || match.raid || this.mode === 'war' || this.mode === 'objective' || this.mode === 'rush') {
       const assist = this.assists.record(e, match)
       if (assist) this.message(assist, 1.1)
     }
@@ -198,7 +211,7 @@ export class Hud {
   }
 
   private tip(key = '', label = '') {
-    if (!this.prefs.hints && this.mode === 'harvest') key = label = ''
+    if (!this.prefs.hints && (this.mode === 'harvest' || this.mode === 'citadel')) key = label = ''
     if (this.hintKey === key + label) return
     this.hintKey = key + label
     if (!label) {
@@ -210,6 +223,50 @@ export class Hud {
     this.hint.replaceChildren(kbd, label)
   }
 
+  private commands(match: Match, c: Citadel) {
+    const p = match.player
+    let friends = 0, foes = 0
+    for (const a of match.actors) {
+      if (!a.hp || a.id===100) continue
+      if (a.id<50) friends++
+      else foes++
+    }
+    text(this.stage,'Fremen  '+friends+'   /   Sardaukar  '+foes)
+    const tower = c.brokenAt<0, riding = c.mounts[0].landedAt<0
+    this.rally.classList.toggle('ordered',c.order==='rally')
+    this.flank.classList.toggle('ordered',c.order==='flank')
+    const b = c.burner
+    this.burner.hidden = !tower
+    this.burner.classList.toggle('ordered',!!b && b.state!=='failed')
+    text(this.squad, !b ? 'Stone burner' : b.state==='failed' ? 'Send another squad' :
+      b.state==='arming' ? 'Arming '+Math.round(b.progress*100)+'%' :
+      'Burner  ·  '+b.ids.filter(i => match.actors[i].hp>0).length+' moving')
+    if (tower) {
+      text(this.mission,'Destroy the sentry')
+      meter(this.progress,c.weak ? c.pulse/4.2 : 1-c.pulse/1.2)
+      text(this.cue,warning(match,c) ? 'Incoming sweep  ·  Move clear' :
+        !c.launcher ? 'Equip the launcher with R' : c.rocket?.hit ? 'Shield breaker in flight' :
+        c.weak ? 'Shoot the yellow light before it fades' : 'Watch the tower for the next light')
+      if (riding) this.tip('W / S','Speed up or reverse   ·   A / D steer   ·   Space dismount')
+      else this.tip('R',c.launcher ? 'Draw your knife' : 'Raise the shield breaker')
+    } else if (c.phase==='breach' || p.z>FRONT) {
+      text(this.mission,'Breach the hall')
+      const d = Math.hypot(p.x,p.z-FRONT)
+      meter(this.progress,1-d/135)
+      text(this.cue, 'South gate  ·  '+Math.ceil(d)+' m')
+      if (riding) this.tip('Space','Dismount to enter the gate')
+      else this.tip('Hold Z','Dive under the line')
+    } else {
+      const d = Math.hypot(p.x-THRONE.x,p.z-THRONE.z)
+      text(this.mission, c.resolution==='captured' ? 'Emperor captured' :
+        c.resolution==='killed' ? 'Emperor slain' : 'Capture or kill the Emperor')
+      meter(this.progress,1-d/55)
+      text(this.cue,d<=2.25 ? 'F to capture  ·  Strike to kill' : 'Reach the throne  ·  '+Math.ceil(d)+' m')
+      if (d<9) this.tip('F','Capture at close range')
+      else this.tip('2','Split the line on both flanks')
+    }
+  }
+
   private indicators(match: Match) {
     const p = match.player
     const waiting = match.waveTime < 0
@@ -218,8 +275,22 @@ export class Hud {
     meter(this.hurt, r)
     meter(this.stamina, p.stamina / p.maxStamina)
     text(this.hp, String(Math.ceil(p.hp)))
-    text(this.stage, stageName(match, this.mode))
-    text(this.mission, objective(match, this.mode))
+    const c = match.citadel
+    if (c) this.commands(match,c)
+    else {
+      text(this.stage, stageName(match, this.mode))
+      text(this.mission, objective(match, this.mode))
+    }
+    if (c?.launcher || (c && c.mounts[0].landedAt<0)) {
+      this.abilityKey.classList.toggle('mouse-key', !!c.launcher)
+      this.ability.classList.toggle('cooling', c.reload>0)
+      text(this.abilityKey,c.launcher ? 'LMB' : '↧')
+      text(this.abilityName,c.launcher ? 'Shield breaker' : 'Dismount')
+      this.charge.style.strokeDasharray = '100'
+      this.charge.style.strokeDashoffset = String(100*c.reload/REARM)
+      text(this.ready,!c.launcher ? 'Space' : c.reload>0 ? c.reload.toFixed(1)+' s' : 'Ready')
+      return
+    }
     const h = match.harvest
     const mounted = h?.phase === 'ride'
     text(this.abilityKey, mounted ? 'LMB' : 'Z')
@@ -241,6 +312,7 @@ export class Hud {
     this.charge.style.strokeDashoffset = String(offset)
     text(this.ready, travel ? travel.remaining.toFixed(1) + ' s' : cooldown > 0 ? cooldown.toFixed(1) + ' s' : p.stamina < 18 ? 'Low stamina' : 'Ready')
     if (h) return this.raidCue(h, p)
+    if (c) return
     const champion = match.raid?.phase === 'captain' ? match.actors.find(a => a.kind === 'captain') : null
     if (match.raid) node('objective').classList.toggle('trial', !!champion)
     if (this.mode === 'trial' || champion) {
@@ -460,6 +532,7 @@ export class Hud {
   }
 
   private waypoint(match: Match, rig: CameraRig) {
+    if (match.citadel) return battlefield(this.ctx,match,match.citadel,rig.camera,this.width,this.height,this.unit)
     if (match.harvest) return this.harvestPath(match.harvest, match.player, rig)
     if (match.raid?.phase === 'choice') return this.routes(match.raid, match.player, rig)
     const goal = match.objective
@@ -688,6 +761,8 @@ export class Hud {
     this.indicators(match)
     this.ctx.clearRect(0, 0, this.width, this.height)
     for (const actor of match.actors) {
+      if (match.citadel && (actor.id===100 || match.citadel.mounts[0].landedAt<0 ||
+          (actor.x-match.player.x)**2+(actor.z-match.player.z)**2 > (actor.id<50 ? 29 : 81))) continue
       if (companion(actor)) {
         if (match.harvest && (match.harvest.phase === 'ride' || match.time - match.harvest.landedAt < .59)) continue
         const runner = match.support?.ally === actor.id || match.objective?.squad.includes(actor.id)

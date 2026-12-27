@@ -186,7 +186,7 @@ export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: 
   }
 
   return {
-    root, head: body.joint.head, viewModel, bladeBase: blade.base, bladeTip: blade.tip, viewBase: view?.base, viewTip: view?.tip,
+    root, head: body.joint.head, chest: body.joint.chest, viewModel, bladeBase: blade.base, bladeTip: blade.tip, viewBase: view?.base, viewTip: view?.tip,
     update, ride, setDistant, releasePatterns, dispose,
     kneel(dt: number, time: number) {
       kneel(body, time + offset * 4)
