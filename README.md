@@ -1,12 +1,16 @@
 # Windscar · The Salt Pass
 
-A single-player melee game on three worlds. Lead eleven riders across sunlit dunes, an ash field or a flooded volcanic shore. Break the line with a curved blade, turn a parry into a counter or dive under the defenders. Windscar runs locally with Three.js, TypeScript and WebGL 2. After the first build, you can play offline.
+A single-player melee game on three worlds. Command a 50-strong assault on a desert fortress or lead eleven riders across an ash field, sunlit dunes or a flooded volcanic shore. Break the line with a curved blade, turn a parry into a counter or dive under the defenders. Windscar runs locally with Three.js, TypeScript and WebGL 2. After the first build, you can play offline.
 
 ![Windscar main menu and the rider in the Salt Pass](media/Windscar.jpg)
 
-## [Play V11 online](https://windscar.vercel.app/)
+## [Play V12 online](https://windscar.vercel.app/)
 
-**Play raid** starts [Harvester Run](docs/V11.md). Ride a sandworm into a 120-metre basin. Aim at the left ring to cut reinforcements or the right ring to silence the guns. Fight through the gate, defeat the captain or cut both power feeds, then slash the reactor and get clear in 14 seconds.
+Choose **[Imperial assault](docs/V12.md)** to lead 50 Fremen against 50 Sardaukar on Arrakis. Ride in from the west or east or start on foot at South ridge. Shoot the sentry's yellow light or press **3** to send a stone burner squad. Enter the south gate and fight through the sword ranks. Use **F** at the throne to capture the Emperor, or strike him with your blade.
+
+![The sentry above the imperial command post seen from the lead worm](media/ImperialAssault.jpg)
+
+**Custom games → [Harvester Run](docs/V11.md)** opens the previous mission. Ride a sandworm into a 120-metre basin. Aim at the left ring to cut reinforcements or the right ring to silence the guns. Fight through the gate, defeat the captain or cut both power feeds, then slash the reactor and get clear in 14 seconds.
 
 ![The three riders approaching the shielded spice harvester](media/Harvester.jpg)
 
@@ -63,8 +67,12 @@ The [battle rules](docs/War.md) cover all 24 active fighters. Line soldiers, vet
 
 | Action | Input |
 | --- | --- |
-| Steer a worm and adjust approach speed | A / D and W / S |
-| Aim and fire at an amber emitter while mounted | Mouse and left click |
+| Steer a worm and adjust speed | A / D and W / S |
+| Brake, dismount in Imperial assault | Shift alone, Space |
+| Aim and fire at the yellow light | Mouse and left click |
+| Switch launcher and knife on foot while the sentry is active | R |
+| Rally, flank, dispatch stone burner team | 1, 2, 3 |
+| Arrest the Emperor | F within 2.25 m |
 | Move in any direction, sprint | W A S D, Shift |
 | Aim, look around without changing direction | Mouse, hold Alt or Option in third person |
 | Cut, link a return cut, charge a heavy attack | Left click, click again, hold left |
@@ -90,7 +98,7 @@ Choose **Controls → Move viewer** to study the sweep, reverse grip and high cu
 
 **Duel** lets you face a sentinel, ironclad or blade captain. Under **Custom games**, **The Salt Pass** has three waves and five opponents. **Gauntlet** has eight waves and eighteen opponents. The arrows beside Difficulty change the next encounter.
 
-After a lethal finish, select **Watch last exchange** on the result screen for a cinematic replay. Drag to orbit, scroll to zoom, press Space to pause, or press the right arrow to advance one simulation tick. The diamond marks the lethal contact. Replay controls include quarter, half and normal speed. H hides the overlay. Escape returns to the result.
+In encounters with replay, select **Watch last exchange** after a lethal finish on the result screen for a cinematic replay. Drag to orbit, scroll to zoom, press Space to pause, or press the right arrow to advance one simulation tick. The diamond marks the lethal contact. Replay controls include quarter, half and normal speed. H hides the overlay. Escape returns to the result.
 
 | Sand ambush | First-person guard |
 | --- | --- |
@@ -120,7 +128,7 @@ A basic cut takes 170 ms to reach the active phase, down from 235 ms. The whole 
 
 Veteran is the default. Guards can work around the player's sides. Ironclads brace, and the captain can feint or counter repeated attacks. Recruit gives more time to react. Master shortens the warning.
 
-Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3), [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4), [V4 and V5](https://github.com/aidenlim26/dune-game/compare/V4...V5), [V5 and V6](https://github.com/aidenlim26/dune-game/compare/V5...V6), [V6 and V7](https://github.com/aidenlim26/dune-game/compare/V6...V7), [V7 and V8](https://github.com/aidenlim26/dune-game/compare/V7...V8), [V8 and V9](https://github.com/aidenlim26/dune-game/compare/V8...V9), [V9.1 and V10](https://github.com/aidenlim26/dune-game/compare/V9.1...V10) or [V10 and V11](https://github.com/aidenlim26/dune-game/compare/V10...V11).
+Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3), [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4), [V4 and V5](https://github.com/aidenlim26/dune-game/compare/V4...V5), [V5 and V6](https://github.com/aidenlim26/dune-game/compare/V5...V6), [V6 and V7](https://github.com/aidenlim26/dune-game/compare/V6...V7), [V7 and V8](https://github.com/aidenlim26/dune-game/compare/V7...V8), [V8 and V9](https://github.com/aidenlim26/dune-game/compare/V8...V9), [V9.1 and V10](https://github.com/aidenlim26/dune-game/compare/V9.1...V10), [V10 and V11](https://github.com/aidenlim26/dune-game/compare/V10...V11) or [V11 and V12](https://github.com/aidenlim26/dune-game/compare/V11...V12).
 
 ## Inside the build
 
@@ -133,7 +141,7 @@ Each version on [main](https://github.com/aidenlim26/dune-game) integrates featu
 - [Blade craft](docs/Blade.md), [armor](docs/Harness.md), [cloth](docs/Mantle.md) and [materials](docs/Materials.md)
 - [Image clarity](docs/Clarity.md), [sound](tools/sound/README.md), [background battle](tools/battlefield/README.md) and [texture credits](public/world/CREDITS.md)
 
-Windscar uses hand-built geometry, original movement, three arenas and a separate extraction basin. The V5 costumes adapt the supplied reference images. World names identify the film references. The game uses local CC0 ground and rock maps, generated nonmusical sound effects, Three.js, and the Marcellus and Barlow Semi Condensed fonts. See [third-party licenses](public/credits). Reference footage is linked for study only.
+Windscar uses hand-built geometry, original movement, three arenas, an extraction basin and the imperial command post. The V5 costumes adapt the supplied reference images. World names identify the film references. The game uses local CC0 ground and rock maps, generated nonmusical sound effects, Three.js, and the Marcellus and Barlow Semi Condensed fonts. See [third-party licenses](public/credits). Reference footage is linked for study only.
 
 ## Verify
 
@@ -145,6 +153,7 @@ npm run test:v7
 npm run test:v9
 npm run test:v10
 npm run test:v11
+npm run test:v12
 npm run test:raid
 node --import tsx tools/qa/arena.ts
 node tools/qa/worlds.mjs low
