@@ -4,9 +4,13 @@ A single-player melee game on three worlds. Lead eleven riders across sunlit dun
 
 ![Windscar main menu and the rider in the Salt Pass](media/Windscar.jpg)
 
-## [Play V10 online](https://windscar.vercel.app/)
+## [Play V11 online](https://windscar.vercel.app/)
 
-**Play raid** drops you into [The Ambush](docs/V10.md) with two riders. Defeat the convoy guards, then make a choice with your blade. Cut the bindings under the green flag to gain two allies against four defenders, or destroy the relay to fight just two defenders alone. Both routes end with a solo captain duel.
+**Play raid** starts [Harvester Run](docs/V11.md). Ride a sandworm into a 120-metre basin. Aim at the left ring to cut reinforcements or the right ring to silence the guns. Fight through the gate, defeat the captain or cut both power feeds, then slash the reactor and get clear in 14 seconds.
+
+![The three riders approaching the shielded spice harvester](media/Harvester.jpg)
+
+**Custom games → [The Ambush](docs/V10.md)** takes you back to the convoy with two riders. Defeat the convoy guards, then make a choice with your blade. Cut the bindings under the green flag to gain two allies against four defenders, or destroy the relay to fight just two defenders alone. Both routes end with a solo captain duel.
 
 ![The convoy approaching the pass with the two captives on the left and a signal relay on the right](media/Raid.jpg)
 
@@ -59,6 +63,8 @@ The [battle rules](docs/War.md) cover all 24 active fighters. Line soldiers, vet
 
 | Action | Input |
 | --- | --- |
+| Steer a worm and adjust approach speed | A / D and W / S |
+| Aim and fire at an amber emitter while mounted | Mouse and left click |
 | Move in any direction, sprint | W A S D, Shift |
 | Aim, look around without changing direction | Mouse, hold Alt or Option in third person |
 | Cut, link a return cut, charge a heavy attack | Left click, click again, hold left |
@@ -114,7 +120,7 @@ A basic cut takes 170 ms to reach the active phase, down from 235 ms. The whole 
 
 Veteran is the default. Guards can work around the player's sides. Ironclads brace, and the captain can feint or counter repeated attacks. Recruit gives more time to react. Master shortens the warning.
 
-Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3), [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4), [V4 and V5](https://github.com/aidenlim26/dune-game/compare/V4...V5), [V5 and V6](https://github.com/aidenlim26/dune-game/compare/V5...V6), [V6 and V7](https://github.com/aidenlim26/dune-game/compare/V6...V7), [V7 and V8](https://github.com/aidenlim26/dune-game/compare/V7...V8), [V8 and V9](https://github.com/aidenlim26/dune-game/compare/V8...V9) or [V9.1 and V10](https://github.com/aidenlim26/dune-game/compare/V9.1...V10).
+Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3), [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4), [V4 and V5](https://github.com/aidenlim26/dune-game/compare/V4...V5), [V5 and V6](https://github.com/aidenlim26/dune-game/compare/V5...V6), [V6 and V7](https://github.com/aidenlim26/dune-game/compare/V6...V7), [V7 and V8](https://github.com/aidenlim26/dune-game/compare/V7...V8), [V8 and V9](https://github.com/aidenlim26/dune-game/compare/V8...V9), [V9.1 and V10](https://github.com/aidenlim26/dune-game/compare/V9.1...V10) or [V10 and V11](https://github.com/aidenlim26/dune-game/compare/V10...V11).
 
 ## Inside the build
 
@@ -127,7 +133,7 @@ Each version on [main](https://github.com/aidenlim26/dune-game) integrates featu
 - [Blade craft](docs/Blade.md), [armor](docs/Harness.md), [cloth](docs/Mantle.md) and [materials](docs/Materials.md)
 - [Image clarity](docs/Clarity.md), [sound](tools/sound/README.md), [background battle](tools/battlefield/README.md) and [texture credits](public/world/CREDITS.md)
 
-Windscar uses hand-built geometry, original movement and three custom arenas. The V5 costumes adapt the supplied reference images. World names identify the film references. The game uses local CC0 ground and rock maps, generated nonmusical sound effects, Three.js, and the Marcellus and Barlow Semi Condensed fonts. See [third-party licenses](public/credits). Reference footage is linked for study only.
+Windscar uses hand-built geometry, original movement, three arenas and a separate extraction basin. The V5 costumes adapt the supplied reference images. World names identify the film references. The game uses local CC0 ground and rock maps, generated nonmusical sound effects, Three.js, and the Marcellus and Barlow Semi Condensed fonts. See [third-party licenses](public/credits). Reference footage is linked for study only.
 
 ## Verify
 
@@ -138,6 +144,7 @@ npm run test:v6
 npm run test:v7
 npm run test:v9
 npm run test:v10
+npm run test:v11
 npm run test:raid
 node --import tsx tools/qa/arena.ts
 node tools/qa/worlds.mjs low
