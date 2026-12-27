@@ -106,6 +106,23 @@ function discharge(c: Citadel, gun: Gun, source: Fighter, actors: Fighter[], now
   if (!--gun.rounds) gun.reload=weapons[gun.kind].reload
 }
 
+// The rear rank must wait for a clear lane. Check each round on its
+// actual bearing so a guard can step into or out of a running burst.
+function screened(source:Fighter, actors:Fighter[], aim:Marksman, range:number, flame:boolean) {
+  const dx=-Math.sin(aim.yaw), dz=-Math.cos(aim.yaw)
+  const y=dune(source.x,source.z)+1.37
+  for (let i=50;i<100;i++) {
+    const other=actors[i]
+    if (other===source || !other.hp || other.evading) continue
+    const x=other.x-source.x, z=other.z-source.z
+    const d=x*dx+z*dz
+    if (d<=0 || d>=range || Math.abs(x*dz-z*dx+.19)>(flame ? .45+d*.225 : .41)) continue
+    const height=y+Math.tan(aim.pitch)*d-dune(other.x,other.z)
+    if (height>0 && height<1.92) return true
+  }
+  return false
+}
+
 class Marksman {
   target: Fighter | null=null
   look=0
@@ -152,7 +169,7 @@ export class Fireteam {
         if (!a.hp || a.submerged || (a.z<FRONT)!==(f.z<FRONT)) continue
         const d=Math.hypot(f.x-a.x,f.z-a.z)
         if (d>reach || (d>2.65 && i!==0 && d>best+4)) continue
-        const priority=i===0 && overwatch && c.rockets.some(r=>r.called) ? 10 : i===0 && elite ? 4 : 0
+        const priority=i===0 && overwatch && c.rockets.some(r=>r.called) ? 10 : i===0 && elite ? 1 : 0
         const score=d<2.65 ? d-20 : d-priority-(brain.target===a ? 1.4 : 0)
         if (score<best) { target=a; best=score }
       }
@@ -184,6 +201,11 @@ export class Fireteam {
     }
     g.pitch=brain.pitch
     if (now-g.fired>=weapons[g.kind].interval) {
+      if (!friendly && screened(f,this.actors,brain,d,flame)) {
+        brain.remaining=0
+        brain.pause=now+.22
+        return true
+      }
       discharge(c,g,f,this.actors,now,brain.yaw,brain.pitch,this.emit)
       if (!--brain.remaining) brain.pause=now+(elite ? (inside ? 1.83 : 1.35) : friendly || f.difficulty==='recruit' ? 2.35 : 2.08)+this.random()*.97
     }

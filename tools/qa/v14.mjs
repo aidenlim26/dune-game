@@ -51,6 +51,7 @@ await browse('v14', async ({page,click,press,state,screen,shot,until,journal})=>
   const salvo=(await state()).citadel.rockets
   assert.equal(salvo.length,3)
   assert.equal(new Set(salvo.map(r=>r.source)).size,3)
+  await until(()=>window.windscar().time>=1.53)
   await shot('parallel')
   await until(()=>window.windscar().citadel.shield===1)
   await shot('one-left')
@@ -79,6 +80,7 @@ await browse('v14', async ({page,click,press,state,screen,shot,until,journal})=>
   const pair=(await state()).citadel.rockets
   assert.ok(pair.every(r=>!r.called && r.source>0 && r.hit))
   assert.ok(pair.some(r=>r.source<5),'one shooter rides beside the player')
+  await until(()=>window.windscar().time>=1.5)
   await shot('riders')
   await until(()=>window.windscar().citadel.shield===2)
   await press('Space')

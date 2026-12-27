@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canCall, dune, FRONT, mounted, spawns, type Spawn } from '../src/command.ts'
+import { canCall, dune, FRONT, guardDetail, mounted, spawns, THRONE, type Spawn } from '../src/command.ts'
 import { heading } from '../src/combat/geometry.ts'
 import { createMatch } from '../src/combat/index.ts'
 import { InputBuffer } from '../src/play/input.ts'
@@ -89,4 +89,67 @@ test('fallen gunners never launch, and the last survivor can still call a breake
   for(let i=0;i<26;i++) m.step(.05,neutral)
   assert.equal(c.shield,3)
   assert.equal(c.guns[0],null)
+})
+
+// A complete seeded route exercises the transition from mounted support
+// to melee without changing actors, clocks, collision or shield state.
+test('a knife commander can flank, rally and win the assault on Legend',t=>{
+  const m=createMatch('citadel','legend',74,'guard','ridge'),c=m.citadel!,p=m.player
+  const gap=(a:{x:number,z:number})=>Math.hypot(p.x-a.x,p.z-a.z)
+  let dives=0, cuts=0
+  for(let i=0;i<200*20 && m.status==='playing';i++){
+    const now=m.time, burst=c.burst
+    const u:Input={...neutral}
+    if(!i) u.order='burner'
+    if(c.brokenAt<0){
+      if(canCall(c) && now%4>.7) Object.assign(u,call(m))
+      if(burst && burst.fires-now<1.05 && Math.abs((burst.start.z+burst.end.z)*.5-p.z)<7) {
+        u.sprint=true
+        u.forward=(burst.start.z+burst.end.z)*.5>54 ? 1 : -1
+      }
+    }else{
+      const desired=p.z<=-42 ? 'rally' : 'flank'
+      if(c.order!==desired) u.order=desired
+      const inside=c.phase==='hall'
+      const near=guardDetail(m.actors).map(i=>m.actors[i]).sort((a,b)=>gap(a)-gap(b))[0]
+      const goal=inside ? near ?? THRONE : {x:0,z:-40}
+      const d=gap(goal)
+      u.yaw=heading(goal.x-p.x,goal.z-p.z)
+      u.sprint=d>3
+      u.forward=Number(d>(goal===THRONE ? 1.85 : 1.25))
+      if(!inside) {
+        // Let the flanks close, then dive under the fire at the gate.
+        if(now-c.brokenAt<32 && p.z<21) u.forward=0
+        else if(p.z< -4){
+          u.burrow=p.sandCooldown<=0 && p.action==='idle'
+          u.holdBurrow=true
+        }
+      }else if(goal===THRONE) u.kick=d<2.2
+      else {
+        u.burrow=p.sandCooldown<=0 && p.action==='idle' && d<7.4
+        if(d<2.1){
+          if(near.action==='attack' && near.phase==='windup' && near.phaseT>.35 && p.action!=='attack') u.guard=true
+          else if(p.action==='idle' && p.stamina>18) {
+            u.collar=near.action!=='guard'
+            u.kick=!u.collar
+          }
+        }else if(d>4) {
+          if(p.sandCooldown<=0){u.burrow=p.action==='idle'; u.holdBurrow=true}
+          else if(p.sand) u.holdBurrow=d>6
+          else if(p.action==='idle' && p.stamina>80 && now%2<.06) u.evade=true
+        }
+      }
+    }
+    m.step(.05,u)
+    for(const e of m.events){
+      if(e.type==='burrow' && e.source>0) dives++
+      if(e.type==='hit' && e.source===0 && e.attack!=='kick') cuts++
+    }
+    assert.equal(c.guns[0],null)
+  }
+  t.diagnostic(JSON.stringify({breach:c.brokenAt,end:m.time,status:m.status,dives,cuts}))
+  assert.ok(dives>0 && cuts>0)
+  assert.equal(m.status,'victory')
+  assert.deepEqual(guardDetail(m.actors),[])
+  assert.equal(c.resolution,'killed')
 })
