@@ -13,6 +13,11 @@ import { createFighter } from '../fighters/index.ts'
 import { wetSuit } from '../fighters/surface.ts'
 import { destinations } from '../campaign.ts'
 import type { FighterView } from '../fighters/index.ts'
+import { dune, REARM } from '../command.ts'
+import { crest, saddle } from './approach.ts'
+import { createColumn } from './column.ts'
+import { createExpedition } from './expedition.ts'
+import { createBastion } from './bastion.ts'
 import { createSiege } from './siege.ts'
 import { rideHeight, RELOAD, wingPosition } from '../combat/basin.ts'
 import { createConvoy } from './convoy.ts'
@@ -58,6 +63,10 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
   const standard = createStandard(scene)
   const convoy = createConvoy(scene)
   const siege = createSiege(scene)
+  const bastion = createBastion(scene)
+  let column: ReturnType<typeof createColumn> | undefined
+  let expedition: ReturnType<typeof createExpedition> | undefined
+  let near = new Set<number>()
   const shadowOnly = new MeshBasicMaterial({ colorWrite: false, depthWrite: false })
   const actors = new Map<number, Figure>()
   const seeds = new FallSeeds()
@@ -120,6 +129,11 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     standard.hide()
     convoy.hide()
     siege.reset()
+    bastion.reset()
+    expedition?.reset()
+    column?.begin(0)
+    column?.flush()
+    near.clear()
     world.setArmy(destination)
     field.setVisible(false)
     sand.reset()
@@ -188,8 +202,14 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     }
     battleTime += elapsed
     // The practice grounds stay empty so a duel always reads as one-on-one.
-    if (match.harvest) world.setArmy('basin')
-    field.setVisible(!match.harvest && !match.raid && (!destination || match.player.rank !== undefined))
+    const c = match.citadel
+    if (c) {
+      world.setArmy('citadel')
+      column ??= createColumn(scene)
+      expedition ??= createExpedition(scene)
+      column.begin(match.time + outro)
+    } else if (match.harvest) world.setArmy('basin')
+    field.setVisible(!c && !match.harvest && !match.raid && (!destination || match.player.rank !== undefined))
     contact.begin()
     const cam = rig.camera
     const player = match.player
@@ -197,13 +217,49 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     const focalDepth = director?.compose(cam, rig.focus, match, elapsed) ?? null
     if (!director) rig.update(real, match, outro, rider)
 
+    if (c) {
+      // Keep detailed hands and faceplates at blade distance. A bias for
+      // current rigs prevents switching costumes on every half-stride.
+      const limit = settings.quality === 'low' ? 8 : settings.quality === 'ultra' ? 18 : 13
+      const distance = (a: Actor) => (a.x-player.x)**2 + (a.z-player.z)**2
+      const score = (a: Actor) => distance(a) * (near.has(a.id) ? .72 : 1) + (a.hp ? 0 : 12)
+      const close = match.actors.filter(a => a.id < 100 && distance(a)<225)
+        .sort((a,b) => score(a)-score(b))
+      near = new Set(close.slice(0,limit).map(a => a.id))
+    }
     for (const actor of match.actors) {
+      if (c && actor.id === 100) continue
+      const mount = c && actor.id < 50 ? c.mounts[Math.floor(actor.id/5)] : undefined
+      const rise = mount ? saddle(mount,match.time) : 0
+      const high = (x: number, z: number) => {
+        if (!c) return 0
+        const floor = dune(x,z)
+        if (!mount || !rise) return floor
+        const seat = actor.id%5 ? -.12 : 0
+        return floor + rise * (dune(mount.x,mount.z)-floor+crest(mount,match.time)+seat)
+      }
+      if (c && !near.has(actor.id)) {
+        column!.add(actor, high(actor.x,actor.z), rise>0)
+        const f = actors.get(actor.id)
+        if (f) {
+          f.view.root.visible = false
+          f.retired += elapsed
+          if (f.retired > 3) {
+            f.wear.dispose()
+            f.view.dispose()
+            actors.delete(actor.id)
+          }
+        }
+        continue
+      }
       const f = actors.get(actor.id) ?? attach(actor)
+      f.retired = 0
       const { view } = f
       const pose = actor === player ? rider : f.motion.sample(actor, alpha)
       const pov = !director && actor === player && rig.isFirst && player.hp > 0
       const origin = view.root
-      origin.position.set(pose.x, 0, pose.z)
+      origin.visible = true
+      origin.position.set(pose.x, high(pose.x,pose.z), pose.z)
       origin.rotation.y = pose.yaw
       if (actor !== player && actor.rank !== undefined) {
         // Hysteresis prevents close fighters flipping between patterns as
@@ -218,7 +274,18 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
       f.skin.material = pov ? shadowOnly : f.cloth
       const h = match.harvest
       const mounted = h && actor.kind === 'rider' && (h.phase === 'ride' || match.time - h.landedAt < .59)
-      if (view.viewModel) view.viewModel.visible = pov && !mounted
+      const aiming = actor === player && c?.launcher && pose.action === 'idle'
+      if (view.viewModel) view.viewModel.visible = pov && !mounted && !aiming && !rise
+      if (c && (rise || aiming)) {
+        const lead = actor === player
+        const kick = aiming ? Math.max(0, 1 - (REARM-c.reload)/.32)**2 : 0
+        if (lead) origin.rotation.y = cam.rotation.y
+        view.ride(pose, elapsed, match.time, aiming ? cam.rotation.x : 0, kick,
+          Math.sin(rise*Math.PI), !rise, !aiming)
+        origin.updateMatrixWorld()
+        if (!rise) contact.add(view,origin.position.y)
+        continue
+      }
       if (mounted) {
         const lead = actor === player
         const u = h.phase === 'ride' ? 0 : (match.time - h.landedAt) / .59
@@ -232,15 +299,20 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
       view.update(pose, elapsed, battleTime, seeds, destination)
       origin.updateMatrixWorld()
       if (pov) view.viewModel?.updateMatrixWorld()
-      contact.add(view)
+      contact.add(view,origin.position.y)
       const start = pov && view.viewBase ? view.viewBase : view.bladeBase
       const end = pov && view.viewTip ? view.viewTip : view.bladeTip
       impacts.blade(pose, base.setFromMatrixPosition(start.matrixWorld), tip.setFromMatrixPosition(end.matrixWorld), elapsed)
     }
 
+    if (c) {
+      column!.flush()
+      expedition!.draw(match,rider,cam,rig.isFirst,elapsed,outro)
+      bastion.draw(match,cam,outro,settings.reducedFlash)
+    }
     // Leave bodies where they landed while the next formation enters the pass.
     for (const [id, f] of actors) {
-      if (match.actors.some(a => a.id === id)) continue
+      if (c || match.actors.some(a => a.id === id)) continue
       f.retired += elapsed
       // A rider who withdrew under the sand has no fallen body to leave behind.
       if (f.retired > 8 || f.motion.from.action === 'burrow') {
@@ -294,6 +366,9 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     standard.dispose()
     convoy.dispose()
     siege.dispose()
+    expedition?.dispose()
+    column?.dispose()
+    bastion.dispose()
     field.dispose()
     contact.dispose()
     sand.dispose()

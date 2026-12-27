@@ -94,9 +94,13 @@ function maw() {
   return skin.bake(new MeshStandardMaterial({vertexColors:true,roughness:.97}))
 }
 
-export function worm(wing: boolean) {
+export function carapace() {
+  return { geometry: annuli(), material: hide(), jaw: maw() }
+}
+
+export function worm(wing: boolean, kit = carapace()) {
   const group = new Group()
-  const shell = new SkinnedMesh(annuli(), hide())
+  const shell = new SkinnedMesh(kit.geometry, kit.material)
   shell.castShadow = shell.receiveShadow = true
   shell.frustumCulled = false
   const spine = Array.from({length: count}, (_,j) => {
@@ -106,15 +110,17 @@ export function worm(wing: boolean) {
     return bone
   })
   shell.bind(new Skeleton(spine))
-  const face = maw()
+  const face = kit.jaw.clone()
   group.add(face, shell)
   const along = new Vector3(), ahead = new Vector3(), axis = new Vector3(0,0,1)
-  function draw(time: number, scale: number, high: number, bend: number) {
+  function draw(time: number, scale: number, high: number, bend: number, slope?: (distance: number) => number) {
     const crest = high - scale
     const curve = (v: Vector3, d: number) => {
       const rise = (wing ? .83 : .38) * (Math.sin(time*3.5-d*.34) - Math.sin(time*3.5))
-      const dip = wing ? 0 : .45 * smooth(-d/4)
-      v.set(bend*d*d*.005, crest + rise*smooth(Math.abs(d)*.24) - Math.max(0,d-4)*.139 - dip, d)
+      // Settle the travelling wave behind the last rider on a five-seat mount.
+      const dip = wing || slope ? 0 : .45 * smooth(-d/4)
+      const ripple = smooth((Math.abs(d) - (slope ? 3.8 : 0))*.24)
+      v.set(bend*d*d*.005, crest + (slope?.(d) ?? 0) + rise*ripple - Math.max(0,d-4)*.139 - dip, d)
     }
     for (const [j,bone] of spine.entries()) {
       const d = offset(j)
