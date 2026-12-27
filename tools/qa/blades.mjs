@@ -30,6 +30,7 @@ await browse('blades', async ({ page, state, click, press, shot, until, screen }
   await page.selectOption('#pref-quality', 'ultra')
   await shot('ultra', true)
   await click('back')
+  await click('custom')
   await click('battle')
   await start()
   await shot('crosshair')

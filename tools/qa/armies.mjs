@@ -10,6 +10,8 @@ const label = 'armies' + (inspect ? '' : '-profile')
 
 await browse(label, async ({ page, click, screen, press, state, until, shot, journal }) => {
   const capture = async (key, settle = false) => { if (inspect) await shot(key, settle) }
+  await press('ArrowDown')
+  await press('ArrowDown')
   assert.equal(await page.locator('#title button:focus').getAttribute('data-do'), 'armies')
   await capture('main', true)
   await press('Enter')
