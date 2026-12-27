@@ -60,7 +60,7 @@ export class CitadelMatch implements Match {
       const armour = difficulty==='veteran' ? 1.07 : skill.hp
       const hp = !id ? 220 : Math.round(base * (1 + .12 * rank) * (rider ? 1 : armour))
       // Higher settings should never buff the player's entire army.
-      const damage = rider ? .24 : escort ? .68 : inner ? .46 : .35
+      const damage = rider ? .29 : escort ? .68 : inner ? .46 : .35
       const force = !id ? 1 : damage * (1 + .07 * rank) / ROLE[kind].damage
       const f = new Fighter(id, kind, x, z, Math.PI, difficulty, this.emit, { rank, hp, force }, undefined, this.constrain)
       if (inner) f.drill = 1

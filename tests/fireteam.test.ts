@@ -157,3 +157,22 @@ test('the sovereign is never a target of automated fire',()=>{
   assert.equal(m.actors[100].hp,1)
   assert.equal(c.resolution,null)
 })
+
+test('defenders hold a blocked lane, then resume fire once the front rank moves',()=>{
+  for (const id of [50,54]) {
+    const {m,c,shooter,team}=range(id)
+    for(const f of m.actors.slice(1,50)) Object.assign(f,{x:100,z:100})
+    Object.assign(shooter,{x:0,z:10,yaw:0})
+    Object.assign(m.player,{x:0,z:1})
+    const guard=m.actors[53], gun=c.guns[id]!
+    Object.assign(guard,{x:0,z:5})
+    for(let n=0;n<2/STEP;n++) team.cover(STEP,STEP*n,shooter)
+    assert.equal(gun.rounds,weapons[gun.kind].capacity,'a guard is in the line of fire')
+    assert.equal(m.player.hp,m.player.maxHp)
+    guard.x=5
+    for(let n=0;n<2/STEP;n++) team.cover(STEP,2+STEP*n,shooter)
+    assert.ok(gun.rounds<weapons[gun.kind].capacity)
+    assert.ok(m.player.hp<m.player.maxHp)
+    assert.equal(guard.hp,guard.maxHp)
+  }
+})

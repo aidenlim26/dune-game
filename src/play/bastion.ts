@@ -137,17 +137,33 @@ function salvos() {
     item.scale.set(width,d,width)
     item.updateMatrix()
   }
-  const rocket=new T.Mesh(new T.CylinderGeometry(.107,.243,3.71,9),new T.MeshBasicMaterial({
-    color:new T.Color(4.3,1.58,.31),depthTest:false,transparent:true,
+  const rocket=new T.Mesh(new T.CylinderGeometry(.066,.115,2.45,9),new T.MeshBasicMaterial({
+    color:new T.Color(4.3,1.58,.31),depthWrite:false,transparent:true,
   }))
   rocket.renderOrder=56
   const missiles = [rocket,rocket.clone(),rocket.clone()]
   for (const mesh of missiles) mesh.name = 'Squad breaker'
-  group.add(...missiles)
+  // Fade a short plume back along each track. Trails share one draw and
+  // begin at the muzzle, so they never extend behind a moving rider.
+  const exhaust = new T.CylinderGeometry(.085,.285,1,7,1,true)
+  const alpha = []
+  for (let i=0;i<exhaust.attributes.position.count;i++) {
+    const nose = exhaust.attributes.position.getY(i)>0
+    alpha.push(1,nose ? .8 : .64,nose ? .48 : .39,nose ? .85 : 0)
+  }
+  exhaust.setAttribute('color',new T.Float32BufferAttribute(alpha,4))
+  const trails = new T.InstancedMesh(exhaust,new T.MeshBasicMaterial({
+    transparent:true,vertexColors:true,depthWrite:false,toneMapped:false,
+  }),missiles.length)
+  trails.frustumCulled=false
+  trails.renderOrder=55
+  group.add(...missiles,trails)
   const a=new T.Vector3(), b=new T.Vector3(), p=new T.Vector3()
   return {
     group,
     draw(c:Citadel,t:number,gun:T.Mesh,reduced:boolean) {
+      trails.count=0
+      trails.material.opacity=reduced ? .36 : .84
       for (let i=0; i<missiles.length; i++) {
         const rocket=missiles[i], shot=c.rockets[i]
         rocket.visible=!!shot
@@ -157,8 +173,15 @@ function salvos() {
         const age=clamp((t-fired)/duration)
         rocket.position.lerpVectors(a,b,age)
         rocket.quaternion.setFromUnitVectors(up,dir.subVectors(b,a).normalize())
-        rocket.scale.y=1+age*1.51
+        rocket.scale.y=1+age*.84
+        const length=Math.min(28,a.distanceTo(rocket.position))
+        item.position.copy(rocket.position).addScaledVector(dir,-length*.5)
+        item.quaternion.copy(rocket.quaternion)
+        item.scale.set(1,length,1)
+        item.updateMatrix()
+        trails.setMatrixAt(trails.count++,item.matrix)
       }
+      if (trails.count) trails.instanceMatrix.needsUpdate=true
       const burst=c.burst
       const live=!!burst && c.brokenAt<0 && t<burst.ends
       const firing=live && t>=burst.fires
