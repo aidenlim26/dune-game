@@ -7,6 +7,8 @@ import type { Actor } from '../shared.ts'
 export function copyActor(to: Actor, from: Actor) {
   to.id = from.id
   to.kind = from.kind
+  if (from.rival) to.rival = true
+  else if (to.rival) delete to.rival
   if (from.rank !== undefined) to.rank = from.rank
   else if (to.rank !== undefined) delete to.rank
   if (from.drill !== undefined) to.drill = from.drill

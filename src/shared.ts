@@ -20,6 +20,8 @@ export interface Actor {
   level?: number
   id: number
   kind: Kind
+  /** Other human rider in a private duel, from this viewer’s perspective. */
+  rival?: boolean
   x: number
   z: number
   vx: number
@@ -98,7 +100,7 @@ export interface Input {
   sight?: { x: number; y: number; z: number; yaw: number; pitch: number }
 }
 export type EventType = 'vent' | 'jet' | 'machine' | 'flame' | 'plate' | 'launch' | 'rupture' | 'shell' | 'feed' | 'sabotage' | 'miss' | 'windup' | 'swing' | 'hit' | 'parry' | 'block' | 'break' | 'death'
-  | 'roll' | 'burrow' | 'emerge' | 'wave' | 'victory' | 'defeat' | 'exhausted'
+  | 'roll' | 'burrow' | 'emerge' | 'wave' | 'victory' | 'defeat' | 'draw' | 'exhausted'
 export interface CombatEvent {
   type: EventType
   /** Attacker or actor responsible. Target is victim, even on a parry. */
@@ -167,6 +169,7 @@ export interface Harvest {
   remaining: number
 }
 export interface Match {
+  readonly online?: import('./online/match.ts').DuelInfo
   readonly citadel?: import('./command.ts').Citadel
   readonly harvest?: Harvest
   readonly raid?: Raid
@@ -181,7 +184,7 @@ export interface Match {
   /** One-based wave number. */
   wave: number
   waves: number
-  status: 'playing' | 'victory' | 'defeat'
+  status: 'playing' | 'victory' | 'defeat' | 'draw'
   kills: number
   /** Simulation time in current wave, negative during intermission if any. */
   waveTime: number
@@ -195,11 +198,11 @@ export const SAND_COOLDOWN = 8
 export const SAND_TRAVEL_TIME = 1.6
 
 /** Every playable formation has one local rider, id 0. The other riders
- * fight alongside the player. Armor, position and array order don't decide sides. */
+ * fight alongside the player unless explicitly marked as the rival. Armor, position and array order don't decide sides. */
 export function trialPhase({ hp, maxHp }: Pick<Actor, 'hp' | 'maxHp'>) {
   return hp * 3 > maxHp * 2 ? 1 : hp * 3 > maxHp ? 2 : 3
 }
 
-export const companion = (a: Pick<Actor, 'id' | 'kind'>) => a.kind === 'rider' && a.id !== 0
-export const hostile = (a: Pick<Actor, 'kind'>) => a.kind !== 'rider'
-export const opposed = (a: Pick<Actor, 'kind'>, b: Pick<Actor, 'kind'>) => hostile(a) !== hostile(b)
+export const companion = (a: Pick<Actor, 'id' | 'kind' | 'rival'>) => !hostile(a) && a.id !== 0
+export const hostile = (a: Pick<Actor, 'kind' | 'rival'>) => a.kind !== 'rider' || a.rival === true
+export const opposed = (a: Pick<Actor, 'kind' | 'rival'>, b: Pick<Actor, 'kind' | 'rival'>) => hostile(a) !== hostile(b)

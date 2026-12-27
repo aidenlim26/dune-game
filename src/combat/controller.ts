@@ -1,5 +1,5 @@
 import type { Input } from '../shared.ts'
-import { hostile, STEP } from '../shared.ts'
+import { opposed, STEP } from '../shared.ts'
 import type { Fighter, Notify } from './fighter.ts'
 import { clamp, heading, move, offset, signedAngle, steer } from './geometry.ts'
 import { BURROW_COST, MOVES, ROLE, ROLL_COST } from './moves.ts'
@@ -28,7 +28,7 @@ function dive(player: Fighter, actors: Fighter[], input: Input) {
   let target: Fighter | undefined
   let best = Infinity
   for (const other of actors) {
-    if (!hostile(other) || other.hp <= 0) continue
+    if (!opposed(player, other) || other.hp <= 0) continue
     const dx = other.x - player.x
     const dz = other.z - player.z
     const range = Math.hypot(dx, dz)

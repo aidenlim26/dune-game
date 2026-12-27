@@ -79,10 +79,10 @@ export class CameraRig {
   get pitch() { return this.lookPitch + this.orbitPitch }
   get isFirst() { return this.prefs.view === 'eyes' }
 
-  reset(approach?: Actor) {
+  reset(approach?: Actor, initialYaw = 0) {
     this.sightlines.reset()
     this.spotting = approach ? 1 : 0
-    this.lookYaw = approach ? heading(TOWER.x - approach.x, TOWER.z - approach.z) : 0
+    this.lookYaw = approach ? heading(TOWER.x - approach.x, TOWER.z - approach.z) : initialYaw
     this.lookPitch = this.isFirst ? first : stand
     this.pace = this.stride = this.crouch = this.tilt = 0
     this.drive = this.bank = 0
