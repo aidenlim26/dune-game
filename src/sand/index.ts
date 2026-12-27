@@ -135,6 +135,13 @@ export function createSand(scene: Scene) {
     const at = now + Math.max(0, match.time - sampledAt)
     switch (e.type) {
       case 'wave':
+        if (match.raid?.phase === 'reinforcements') {
+          const target = match.raid[match.raid.choice]
+          spray.breach(target.x, target.z, match.player.yaw, at, true, 'lead')
+          for (const a of match.actors) {
+            if (a.kind === 'rider' && a !== match.player && a.hp > 0) spray.reinforcements(a, at)
+          }
+        }
         if (match.wave > 1) {
           for (const a of match.actors) {
             if (a.kind !== 'rider' && a.hp > 0 && a.action !== 'dead') spray.reinforcements(a, at)
@@ -176,6 +183,9 @@ export function createSand(scene: Scene) {
       now += dt
       ++frame
       camera.getWorldPosition(eye)
+      if (match.raid && match.time < 3 && Math.floor(now * 15) !== Math.floor((now - dt) * 15)) {
+        spray.tracks(match.raid.convoy.x, match.raid.convoy.z, now)
+      }
       for (const a of match.actors) {
         const track = trackFor(a)
         if (!track.joints) track.joints = findContacts(scene, a)

@@ -13,6 +13,7 @@ import { createFighter } from '../fighters/index.ts'
 import { wetSuit } from '../fighters/surface.ts'
 import { destinations } from '../campaign.ts'
 import type { FighterView } from '../fighters/index.ts'
+import { createConvoy } from './convoy.ts'
 import { createStandard } from './standard.ts'
 import { createGrounding } from './grounding.ts'
 import type { Actor, Army, CombatEvent, Kind, Match } from '../shared.ts'
@@ -53,6 +54,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
   const field = createBattlefield(scene, groundHeight)
   const contact = createGrounding(scene)
   const standard = createStandard(scene)
+  const convoy = createConvoy(scene)
   const shadowOnly = new MeshBasicMaterial({ colorWrite: false, depthWrite: false })
   const actors = new Map<number, Figure>()
   const seeds = new FallSeeds()
@@ -113,6 +115,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     if (visiblePortrait) portraits.get(visiblePortrait)!.root.visible = false
     visiblePortrait = null
     standard.hide()
+    convoy.hide()
     field.setVisible(false)
     sand.reset()
     impacts.reset()
@@ -180,7 +183,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     }
     battleTime += elapsed
     // The practice grounds stay empty so a duel always reads as one-on-one.
-    field.setVisible(!destination || match.player.rank !== undefined)
+    field.setVisible(!match.raid && (!destination || match.player.rank !== undefined))
     contact.begin()
     const cam = rig.camera
     const player = match.player
@@ -221,7 +224,8 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     for (const [id, f] of actors) {
       if (match.actors.some(a => a.id === id)) continue
       f.retired += elapsed
-      if (f.retired > 8) {
+      // A rider who withdrew under the sand has no fallen body to leave behind.
+      if (f.retired > 8 || f.motion.from.action === 'burrow') {
         f.wear.dispose()
         f.view.dispose()
         actors.delete(id)
@@ -235,6 +239,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     world.update(elapsed, cam, rig.focus)
     field.update(elapsed, cam, match.wave)
     standard.update(match, battleTime)
+    convoy.update(match, elapsed, cam)
     sand.update(elapsed, match, cam)
     impacts.update(elapsed, cam)
     film.render(scene, cam, real, focalDepth)
@@ -267,6 +272,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     for (const view of portraits.values()) view.dispose()
     shadowOnly.dispose()
     standard.dispose()
+    convoy.dispose()
     field.dispose()
     contact.dispose()
     sand.dispose()
