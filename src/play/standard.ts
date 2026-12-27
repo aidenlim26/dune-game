@@ -38,7 +38,7 @@ function weave(turquoise: boolean) {
 
 /** A fixed mast marks the far lip of the capture area. In an escort the
  * smaller turquoise pennant travels with the rider carrying it. */
-function pennant(turquoise: boolean) {
+export function pennant(turquoise: boolean) {
   const root = new Group()
   const bronze = new MeshStandardMaterial({ color: 0xa9773c, metalness: .62, roughness: .34 })
   const shaft = new Mesh(new CylinderGeometry(.016, .03, 3.25, 8), bronze)

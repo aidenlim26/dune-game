@@ -3,6 +3,7 @@ import type { Actor, Army, Kind, Rank } from '../shared'
 import type { FallSeeds } from '../play/seed-pose'
 import { arms } from './arms'
 import { bladeEnd, bladeStart } from './weapon'
+import { kneel } from './captive.ts'
 import { Choreography } from './choreography'
 import { drape, DrapeMotion } from './drape'
 import { articulate } from './digits'
@@ -161,6 +162,10 @@ export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: 
   return {
     root, head: body.joint.head, viewModel, bladeBase: blade.base, bladeTip: blade.tip, viewBase: view?.base, viewTip: view?.tip,
     update, setDistant, releasePatterns, dispose,
+    kneel(dt: number, time: number) {
+      kneel(body, time + offset * 4)
+      fabric?.update(body, time + offset, dt, 0, 0, 0, .65)
+    },
   }
 }
 

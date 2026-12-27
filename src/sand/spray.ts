@@ -1,5 +1,5 @@
 import type { Scene } from 'three'
-import type { Actor, Army } from '../shared.ts'
+import { CONVOY_SLOPE, type Actor, type Army } from '../shared.ts'
 import { SandBatch } from './batch.ts'
 import { sandPatterns } from './patterns.ts'
 import { grains, impressions, plumes, stoneFraction, terrain } from './shaders.ts'
@@ -309,6 +309,14 @@ export class Spray {
       if (this.wet && !i) this.ripple(cx, cz, t, 1.13 * force, distant ? 0.27 : 0.58)
       else this.cloud(x, z, at, vx * force, 1.05 + this.random(), vz * force,
         force * (0.52 + this.random() * 0.22), distant ? 0.36 : 0.53, 1.05 + this.random() * 0.51)
+    }
+  }
+
+  tracks(x: number, z: number, t: number) {
+    for (const side of [-1, 1]) {
+      for (const back of [1.66, 9.34]) {
+        this.cloud(x - back, z - back * CONVOY_SLOPE + side * 1.59, t, -2.3, 1.51 + this.random(), .68 * side, 1.29, .31, 1.84, 1.4)
+      }
     }
   }
 

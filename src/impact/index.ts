@@ -67,6 +67,13 @@ export function createImpacts(scene: THREE.Scene) {
   let disposed = false
 
   function event(e: CombatEvent, match: Match) {
+    if (e.type === 'wave' && match.raid?.phase === 'reinforcements' && match.raid.choice === 'relay') {
+      const { x, z } = match.raid.relay
+      point.set(x, 1.24, z)
+      direction.set(match.player.x - x, .7, match.player.z - z).normalize()
+      particles.clash(point, direction, true)
+      return
+    }
     // The simulation already emits the damaging contact before a death.
     if (e.type !== 'hit' && e.type !== 'break' && e.type !== 'parry' && e.type !== 'block') return
     const source = match.actors.find(a => a.id === e.source)

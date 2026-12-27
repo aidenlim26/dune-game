@@ -138,6 +138,8 @@ export interface Support {
   enemy: number
   until: number
 }
+// Gradient of the land train's path in the horizontal plane (dz / dx).
+export const CONVOY_SLOPE = .24
 type RaidPoint = Pick<Actor, 'x' | 'z'>
 export type Raid = {
   convoy: RaidPoint

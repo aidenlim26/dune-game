@@ -1,4 +1,4 @@
-import { companion, hostile, type CombatEvent, type Difficulty, type Input, type Kind, type Match, type Raid } from '../shared.ts'
+import { companion, CONVOY_SLOPE, hostile, type CombatEvent, type Difficulty, type Input, type Kind, type Match, type Raid } from '../shared.ts'
 import { resolve, separate } from './contact.ts'
 import { Controller } from './controller.ts'
 import { Fighter } from './fighter.ts'
@@ -10,13 +10,14 @@ import { substeps } from './steps.ts'
 type Route = NonNullable<Raid['choice']>
 const objectives: Route[] = ['riders', 'relay']
 const standRadius = .46
+const convoyZ = (x: number) => -18.64 + x * CONVOY_SLOPE
 const waves = { ambush: 1, choice: 2, reinforcements: 3, captain: 4 }
 const recovery = { recruit: 62, veteran: 42, master: 32, legend: 24 }
 
 export class RaidMatch implements Match {
   raid: Raid = {
     phase: 'ambush', choice: null,
-    convoy: { x: -3, z: -17.4 }, riders: { x: -5, z: -4 }, relay: { x: 5, z: -4 },
+    convoy: { x: -3, z: convoyZ(-3) }, riders: { x: -6.4, z: -4 }, relay: { x: 6.4, z: -4 },
   }
   readonly waves = waves.captain
   get wave() { return waves[this.raid.phase] }
@@ -30,6 +31,7 @@ export class RaidMatch implements Match {
   private squad: Squad
   private nextId = 0
   private lastSwing = 0
+  private carriedDive = false
 
   private readonly emit = (event: CombatEvent) => {
     this.events.push(event)
@@ -107,7 +109,8 @@ export class RaidMatch implements Match {
       this.raid = { ...this.raid, phase: 'choice' }
       // An existing release or dive can finish beside a stand. The fork
       // belongs to the next deliberate stroke.
-      this.lastSwing = p.sequence + Number(p.action === 'burrow')
+      this.lastSwing = p.sequence
+      this.carriedDive = p.action === 'burrow'
     } else if (this.raid.phase === 'reinforcements') {
       this.raid = { ...this.raid, phase: 'captain' }
       const delta = offset(0, 6.7, spawnYaw(p, [[0, 6.7]]))
@@ -118,6 +121,11 @@ export class RaidMatch implements Match {
 
   private cutObjective() {
     const p = this.player
+    if (this.carriedDive) {
+      if (p.action === 'burrow') return
+      if (p.attack === 'rise') this.lastSwing = p.sequence
+      this.carriedDive = false
+    }
     if (!p.attack || p.attack === 'kick' || p.sequence <= this.lastSwing || p.phase !== 'active') return
     const move = MOVES[p.attack]
     const start = p.previousBlade ?? p.yaw + bladeYaw(move, 0)
@@ -164,7 +172,11 @@ export class RaidMatch implements Match {
       if (this.time === 0) this.announce()
       this.time += dt
       this.waveTime += dt
-      if (this.raid.phase === 'ambush') this.raid.convoy.x = -3 + 3 * smooth(this.time / 3)
+      if (this.raid.phase === 'ambush') {
+        const truck = this.raid.convoy
+        truck.x = -3 + 3 * smooth(this.time / 3)
+        truck.z = convoyZ(truck.x)
+      }
     }
     for (const f of this.actors) f.begin(dt, live && f === this.player && input.holdCut, live)
     if (live) {

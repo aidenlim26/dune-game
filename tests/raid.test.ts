@@ -130,6 +130,9 @@ for (const route of ['riders', 'relay'] as const) {
       const clip = replay.clip()
       assert.ok(clip)
       assert.equal(clip.match.wave, 4)
+      assert.equal(clip.match.raid?.phase, 'captain')
+      assert.equal(clip.match.raid.choice, route)
+      assert.notEqual(clip.match.raid.convoy, m.raid?.convoy)
       assert.equal(clip.attackerId, m.player.id)
       assert.equal(clip.match.actors.find(a => a.id === clip.victimId)?.kind, 'captain')
     }
@@ -190,3 +193,23 @@ test('both reinforcement lines and the captain have room to approach even when f
     }
   }
 })
+
+for (const exit of ['quiet', 'roll', 'rise'] as const) {
+  test('the first deliberate cut counts after a ' + exit + ' exit crosses the raid choice', () => {
+    const m = createMatch('raid', 'veteran')
+    const target = m.raid!.relay
+    m.step(.22, { ...idle, burrow: true, holdBurrow: true })
+    assert.equal(m.player.sand?.phase, 'travel')
+    for (const enemy of enemies(m)) enemy.hp = 0
+    m.step(STEP, { ...idle, holdBurrow: true })
+    assert.equal(m.raid?.phase, 'choice')
+    Object.assign(m.player, { x: target.x, z: target.z + 1.25 })
+    m.step(STEP, { ...idle, cut: exit === 'rise', evade: exit === 'roll' })
+    for (let i = 0; i < 180; ++i) m.step(STEP, idle)
+    assert.equal(m.raid.choice, null, 'surfacing from a prior dive must not pick a route')
+    assert.equal(m.player.action, 'idle')
+    Object.assign(m.player, { x: target.x, z: target.z + 1.25 })
+    m.step(.28, { ...idle, cut: true })
+    assert.equal(m.raid.choice, 'relay', 'the next blade swing must work')
+  })
+}
