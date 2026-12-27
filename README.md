@@ -4,11 +4,11 @@ A single-player melee game on three worlds. Command a 50-strong assault on a des
 
 ![Windscar main menu and the rider in the Salt Pass](media/Windscar.jpg)
 
-## [Play V12 online](https://windscar.vercel.app/)
+## [Play V13 online](https://windscar.vercel.app/)
 
-Choose **[Imperial assault](docs/V12.md)** to lead 50 Fremen against 50 Sardaukar on Arrakis. Ride in from the west or east or start on foot at South ridge. Shoot the sentry's yellow light or press **3** to send a stone burner squad. Enter the south gate and fight through the sword ranks. Use **F** at the throne to capture the Emperor, or strike him with your blade.
+Choose **[Imperial assault](docs/V13.md)** to lead 50 Fremen against 50 Sardaukar on Arrakis. Ride in from the west or east or start on foot at South ridge. Break three to five shield plates with precise launcher hits. Send the stone burner team with **3** to weaken sentry fire. Cover your squad with the machine gun or flamethrower, enter the south gate and break the royal guard. Use **F** at the throne to capture the Emperor, or strike him with your blade.
 
-![The sentry above the imperial command post seen from the lead worm](media/ImperialAssault.jpg)
+![The sentry shield after a direct hit](media/ShieldBreach.jpg)
 
 **Custom games → [Harvester Run](docs/V11.md)** opens the previous mission. Ride a sandworm into a 120-metre basin. Aim at the left ring to cut reinforcements or the right ring to silence the guns. Fight through the gate, defeat the captain or cut both power feeds, then slash the reactor and get clear in 14 seconds.
 
@@ -71,6 +71,8 @@ The [battle rules](docs/War.md) cover all 24 active fighters. Line soldiers, vet
 | Brake, dismount in Imperial assault | Shift alone, Space |
 | Aim and fire at the yellow light | Mouse and left click |
 | Switch launcher and knife on foot while the sentry is active | R |
+| Machine gun, flamethrower | 4, 5 then hold left click |
+| Stow a gun | R |
 | Rally, flank, dispatch stone burner team | 1, 2, 3 |
 | Arrest the Emperor | F within 2.25 m |
 | Move in any direction, sprint | W A S D, Shift |
@@ -128,7 +130,7 @@ A basic cut takes 170 ms to reach the active phase, down from 235 ms. The whole 
 
 Veteran is the default. Guards can work around the player's sides. Ironclads brace, and the captain can feint or counter repeated attacks. Recruit gives more time to react. Master shortens the warning.
 
-Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3), [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4), [V4 and V5](https://github.com/aidenlim26/dune-game/compare/V4...V5), [V5 and V6](https://github.com/aidenlim26/dune-game/compare/V5...V6), [V6 and V7](https://github.com/aidenlim26/dune-game/compare/V6...V7), [V7 and V8](https://github.com/aidenlim26/dune-game/compare/V7...V8), [V8 and V9](https://github.com/aidenlim26/dune-game/compare/V8...V9), [V9.1 and V10](https://github.com/aidenlim26/dune-game/compare/V9.1...V10), [V10 and V11](https://github.com/aidenlim26/dune-game/compare/V10...V11) or [V11 and V12](https://github.com/aidenlim26/dune-game/compare/V11...V12).
+Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3), [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4), [V4 and V5](https://github.com/aidenlim26/dune-game/compare/V4...V5), [V5 and V6](https://github.com/aidenlim26/dune-game/compare/V5...V6), [V6 and V7](https://github.com/aidenlim26/dune-game/compare/V6...V7), [V7 and V8](https://github.com/aidenlim26/dune-game/compare/V7...V8), [V8 and V9](https://github.com/aidenlim26/dune-game/compare/V8...V9), [V9.1 and V10](https://github.com/aidenlim26/dune-game/compare/V9.1...V10), [V10 and V11](https://github.com/aidenlim26/dune-game/compare/V10...V11), [V11 and V12](https://github.com/aidenlim26/dune-game/compare/V11...V12) or [V12 and V13](https://github.com/aidenlim26/dune-game/compare/V12...V13).
 
 ## Inside the build
 
@@ -154,6 +156,7 @@ npm run test:v9
 npm run test:v10
 npm run test:v11
 npm run test:v12
+npm run test:v13
 npm run test:raid
 node --import tsx tools/qa/arena.ts
 node tools/qa/worlds.mjs low
