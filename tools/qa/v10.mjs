@@ -4,7 +4,7 @@ import { browse } from './browse.mjs'
 await browse('v10', async ({ page, click, press, screen, shot, state, until }) => {
   const active = () => until(() => window.windscar().lockedPointer && window.windscar().time > .08)
   const focus = () => page.locator('button:focus').getAttribute('data-do')
-  assert.equal(await focus(), 'harvest')
+  assert.equal(await focus(), 'assault')
   await shot('title', true)
   await click('custom')
   await screen('custom')
@@ -66,6 +66,6 @@ await browse('v10', async ({ page, click, press, screen, shot, state, until }) =
   await screen('paused')
   await click('title')
   await screen('title')
-  assert.equal(await focus(), 'harvest')
+  assert.equal(await focus(), 'assault')
   await shot('returned', true)
 })

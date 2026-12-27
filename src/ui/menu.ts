@@ -1,3 +1,5 @@
+import type { Spawn } from '../command.ts'
+import { brief } from './briefing.ts'
 import { destinations, opposition } from '../campaign.ts'
 import { Inspection } from '../play/inspection.ts'
 import { difficulties, type Kind, type Match, type Mode } from '../shared.ts'
@@ -12,7 +14,7 @@ export const node = <T extends HTMLElement = HTMLElement>(id: string): T => {
 }
 
 export type Duelist = Exclude<Kind, 'rider'>
-export const modeName = { harvest: 'Harvester Run', raid: 'The Ambush', trial: 'Last Blade  /  Legend', battle: 'The Salt Pass', rush: 'Breakthrough', war: 'Army clash', objective: 'Objectives', training: 'Blade drills', gauntlet: 'Gauntlet', duel: 'Practice duel' } as const
+export const modeName = { citadel: 'Imperial assault', harvest: 'Harvester Run', raid: 'The Ambush', trial: 'Last Blade  /  Legend', battle: 'The Salt Pass', rush: 'Breakthrough', war: 'Army clash', objective: 'Objectives', training: 'Blade drills', gauntlet: 'Gauntlet', duel: 'Practice duel' } as const
 export const titles = { guard: 'Sentinel', heavy: 'Ironclad', captain: 'Blade captain' } as const
 export const armies = { guard: 'Ivory Legion', heavy: 'Ash Guard', captain: 'Vermilion Court' } as const
 const tactics = {
@@ -28,9 +30,13 @@ const briefings = {
 }
 
 const notes: Record<string, string> = {
+  assault: 'Lead 50 Fremen against the Sardaukar. Take the imperial command post.',
+  west: 'Ride with the west wing. Send five fighters to plant the stone burner near the gate.',
+  ridge: 'Start closer on foot. Aim at the sentry or press R to draw your blade.',
+  east: 'Sweep around the base on a worm. Hit the sentry while the other wings advance.',
   harvest: 'Ride a sandworm, break the shield and sabotage the spice harvester.',
   raid: 'Ambush the convoy with two riders. Face the captain alone.',
-  custom: 'Choose the convoy raid, Salt Pass, Breakthrough or Gauntlet.',
+  custom: 'Return to Harvester Run, the convoy raid or the original arena battles.',
   armies: 'Lead eleven riders in a quick clash or a battle for territory.',
   battle: 'Break through three waves and defeat the captain.',
   rush: 'Join two riders and take down five defenders.',
@@ -45,7 +51,7 @@ const notes: Record<string, string> = {
 }
 
 interface Handlers {
-  run: (mode: Mode, opponent?: Duelist) => void
+  run: (mode: Mode, opponent?: Duelist, spawn?: Spawn) => void
   watch: () => void
   resume: () => void
   menu: () => void
@@ -53,7 +59,7 @@ interface Handlers {
 }
 
 const formatTime = (seconds: number) => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
-const screens = ['loading', 'title', 'paused', 'custom', 'armies', 'duel', 'settings', 'controls', 'result', 'replay'] as const
+const screens = ['loading', 'title', 'paused', 'assault', 'custom', 'armies', 'duel', 'settings', 'controls', 'result', 'replay'] as const
 
 export class Menu {
   readonly inspection = new Inspection()
@@ -162,6 +168,10 @@ export class Menu {
     if (this.flow.screen === 'title') {
       node('mode-note').textContent = notes[key] ?? ''
     }
+    if (this.flow.screen === 'assault') {
+      node('route-note').textContent = notes[key] ?? ''
+      brief(node<HTMLCanvasElement>('route-map'), key as Spawn)
+    }
     if (this.flow.screen === 'custom') node('custom-note').textContent = notes[key] ?? ''
     if (this.flow.screen === 'duel') node('opponent-note').textContent = this.practiceMode === 'training'
       ? 'Practise a parry, a riposte and a feint. Each miss resets the exchange.' : notes[key] ?? ''
@@ -187,7 +197,12 @@ export class Menu {
     if (this.flow.active || !this.loaded || button.closest('[hidden]')) return
     const key = button.dataset.do
     switch (key) {
-      case 'custom': case 'settings': case 'controls': case 'duel': case 'armies':
+      case 'west': case 'east': case 'ridge':
+        this.flow.back()
+        this.opener = null
+        this.handlers.run('citadel', 'guard', key)
+        break
+      case 'assault': case 'custom': case 'settings': case 'controls': case 'duel': case 'armies':
         if (this.flow.open(key)) {
           this.opener = button
           this.show()
@@ -300,7 +315,10 @@ export class Menu {
       const enemy = match.actors.find(a => a.kind !== 'rider')?.kind
       let label = modeName[this.flow.mode]
       const site = enemy && enemy !== 'rider' ? opposition(this.flow.mode, enemy) : undefined
-      if (match.harvest) {
+      if (match.citadel) {
+        const route = { west: 'West dunes', ridge: 'South ridge', east: 'East sweep' }
+        label += '  /  Arrakis  /  ' + route[match.citadel.spawn]
+      } else if (match.harvest) {
         label += '  /  Arrakis  /  ' + ['Ride', 'Breach', 'Engine bay', 'Escape'][match.wave - 1]
       } else if (match.raid) {
         const stages = ['Convoy', 'Crossroads', 'Reinforcements', 'Captain']
@@ -313,18 +331,21 @@ export class Menu {
       if (result) {
         node('result-detail').textContent = label
         node('result-heading').textContent = match.lesson ? 'Drills complete' : screen === 'victory' ? 'Victory' : 'Defeat'
-        const team = !!match.harvest || !!match.raid || this.flow.mode === 'rush' || this.flow.mode === 'war' || !!match.objective
+        const team = !!match.citadel || !!match.harvest || !!match.raid || this.flow.mode === 'rush' || this.flow.mode === 'war' || !!match.objective
         const route = match.raid?.choice
         const report = match.harvest && (screen === 'victory' ?
           'Harvester destroyed. You escaped with ' + match.harvest.remaining.toFixed(1) + ' s to spare.' :
           !match.harvest.remaining ? 'Caught in the blast. Use Z to escape through the gate.' :
           match.harvest.disabled === 'barracks' ? 'Hit the right emitter to silence the guns.' : 'Hit the left emitter to face fewer guards.')
-        const cause = report || match.objective?.reason || match.lesson?.feedback ||
+        const assault = match.citadel && (match.citadel.resolution === 'captured' ? 'The Emperor is in custody.' :
+          match.citadel.resolution === 'killed' ? 'The Emperor has fallen.' :
+          match.citadel.brokenAt < 0 ? 'Press 3 to send a stone burner squad against the sentry.' : 'Press 1 to call your fighters together.')
+        const cause = assault || report || match.objective?.reason || match.lesson?.feedback ||
           (route === 'riders' ? 'You freed the riders.' : route === 'relay' ? 'You silenced the relay.' : '')
         node('result-cause').hidden = !cause
         node('result-cause').textContent = cause
         document.querySelector<HTMLButtonElement>('[data-do="replay"]')!.hidden =
-          !!match.harvest || !!match.lesson || (!!match.objective && match.player.hp > 0)
+          !!match.citadel || !!match.harvest || !!match.lesson || (!!match.objective && match.player.hp > 0)
         node('stat-kills-label').textContent = match.lesson ? 'Drills' : team ? 'Team kills' : 'Defeated'
         node('own-score').hidden = !team
         node('stat-own').textContent = String(personal)
