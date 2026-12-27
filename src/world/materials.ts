@@ -109,7 +109,9 @@ export function sandBedScale(radius: number) {
   return 1 - drop * ramp(startBed, endBed, radius)
 }
 
-export function groundMaterial(p: Palette) {
+export function groundMaterial(p: Palette, plateau = false) {
+  // The assault sim and its ground share a height function. Only the
+  // smaller desert maps scale down their distant crests.
   const material = new THREE.ShaderMaterial({
     name: 'Wind-scoured sand',
     lights: true,
@@ -121,7 +123,7 @@ export function groundMaterial(p: Palette) {
       varying vec3 pos;
       varying vec3 surface;
       void main() {
-        float bed = 1. - ${drop} * smoothstep(${startBed}.0,${endBed}.0,length(position.xz));
+        float bed = 1. - ${plateau ? '0.' : drop} * smoothstep(${startBed}.0,${endBed}.0,length(position.xz));
         vec4 worldPosition = modelMatrix * vec4(position.x,position.y*bed,position.z,1.);
         vec4 mvPosition = viewMatrix * worldPosition;
         vec3 transformedNormal = normalMatrix * normal;
@@ -135,6 +137,7 @@ export function groundMaterial(p: Palette) {
     fragmentShader: /* glsl */`
       ${shadowFragment}
       ${air}
+      ${plateau ? '#define PLATEAU' : ''}
       uniform float mapsReady;
       uniform sampler2D groundColor, groundNormal;
       varying float sunVisibility;
@@ -182,7 +185,15 @@ export function groundMaterial(p: Palette) {
         vec3 bounce = vec3(.047,.028,.012) * sheen * (.4+.6*shade+1.53*scatter*lit);
         vec3 result = sand * (shadeSky + key) + bounce;
         result *= 1. - min(0.58, 0.74 * mask.y);
-        gl_FragColor = vec4(dustHaze(result,pos),1.);
+        #ifdef PLATEAU
+          result = result * vec3(1.12,1.41,1.91) + vec3(.045,.036,.026);
+          vec3 haze = mix(vec3(.8,.59,.399),vec3(1.3,1.,.62),scatter);
+          float range = max(0.,dist-18.);
+          float veil = 1.-exp(-range*.00176-range*range*.000018);
+          gl_FragColor = vec4(mix(result,haze,veil),1.);
+        #else
+          gl_FragColor = vec4(dustHaze(result,pos),1.);
+        #endif
         ${output}
       }
     `,
