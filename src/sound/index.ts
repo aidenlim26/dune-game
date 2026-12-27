@@ -182,6 +182,10 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
       if (own || (source && Math.hypot(source.x-player.x,source.z-player.z)<19))
         mix.play('rush',own ? .26 : .15,1.22,from)
       break
+    case 'vent':
+      mix.play('clink',.34,1.15)
+      mix.play('clink',.32,1.57,{delay:.14})
+      break
     case 'plate':
       mix.play('parry', .62, .75)
       mix.play('pulse', .57, .86, { delay:.06 })

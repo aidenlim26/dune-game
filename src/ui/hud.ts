@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { guardDetail, weapons, FRONT, REARM, THRONE, type Citadel } from '../command.ts'
+import { guardDetail, weapons, VENT_BONUS, FRONT, REARM, THRONE, type Citadel } from '../command.ts'
 import { battlefield, warning } from './command-hud.ts'
 import { destinations } from '../campaign.ts'
 import type { CameraRig } from '../play/camera.ts'
@@ -166,6 +166,7 @@ export class Hud {
   onEvent(e: CombatEvent, match: Match) {
     const own = e.source === match.player.id
     const toPlayer = e.target === match.player.id
+    if (e.type === 'vent') this.message(match.citadel?.launcher ? 'Vent exposed' : 'Vent exposed  ·  R for launcher',1.35)
     if (e.type === 'plate') this.message('Shield hit  ·  '+match.citadel?.shield+' remaining',1.2)
     if (e.type === 'miss') this.message('Miss  ·  Reloading', .8)
     if (e.type === 'rupture') this.message(match.citadel ? 'Sentry destroyed' : match.harvest?.disabled === 'guns' ? 'Artillery offline' : 'Barracks sealed', 1)
@@ -223,6 +224,8 @@ export class Hud {
     }
     if (e.type === 'death' && own && !(match.citadel && e.target===100)) {
       this.personal++
+      if (match.citadel?.recovering && e.target!==undefined && e.target>=50 && e.target<80 && match.citadel.guns[e.target])
+        this.message('Gunner down  ·  Vent −'+VENT_BONUS+' s',1)
       this.hit = .26
       this.lastKill = true
     }
@@ -249,7 +252,8 @@ export class Hud {
       if (a.id<50) friends++
       else foes++
     }
-    text(this.stage,'Fremen  '+friends+'   /   Sardaukar  '+foes)
+    const clock = Math.floor(match.time/60)+':'+String(Math.floor(match.time%60)).padStart(2,'0')
+    text(this.stage,'Fremen  '+friends+'   /   Sardaukar  '+foes+'   ·   '+clock)
     const tower = c.brokenAt<0, riding = c.mounts[0].landedAt<0
     this.primary.classList.toggle('ordered',!c.guns[0])
     this.machine.classList.toggle('ordered',c.guns[0]?.kind==='machine')
@@ -272,6 +276,8 @@ export class Hud {
         !c.launcher ? 'R to equip the launcher' : 'Hit the yellow vent'))
       if (riding && c.guns[0]) this.tip('LMB','Hold to fire   ·   R for breaker   ·   Space dismount')
       else if (riding) this.tip('W / S','Speed or reverse   ·   A / D steer   ·   Shift brake   ·   Space dismount')
+      else if (c.recovering && c.pulse>6 && c.guns[0])
+        this.tip('LMB','Hunt enemy gunners to expose the vent sooner')
       else if (c.guns[0]) this.tip('LMB','Hold to fire   ·   R for shield breaker')
       else if (c.recovering) this.tip('4','Cover the advance while the vent cools')
       else this.tip('R',c.launcher ? 'Draw your knife' : 'Raise the shield breaker')
@@ -281,7 +287,8 @@ export class Hud {
       meter(this.progress,1-d/135)
       text(this.cue, 'South gate  ·  '+Math.ceil(d)+' m')
       if (riding) this.tip('Space','Dismount to enter the gate')
-      else this.tip('Hold Z','Dive under the line')
+      else if(c.order==='flank') this.tip('Hold Z','Dive with the lead fighters')
+      else this.tip('2','Send the lead fighters under the gate fire')
     } else {
       const live = guardDetail(match.actors)
       if (live.length && !c.resolution) {

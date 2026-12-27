@@ -69,6 +69,15 @@ function map(g: Ink, m: Match, c: Citadel, cam: PerspectiveCamera, w: number, h:
     if (!a.hp || !a.id || a.id===100 || (a.id>=80 && c.brokenAt<0)) continue
     const squad = c.burner?.ids.includes(a.id) && c.brokenAt<0
     g.fillStyle = squad ? gold : a.id<50 ? green : red
+    if (a.id>=50 && c.guns[a.id]) {
+      g.fillStyle=c.guns[a.id]?.kind==='machine' ? '#fff2cd' : '#ff733e'
+      g.beginPath()
+      g.moveTo(X(a.x),Z(a.z)-2.8)
+      g.lineTo(X(a.x)-2.4,Z(a.z)+2)
+      g.lineTo(X(a.x)+2.4,Z(a.z)+2)
+      g.fill()
+      continue
+    }
     const r = squad ? 2 : 1.22
     g.fillRect(X(a.x)-r,Z(a.z)-r,2*r,2*r)
   }

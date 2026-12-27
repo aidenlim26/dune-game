@@ -64,8 +64,10 @@ function discharge(c: Citadel, gun: Gun, source: Fighter, actors: Fighter[], now
     const ward=wardens.some(i=>i===target.id)
     // A personal field stops fast rounds. Heat bleeds through it, but a
     // committed blade remains the quickest way past a palace shield.
-    const firePower=human ? 7 : (flame ? (source.id<50 ? 2.4 : 2.65) : 3)
-    const reduction = ward ? (flame ? .33 : 0) : 1
+    // A long burst stays dangerous, with falloff on the open approach.
+    const jet=source.id<50 ? 2.2 : 2.55
+    const firePower=human ? 7 : flame ? jet : d>34 ? 2.15 : 3
+    const reduction = ward ? (flame ? (human && d-offset<6.5 ? .43 : .33) : 0) : 1
     const scale=source.id<50 ? 1 : SKILL[source.difficulty].damage
     const damage=Math.min(target.hp,Math.round(firePower*reduction*scale))
     const event={source:source.id,target:target.id,x:target.x,y:level(c,target)+1.12,z:target.z,yaw,damage}
@@ -166,7 +168,8 @@ export class Fireteam {
       return false
     }
     const flame=g.kind==='flame', elite=!friendly && f.difficulty==='legend'
-    const reach=flame ? 11.2 : friendly ? 33 : elite ? 48 : 40
+    const overwatch=!flame && !friendly && !inside && f.difficulty!=='recruit'
+    const reach=flame ? 11.2 : friendly ? 33 : overwatch ? 68 : elite ? 48 : 40
     if (brain.look<=now || (brain.target && !brain.target.hp)) {
       brain.look=now+.15+this.random()*.1
       let best=Infinity, target:Fighter|null=null
@@ -174,8 +177,9 @@ export class Fireteam {
         const a=this.actors[i]
         if (!a.hp || a.submerged || (a.z<FRONT)!==(f.z<FRONT)) continue
         const d=Math.hypot(f.x-a.x,f.z-a.z)
-        if (d>reach || (d>2.65 && d>best+4)) continue
-        const score=d<2.65 ? d-20 : d-(i===0 && elite ? 4 : 0)-(brain.target===a ? 1.4 : 0)
+        if (d>reach || (d>2.65 && i!==0 && d>best+4)) continue
+        const priority=i===0 && overwatch && now-(c.guns[0]?.fired ?? -10)<.72 ? 10 : i===0 && elite ? 4 : 0
+        const score=d<2.65 ? d-20 : d-priority-(brain.target===a ? 1.4 : 0)
         if (score<best) { target=a; best=score }
       }
       if (target!==brain.target) {
@@ -189,22 +193,25 @@ export class Fireteam {
     g.raised=f.action==='idle' && d>=2.65
     if (!a || !g.raised || a.evading || d>reach || (f.id<50 && now-c.mounts[Math.floor(f.id/5)].landedAt<LANDING)) return false
     const base=heading(a.x-f.x,a.z-f.z)
-    const advance=flame && d>7 ? .95 : 0
+    // Long-range crews keep advancing between bursts. A stationary
+    // back rank at maximum range can otherwise fire into the rear of
+    // the column forever without entering the melee.
+    const advance=flame && d>7 ? .95 : overwatch && d>32 && !brain.remaining ? 2.55 : 0
     const side=Math.sin(now*1.8+f.id)*.55
     f.velocity(-Math.sin(base)*advance+Math.cos(base)*side,-Math.cos(base)*advance-Math.sin(base)*side)
     if (brain.remaining && Math.abs(signedAngle(base-brain.yaw))>.55) brain.remaining=0
     f.yaw=steer(f.yaw,brain.remaining ? brain.yaw : base,dt*4.35)
-    if (brain.pause>now || g.reload || Math.abs(signedAngle(f.yaw-base))>.26) return true
+    if (f.hitAge<.29 || brain.pause>now || g.reload || Math.abs(signedAngle(f.yaw-base))>.26) return true
     if (!brain.remaining) {
       const error=(this.random()-.5)*(elite ? .034 : .068)
       brain.yaw=base+error
       brain.pitch=Math.atan2(level(c,a)-level(c,f)-.28,d)
-      brain.remaining=flame ? 5 : elite ? 6 : 4
+      brain.remaining=flame ? 5 : elite ? 5 : 4
     }
     g.pitch=brain.pitch
     if (now-g.fired>=weapons[g.kind].interval) {
       discharge(c,g,f,this.actors,now,brain.yaw,brain.pitch,undefined,this.emit)
-      if (!--brain.remaining) brain.pause=now+(elite ? 1.35 : 2.35)+this.random()*.97
+      if (!--brain.remaining) brain.pause=now+(elite ? (inside ? 1.83 : 1.35) : friendly || f.difficulty==='recruit' ? 2.35 : 2.08)+this.random()*.97
     }
     return true
   }

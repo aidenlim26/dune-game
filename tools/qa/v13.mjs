@@ -118,6 +118,7 @@ await browse('v13', async ({page,click,press,state,screen,shot,until,journal})=>
   console.log('Outcome',result.citadel.resolution,result.time,phases)
   assert.equal(result.citadel.resolution,'captured')
   assert.equal(plates,0)
+  assert.ok(result.time>155 && result.time<330,'check pacing after a clean run')
   assert.deepEqual(phases.map(a=>a[0]),['tower','breach','hall'])
   await screen('victory')
   await shot('victory',true)

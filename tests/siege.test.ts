@@ -58,3 +58,36 @@ test('the reserve squads move independently before committing to the fighting',(
   assert.ok(m.citadel.mounts.filter(x=>x.landedAt<0).length>=3)
   assert.ok(m.actors.slice(5,50).some(f=>!mounted(m.citadel,f.id)))
 })
+
+test('a rocket launched before the vent closes scores once on arrival and stays scored through the next cycle',()=>{
+  const m=create('master'), c=m.citadel
+  c.pulse=.05
+  m.step(STEP,{...idle,cut:true,sight:aim(m)})
+  run(m,.22)
+  assert.ok(c.rocket?.hit)
+  assert.equal(c.shield,5)
+  run(m,.75)
+  assert.equal(c.shield,4)
+  assert.ok(c.recovering)
+  assert.equal(c.weak,null)
+  c.pulse=.015
+  m.step(.04,idle)
+  assert.equal(m.events.filter(e=>e.type==='vent').length,1)
+  assert.ok(c.weak)
+  assert.equal(c.shield,4)
+  assert.equal(c.recovering,false)
+})
+test('stillsuit recovery requires time out of fire and cannot restore a fallen commander',()=>{
+  const m=create(),c=m.citadel
+  m.player.hp=100
+  c.woundedAt=0
+  run(m,2)
+  assert.equal(m.player.hp,100)
+  c.woundedAt=-10
+  run(m,.4)
+  assert.ok(m.player.hp>100)
+  m.player.die()
+  run(m,1)
+  assert.equal(m.status,'defeat')
+  assert.equal(m.player.hp,0)
+})
