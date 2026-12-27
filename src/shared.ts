@@ -96,7 +96,7 @@ export interface Input {
   order?: import('./command.ts').Order
   sight?: { x: number; y: number; z: number; yaw: number; pitch: number }
 }
-export type EventType = 'launch' | 'rupture' | 'shell' | 'feed' | 'sabotage' | 'miss' | 'windup' | 'swing' | 'hit' | 'parry' | 'block' | 'break' | 'death'
+export type EventType = 'plate' | 'launch' | 'rupture' | 'shell' | 'feed' | 'sabotage' | 'miss' | 'windup' | 'swing' | 'hit' | 'parry' | 'block' | 'break' | 'death'
   | 'roll' | 'burrow' | 'emerge' | 'wave' | 'victory' | 'defeat' | 'exhausted'
 export interface CombatEvent {
   type: EventType

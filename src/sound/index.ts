@@ -172,6 +172,10 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
       mix.play('rush', 0.385, 0.59, { pan: 0.68, sweepTo: -0.73, local: army })
       mix.accent(0.2)
       break
+    case 'plate':
+      mix.play('parry', .62, .75)
+      mix.play('pulse', .57, .86, { delay:.06 })
+      break
     case 'launch':
       mix.play('erupt', .59, 1.35)
       mix.play('rush', .66, .81, { pan: .31, sweepTo: -.16 })

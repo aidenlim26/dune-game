@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { FRONT, REARM, THRONE, type Citadel } from '../command.ts'
+import { guardDetail, FRONT, REARM, THRONE, type Citadel } from '../command.ts'
 import { battlefield, warning } from './command-hud.ts'
 import { destinations } from '../campaign.ts'
 import type { CameraRig } from '../play/camera.ts'
@@ -160,10 +160,11 @@ export class Hud {
   onEvent(e: CombatEvent, match: Match) {
     const own = e.source === match.player.id
     const toPlayer = e.target === match.player.id
+    if (e.type === 'plate') this.message('Shield hit  ·  '+match.citadel?.shield+' remaining',1.2)
     if (e.type === 'miss') this.message('Miss  ·  Reloading', .8)
     if (e.type === 'rupture') this.message(match.citadel ? 'Sentry destroyed' : match.harvest?.disabled === 'guns' ? 'Artillery offline' : 'Barracks sealed', 1)
     if (e.type === 'feed') this.message(match.harvest?.openedBy ? 'Core exposed' : 'Power feed severed', .8)
-    if (e.type === 'sabotage') this.message(match.citadel ? 'Stone burner armed' : 'Reactor critical', 1)
+    if (e.type === 'sabotage') this.message(match.citadel ? 'Burner planted  ·  Sweep power reduced' : 'Reactor critical', 1)
     if (e.type === 'shell' && toPlayer) {
       this.incoming = .42
       this.impactAngle = e.yaw + Math.PI
@@ -240,13 +241,14 @@ export class Hud {
     this.burner.classList.toggle('ordered',!!b && b.state!=='failed')
     text(this.squad, !b ? 'Stone burner' : b.state==='failed' ? 'Send another squad' :
       b.state==='arming' ? 'Arming '+Math.round(b.progress*100)+'%' :
-      'Burner  ·  '+b.ids.filter(i => match.actors[i].hp>0).length+' moving')
+      b.state==='fired' ? 'Sentry weakened' : 'Burner  ·  '+b.ids.filter(i => match.actors[i].hp>0).length+' moving')
     if (tower) {
       text(this.mission,'Destroy the sentry')
-      meter(this.progress,c.weak ? c.pulse/4.2 : 1-c.pulse/1.2)
-      text(this.cue,warning(match,c) ? 'Incoming sweep  ·  Move clear' :
-        !c.launcher ? 'Equip the launcher with R' : c.rocket?.hit ? 'Shield breaker in flight' :
-        c.weak ? 'Shoot the yellow light before it fades' : 'Watch the tower for the next light')
+      const plates = c.plates
+      meter(this.progress,c.shield/plates)
+      text(this.cue, 'Shield '+c.shield+' / '+plates+'  ·  '+(warning(match,c) ? 'Incoming sweep  ·  Move clear' :
+        c.rocket?.hit ? 'Shield breaker in flight' : !c.weak ? 'Next vent in '+Math.ceil(c.pulse)+' s' :
+        !c.launcher ? 'R to equip the launcher' : 'Hit the yellow vent'))
       if (riding) this.tip('W / S','Speed or reverse   ·   A / D steer   ·   Shift brake   ·   Space dismount')
       else this.tip('R',c.launcher ? 'Draw your knife' : 'Raise the shield breaker')
     } else if (c.phase==='breach' || p.z>FRONT) {
@@ -257,6 +259,14 @@ export class Hud {
       if (riding) this.tip('Space','Dismount to enter the gate')
       else this.tip('Hold Z','Dive under the line')
     } else {
+      const live = guardDetail(match.actors)
+      if (live.length && !c.resolution) {
+        text(this.mission,'Break the royal guard')
+        text(this.cue,live.length+' remaining  ·  Blades pierce their shields')
+        meter(this.progress,1-live.length/8)
+        this.tip('1','Rally your fighters')
+        return
+      }
       const d = Math.hypot(p.x-THRONE.x,p.z-THRONE.z)
       text(this.mission, c.resolution==='captured' ? 'Emperor captured' :
         c.resolution==='killed' ? 'Emperor slain' : 'Capture or kill the Emperor')
