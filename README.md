@@ -4,7 +4,13 @@ A single-player melee game on three worlds. Lead eleven riders across sunlit dun
 
 ![Windscar main menu and the rider in the Salt Pass](media/Windscar.jpg)
 
-## Play V9.1
+## [Play V10 online](https://windscar.vercel.app/)
+
+**Play raid** drops you into [The Ambush](docs/V10.md) with two riders. Defeat the convoy guards, then make a choice with your blade. Cut the bindings under the green flag to gain two allies against four defenders, or destroy the relay to fight just two defenders alone. Both routes end with a solo captain duel.
+
+![The convoy approaching the pass with the two captives on the left and a signal relay on the right](media/Raid.jpg)
+
+## Play offline
 
 Use a desktop browser with graphics acceleration, a keyboard and a mouse. On macOS, double-click **Play Windscar.command**. For a fresh checkout, install Node.js 22.12 or newer, then run the following in the repository.
 
@@ -15,13 +21,13 @@ npm run play
 
 Open the address printed in Terminal, normally [127.0.0.1:4173](http://127.0.0.1:4173/). The launcher serves only a snapshot of the packaged files on this computer. Press Control-C in the terminal to stop it. For development use `npm run dev`.
 
-Choose **Last Blade** to face the final captain immediately on Legend. You start with 240 health, the captain with 460. The two marks on the health bar show when the captain will change tactics. [Read the V9 combat guide](docs/V9.md).
+Choose **Duel → Last Blade** to face the final captain immediately on Legend. You start with 240 health, the captain with 460. The two marks on the health bar show when the captain will change tactics. [Read the V9 combat guide](docs/V9.md).
 
-Choose **Army clash → Objectives → Ivory Legion** to rally at the ridge and take the standard. **Quick clash** remains the default. Choose **Practice duel → Blade drills** for a short parry, riposte and feint lesson. Press **E** for a quick reverse cut, **R** for the armored collar and **T** for an overhead. Try **T → Q** to feint. The [V7 combat notes and multiplayer plan](docs/V7.md) use the previous bindings.
+Choose **Arena → Objectives → Ivory Legion** to rally at the ridge and take the standard. **Quick clash** remains the default. Choose **Duel → Blade drills** for a short parry, riposte and feint lesson. Press **E** for a quick reverse cut, **R** for the armored collar and **T** for an overhead. Try **T → Q** to feint. The [V7 combat notes and multiplayer plan](docs/V7.md) use the previous bindings.
 
-Choose **Army clash** and hover over an army to see its battlefield. In **Practice duel**, the same choice gives you one opponent on that world. Drag a model to turn it or adjust the height of the view. Scroll to zoom and double-click to reset. The keyboard equivalents are **[** and **]** to turn, **−** and **+** to zoom and **Home** to reset.
+Choose **Arena** and hover over an army to see its battlefield. In **Duel**, the same choice gives you one opponent on that world. Drag a model to turn it or adjust the height of the view. Scroll to zoom and double-click to reset. The keyboard equivalents are **[** and **]** to turn, **−** and **+** to zoom and **Home** to reset.
 
-Aim freely with the mouse. Face the attacker and tap right click just before impact to earn a counter. A glancing parry deflects the attack. At close range try **B → V**. Use **A** or **D** with **C** to step around a kick. In Army clash, point at a defender and press **G** to call for help. Press **Z** for the ambush.
+Aim freely with the mouse. Face the attacker and tap right click just before impact to earn a counter. A glancing parry deflects the attack. At close range try **B → V**. Use **A** or **D** with **C** to step around a kick. In Arena, point at a defender and press **G** to call for help. Press **Z** for the ambush.
 
 [Watch V5 gameplay](media/Windscar.mp4) · [Worlds and reference notes](docs/Worlds.md) · [Costume sources and dimensions](docs/Costumes.md)
 
@@ -33,7 +39,7 @@ Open **Controls → Armory** or visit [the Armory on the default local server](h
 
 [Front](public/armour/front.jpg) · [Side](public/armour/side.jpg) · [Back](public/armour/back.jpg) · [Helmets](public/armour/detail.jpg) · [Blades](public/armour/weapons.jpg)
 
-## Army clash
+## Arena
 
 ![The two ranks meet at the mouth of the pass](media/Army.jpg)
 
@@ -64,17 +70,19 @@ The [battle rules](docs/War.md) cover all 24 active fighters. Line soldiers, vet
 | Overhead, break a guard | T or wheel down, F |
 | Redirect an early windup | Begin a cut or overhead, then press Q |
 | Roll, backward roll | Direction + Space, Space alone |
-| Ambush from sand, ash or the wet shore | Z. Use A or D for a close sidestep |
+| Ambush from sand, ash or the wet shore | Tap Z |
+| Travel underground | Hold Z, steer with the mouse and WASD |
+| Surface quietly, slash or roll | Release Z alone, with left click or with Space |
 | Quickstep in any direction, default left | Direction + C, or C alone |
 | Bind an incoming blade, cut inside | B, then V at arm’s length |
-| Call one rider to attack your target in Army clash | G within 12 m |
+| Call one rider to attack your target in Arena | G within 12 m |
 | First or third person | X |
 | Pause, mute, hide the display | Escape or P, M, H |
 | Retry from the result | R |
 
 Choose **Controls → Move viewer** to study the sweep, reverse grip and high cut at half speed. Drag to orbit, press **C** to stop on the next contact, **V** for first person and **Space** to resume. The viewer opens in its own tab and never takes control of the fight.
 
-**Practice duel** lets you face a sentinel, ironclad or blade captain. **The Salt Pass** has three waves and five opponents. **Gauntlet** has eight waves and eighteen opponents. The arrows beside Difficulty change the next encounter.
+**Duel** lets you face a sentinel, ironclad or blade captain. Under **Custom games**, **The Salt Pass** has three waves and five opponents. **Gauntlet** has eight waves and eighteen opponents. The arrows beside Difficulty change the next encounter.
 
 After a lethal finish, select **Watch last exchange** on the result screen for a cinematic replay. Drag to orbit, scroll to zoom, press Space to pause, or press the right arrow to advance one simulation tick. The diamond marks the lethal contact. Replay controls include quarter, half and normal speed. H hides the overlay. Escape returns to the result.
 
@@ -94,7 +102,7 @@ The starting camera follows behind the middle of the fighter, above the helmet. 
 
 ![Two allied riders attack the flanks as the centre rider faces the captain](media/Breakthrough.jpg)
 
-Choose **Breakthrough** for a single 3-v-5 fight. Two riders dive in on the flanks while you face a blade captain. Pale turquoise chevrons mark your allies. One rider favours a low sweep and the other uses close reverse cuts. You can attack any defender. Your companions cannot hurt you. If you fall, the battle ends.
+Choose **Custom games → Breakthrough** for a single 3-v-5 fight. Two riders dive in on the flanks while you face a blade captain. Pale turquoise chevrons mark your allies. One rider favours a low sweep and the other uses close reverse cuts. You can attack any defender. Your companions cannot hurt you. If you fall, the battle ends.
 
 The player's reserve has grown from 100 to 300. You can sprint for 25 seconds and spend three times as much on attacks and rolls before exhaustion. The costs of each move, the other fighters' reserves and the time needed to recover while resting remain the same.
 
@@ -106,7 +114,7 @@ A basic cut takes 170 ms to reach the active phase, down from 235 ms. The whole 
 
 Veteran is the default. Guards can work around the player's sides. Ironclads brace, and the captain can feint or counter repeated attacks. Recruit gives more time to react. Master shortens the warning.
 
-Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3), [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4), [V4 and V5](https://github.com/aidenlim26/dune-game/compare/V4...V5), [V5 and V6](https://github.com/aidenlim26/dune-game/compare/V5...V6), [V6 and V7](https://github.com/aidenlim26/dune-game/compare/V6...V7), [V7 and V8](https://github.com/aidenlim26/dune-game/compare/V7...V8) or [V8 and V9](https://github.com/aidenlim26/dune-game/compare/V8...V9).
+Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3), [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4), [V4 and V5](https://github.com/aidenlim26/dune-game/compare/V4...V5), [V5 and V6](https://github.com/aidenlim26/dune-game/compare/V5...V6), [V6 and V7](https://github.com/aidenlim26/dune-game/compare/V6...V7), [V7 and V8](https://github.com/aidenlim26/dune-game/compare/V7...V8), [V8 and V9](https://github.com/aidenlim26/dune-game/compare/V8...V9) or [V9.1 and V10](https://github.com/aidenlim26/dune-game/compare/V9.1...V10).
 
 ## Inside the build
 
@@ -129,6 +137,9 @@ npm run test:browser
 npm run test:v6
 npm run test:v7
 npm run test:v9
+npm run test:v10
+npm run test:raid
+node --import tsx tools/qa/arena.ts
 node tools/qa/worlds.mjs low
 node tools/qa/armies.mjs --profile
 node tools/qa/front.mjs captain veteran
