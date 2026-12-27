@@ -504,7 +504,7 @@ function react(p: Pose, a: Actor) {
   p.checkTurn -= 0.71 * shock
 }
 
-function stride(p: Pose, gait: number, move: number, run: number, t: number, kind: Kind) {
+function stride(p: Pose, gait: number, move: number, run: number, t: number, kind: Kind, free: boolean) {
   // The right arm comes through with the left foot; the hip and chest turn
   // against one another, compressing midway through the support phase.
   const shift = -Math.cos(gait + 0.32)
@@ -533,12 +533,31 @@ function stride(p: Pose, gait: number, move: number, run: number, t: number, kin
     p.edge.x += 3.4 * watch
     p.edge.y += 3.9 * ready
     p.edge.z += 5.42 * watch
-    p.knife.z += run * (0.169 - 0.165 * shift)
-    p.knife.y += run * (0.104 * shift - 0.044)
-    p.edge.x += run * (14 - 11 * shift)
-    p.edge.y -= run * (22 - 12 * shift)
-    p.check.z += run * (0.17 + 0.181 * shift)
-    p.check.y -= run * 0.154 * shift
+    // Combat recovery keeps the extended forearm on its contact path.
+    if (!free) return
+    // Keep the elbows in the sagittal plane. The loaded sword arm has
+    // less excursion than the free hand. Both pass low near the belt.
+    // Arm counter-swing and compression follow Hamner & Delp (2013):
+    // https://pmc.ncbi.nlm.nih.gov/articles/PMC3979434/
+    const drive = move * move
+    const pump = -Math.cos(gait + .12)
+    const arc = pump * pump
+    p.torso.x = mix(p.torso.x, 10 + 6 * run + 1.1 * spring, drive)
+    p.torso.y = mix(p.torso.y, -4 + (7 + 4 * run) * shift, drive)
+    p.torso.z = mix(p.torso.z, 1.8 * shift, drive)
+    p.hips.y = mix(p.hips.y, .886 + (.044 - .009 * run) * spring + .003 * breath, drive)
+    p.hips.x = mix(p.hips.x, .027 * Math.cos(gait - .74), drive)
+    p.pivot += 8 * drive
+    p.elbow -= .49 * drive
+    p.checkTurn -= .41 * drive
+    p.knife.x = mix(p.knife.x, .304 - .042 * pump, drive)
+    p.knife.y = mix(p.knife.y, 1.048 + bob + .118 * pump + .103 * arc, drive)
+    p.knife.z = mix(p.knife.z, -.228 - (.203 + .092 * run) * pump, drive)
+    p.edge.x = mix(p.edge.x, 24 - 9 * pump, drive)
+    p.edge.y = mix(p.edge.y, 18 + 21 * pump, drive)
+    p.check.x = mix(p.check.x, -.244 - .055 * pump, drive)
+    p.check.y = mix(p.check.y, 1.106 + bob - (.131 + .03 * run) * pump + .135 * arc, drive)
+    p.check.z = mix(p.check.z, -.252 + (.259 + .079 * run) * pump, drive)
   }
 }
 
@@ -580,7 +599,7 @@ export class Choreography {
       p.knife.set(0.412, 1.173, -0.297)
       p.edge.set(36, 34, -46)
     }
-    stride(p, gait, move, run, time + a.id * 1.74, a.kind)
+    stride(p, gait, move, run, time + a.id * 1.74, a.kind, a.action === 'idle' || a.action === 'slip')
     if (this.portrait) {
       const breathe = Math.sin(time * 1.63)
       const shift = Math.sin(time * 1.273 + 0.54)
@@ -684,7 +703,10 @@ export class Choreography {
       const target = this.helper.blend(stances[a.kind], 1)
       advance(target, a, gait, move, run, time)
       const available = a.guardIntercept ? ease(0, 0.154, a.guardIntercept.timeToImpact) : 1
-      p.blend(target, clamp(a.drill) * available)
+      // At a run the light troops open the stance and drive their arms.
+      // Keep individual grip and gaze variation as they break formation.
+      const release = a.kind === 'rider' ? .83 * move * ease(2.35, 3.85, Math.hypot(a.vx, a.vz)) : 0
+      p.blend(target, clamp(a.drill) * available * (1 - release))
     }
     if (!drawing && a.phase !== 'active' && this.elapsed < this.duration) {
       const progress = ease(0, this.duration, this.elapsed)

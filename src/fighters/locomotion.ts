@@ -4,6 +4,7 @@ import type { Rig } from './tailor'
 import { clamp, ease, type Pose } from './choreography'
 import { ankleY, chain, hipRoot, shin, thigh } from './kinematics'
 import { FootLock, Pivot } from './pivot'
+import { cyclesPerSecond } from './rhythm'
 
 const twoPi = Math.PI * 2
 const axisY = new Vector3(0, 1, 0), pole = new Vector3(), out = new Vector3()
@@ -147,8 +148,9 @@ export class Locomotion {
 
     // Sound and sand observe the same right/left half-cycle crossings.
     this.stride = 0.56 + 0.234 * ease(0, 4, this.speed) + 0.176 * this.run
-    this.duty = 0.55 - 0.207 * ease(1, 4.3, this.speed) - 0.088 * this.run
-    this.gait = (this.gait + dt * this.speed * twoPi * this.duty / this.stride) % twoPi
+    const frequency = cyclesPerSecond(this.speed, this.run)
+    this.duty = this.speed > .001 ? this.stride * frequency / this.speed : .55
+    this.gait = (this.gait + dt * twoPi * frequency) % twoPi
   }
 
   legs(rig: Rig, p: Pose) {
@@ -161,6 +163,7 @@ export class Locomotion {
     const lateral = Math.abs(this.lateral)
     const retreat = Math.max(0, -this.forward)
     const jog = ease(1.5, 4.25, this.speed)
+    const driveLine = jog * ease(.46, .97, this.forward) * (1 - lateral)
     const extent = 0.982 - 0.042 * jog - 0.048 * this.run - 0.038 * lateral
     const stance = this.duty * extent
     const height = (0.099 + 0.105 * jog + 0.174 * this.run) * (1 - 0.32 * lateral - 0.39 * retreat)
@@ -171,7 +174,7 @@ export class Locomotion {
     const lead = drive ? Math.min(1, p.step / 0.665) : p.step
     const push = this.push
     if (this.free) {
-      const compress = (0.055 * this.load + 0.014 * lateral * weight) * (1 - p.intercept)
+      const compress = (0.055 * this.load + 0.014 * lateral * weight + .049 * retreat * this.run) * (1 - p.intercept)
       j.hips.position.y -= compress
       j.chest.position.y -= compress
       j.head.position.y -= compress
@@ -189,8 +192,11 @@ export class Locomotion {
       const tangent = swing * (1 - swing) * (1 - 2 * swing) * (1 - stance) / this.duty
       const along = phase < stance ? extent * 0.5 - phase / this.duty :
         (ease(0, 1, swing) - 0.5) * extent - tangent
-      const travel = this.stride * along * weight
-      const side = s * (0.187 - 0.054 * weight - 0.062 * p.tuck + lift * weight * (0.017 + 0.048 * lateral))
+      // Strike closer to the pelvis. With the ankle tucked behind the
+      // thigh in recovery, carry the knee through before unfolding the shin.
+      const tuckBack = driveLine * (.038 + .072 * this.run) * Math.cos(twoPi * swing)
+      const travel = (this.stride * along - tuckBack) * weight
+      const side = s * (0.187 - (0.054 + 0.046 * driveLine) * weight - 0.062 * p.tuck + lift * weight * (0.017 + 0.048 * lateral))
 
       // Receive the lunge on the forward boot. Gather the rear boot first
       // so the lead can recover without a two-foot hop.
@@ -199,7 +205,7 @@ export class Locomotion {
       const step = right ? Math.sin(Math.PI * shift) : Math.sin(Math.PI * (recover + push)) * p.step
       foot.set(
         side * Math.cos(travelYaw) + this.lateral * travel * 0.956 - shift * 0.045,
-        ankleY + weight * lift * height * (1.41 - 0.95 * swing) + (right ? 0.087 : 0.049) * step,
+        ankleY + weight * lift * height * (1.41 - 0.95 * swing + driveLine * (.44 - .53 * swing)) + (right ? 0.087 : 0.049) * step,
         ((right ? 0.141 : -0.157) + advance * shift) * (1 - weight) * (1 - p.tuck) - this.forward * travel
           - side * Math.sin(travelYaw),
       )
@@ -211,7 +217,7 @@ export class Locomotion {
       yaw += this.pivot.place(foot, right, (1 - steering) * (1 - p.tuck) * (1 - p.step))
       // Keep the world anchor through toe-off. Fade its correction while
       // the foot is airborne, so a change of heading cannot drag the sole.
-      let support = this.free ? ease(0.045, 0.45, weight) * (1 - ease(0, 0.27, swing))
+      let support = this.free ? ease(0.045, 0.45, weight) * (1 - ease(0, 0.31, swing))
         : this.brace * (right ? ease(0.98, 1, lead) : 1 - recover - push) * (1 - p.tuck)
       if (this.braking) {
         const loaded = s === this.braking
@@ -238,6 +244,18 @@ export class Locomotion {
         }
       }
       yaw = (right ? this.rightLock : this.leftLock).fit(foot, yaw, this.origin, this.yaw, support)
+      // After flat support, lift the heel around the stationary toe.
+      // The heel starts rolling before the swing so the shin can extend
+      // without dragging the ball of the foot backwards across the ground.
+      if (this.free && driveLine > 0 && !this.braking && this.stagger < 0) {
+        const rollOff = driveLine * weight * ease(.91 * stance, stance + .05, phase)
+          * (1 - ease(.045, .42, swing))
+        const angle = -.51 * rollOff
+        const arc = .221 * (Math.cos(angle) - 1) + ankleY * Math.sin(angle)
+        foot.x += Math.sin(yaw) * arc
+        foot.z += Math.cos(yaw) * arc
+        toe += angle
+      }
       if (p.kick > 0) {
         const chamber = ease(0, 0.5, p.kick), extend = ease(0.5, 1, p.kick)
         if (right) {
@@ -262,7 +280,7 @@ export class Locomotion {
       // Heel and toe are unequal distances from the ankle. Keep the
       // descending edge of the tread above the sand during a running swing.
       const roll = s * 0.052 * lift * weight
-      if (this.free && lift > 0) {
+      if (this.free && (lift > 0 || (driveLine > 0 && toe < 0 && this.stagger < 0))) {
         const edge = toe < 0 ? -0.221 : 0.077
         const minimum = ankleY * Math.cos(toe) + edge * Math.sin(toe) + Math.abs(roll) * 0.066
         foot.y = Math.max(foot.y, minimum)
@@ -287,7 +305,7 @@ export class Locomotion {
         foot.x = root.x + dx * budget / span
         foot.z = root.z + dz * budget / span
       }
-      pole.set(s * (0.278 + 0.28 * p.tuck), 0.03, -1)
+      pole.set(s * (0.278 - 0.19 * weight * driveLine + 0.28 * p.tuck), 0.03, -1)
       pole.applyAxisAngle(axisY, travelYaw + this.pivot.hips * (1 - p.tuck) * (1 - p.step)
         + p.pivot * 0.009 * p.step)
       chain(right ? j.thighR : j.thighL, right ? j.shinR : j.shinL, root, foot, pole, out, thigh, shin)

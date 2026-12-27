@@ -115,6 +115,11 @@ function elbowGuide(pose: Pose, s: number) {
     -1.26 + 0.54 * pose.tuck + lift * (s > 0 ? 1.32 : 0.92),
     0.76 + 0.23 * lift,
   )
+  // On a running backswing the forearm points forward even when the
+  // hand passes the hip. Keep the elbow guide behind that line.
+  const backswing = Math.max(0, -pose.elbow) * (1 - pose.support)
+  pole.y += 1.38 * backswing
+  pole.z += 1.15 * backswing
   if (s < 0 && pose.support) {
     // The supporting arm crosses the chest. Guide that elbow forward,
     // clear of the rearward pole as it passes under the hilt.

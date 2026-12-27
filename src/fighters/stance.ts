@@ -5,7 +5,7 @@ import type { Pose } from './choreography'
 const { sin, cos, PI } = Math
 const { DEG2RAD } = MathUtils
 
-/** War-only advance. Use the same gait as the foot solver so a load arrives
+/** Ranked advance. Use the same gait as the foot solver so a load arrives
  * on the landing boot. The soldier sets drill and level on the simulation
  * clock. All variation is deterministic, including on a replay seek. */
 export function advance(p: Pose, a: Actor, gait: number, move: number, run: number, time: number) {
@@ -37,18 +37,21 @@ export function advance(p: Pose, a: Actor, gait: number, move: number, run: numb
     const open = t + (0.084 - 0.031 * lag) * lift
     const aim = t - (0.107 + 0.046 * lag) * lift
     const steady = 1 - 0.13 * rank
-    const y = 0.67 * bob - 0.017 * lift
-    p.hips.set(0.019 * beat - 0.033 * plant, 0.928 + y - 0.123 * plant, -0.061 * plant)
-    p.torso.set(4 + 10 * plant + 2 * footfall + 1.3 * carry,
+    // A compact two-hand carry leaves the shoulder of the adjacent file
+    // clear. Load the landing side before driving the tip down the line.
+    const support = cos(gait - .98) * move
+    const y = .67 * bob - .017 * lift
+    p.hips.set(.026 * support - .019 * plant, 0.928 + y - 0.123 * plant, -0.061 * plant)
+    p.torso.set(3 + 14 * plant + 1.4 * footfall + 1.3 * carry,
       -7 + 35 * open + 4 * beat + 2.8 * spread, 5 * open + 1.9 * beat + 1.9 * lag)
     p.pivot = 4 + 6 * open - 5 * beat
     p.flinch.set(0.6 - 3 * open + 1.6 * lag,
       -4.3 * open + (8 - 3 * aim) * glance + 1.3 * spread, -1.6 * open - 1.3 * glance)
-    p.knife.set(0.052 + 0.131 * open + 0.013 * swing + 0.021 * spread,
+    p.knife.set(.083 + .10 * open + 0.013 * swing + 0.021 * spread,
       1.354 + y + 0.061 * open + 0.094 * lift + 0.009 * lead + 0.023 * carry,
-      -0.397 - 0.088 * aim + 0.039 * lift - 0.012 * swing + 0.011 * lag)
-    p.edge.set(-5 - 2.4 * aim + 2.1 * spread + 0.7 * watch * steady,
-      83 - 83 * aim + steady * (1.7 * swing + 1.1 * breath) + 1.8 * carry,
+      -.348 - .137 * aim + 0.039 * lift - 0.012 * swing + 0.011 * lag)
+    p.edge.set(-7.4 - 47 * (1 - open) ** 2 + 2.1 * spread + 0.7 * watch * steady,
+      80 - 80 * aim + steady * (1.7 * swing + 1.1 * breath) + 1.8 * carry,
       -32 - 22 * aim + lead * 4 + 5 * lag)
     const angle = p.edge.y * DEG2RAD
     // Cup the pommel. The short handle leaves the free palm behind the
