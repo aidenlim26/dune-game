@@ -13,9 +13,9 @@ import { createFighter } from '../fighters/index.ts'
 import { wetSuit } from '../fighters/surface.ts'
 import { destinations } from '../campaign.ts'
 import type { FighterView } from '../fighters/index.ts'
-import { dune, REARM, HALL, BACK } from '../command.ts'
+import { dune, HALL, BACK } from '../command.ts'
 import { HALL_ENTRY } from '../combat/sortie.ts'
-import { crest, saddle } from './approach.ts'
+import { crest, rackAim, saddle } from './approach.ts'
 import { createColumn } from './column.ts'
 import { createExpedition } from './expedition.ts'
 import { createBastion } from './bastion.ts'
@@ -243,7 +243,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
         return floor + rise * (dune(mount.x,mount.z)-floor+crest(mount,match.time)+seat)
       }
       const gun = c?.guns[actor.id]
-      const holding = gun?.raised && actor.action==='idle' && (!rise || actor===player)
+      const holding = gun?.raised && actor.action==='idle' && !rise
       if (c && !near.has(actor.id)) {
         const floor = high(actor.x,actor.z)
         column!.add(actor, floor, rise>0,!!holding)
@@ -284,14 +284,13 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
       f.skin.material = pov ? shadowOnly : f.cloth
       const h = match.harvest
       const mounted = h && actor.kind === 'rider' && (h.phase === 'ride' || match.time - h.landedAt < .59)
-      const aiming = holding || (actor === player && c?.launcher && pose.action === 'idle')
+      const rack = c && rise ? rackAim(c,actor,match.time) : undefined
+      const aiming = holding || !!rack
       if (view.viewModel) view.viewModel.visible = pov && !mounted && !aiming && !rise
       if (c && (rise || aiming)) {
-        const lead = actor === player
-        const kick = holding ? .45*Math.max(0,1-(match.time-gun.fired)/.11)**2 :
-          aiming ? Math.max(0, 1 - (REARM-c.reload)/.32)**2 : 0
-        if (lead) origin.rotation.y = cam.rotation.y
-        view.ride(pose, elapsed, match.time, aiming ? lead ? cam.rotation.x : gun?.pitch ?? 0 : 0, kick,
+        const kick = holding ? .45*Math.max(0,1-(match.time-gun.fired)/.11)**2 : rack?.kick ?? 0
+        if (rack) origin.rotation.y = rack.yaw
+        view.ride(pose, elapsed, match.time, holding ? gun.pitch : rack?.pitch ?? 0, kick,
           Math.sin(rise*Math.PI), !rise, !aiming)
         origin.updateMatrixWorld()
         if (!rise) contact.add(view,origin.position.y)
@@ -318,7 +317,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
 
     if (c) {
       column!.flush()
-      expedition!.draw(match,rider,cam,rig.isFirst,elapsed,outro,settings.reducedFlash)
+      expedition!.draw(match,cam,elapsed,outro,settings.reducedFlash)
       bastion.draw(match,cam,outro,settings.reducedFlash)
     }
     // Leave bodies where they landed while the next formation enters the pass.

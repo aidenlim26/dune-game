@@ -156,7 +156,7 @@ async function boot() {
   function tick(step: number) {
     stage.frameBegin(match)
     const input = controls.buffer.consume(rig.aim())
-    if ((match.citadel && (input.cut || input.sweep || input.holdCut)) ||
+    if ((match.citadel && (input.signal || (match.citadel.mounts[0].landedAt < 0 && (input.cut || input.sweep)))) ||
         (match.harvest?.phase === 'ride' && (input.cut || input.sweep))) {
       const { position, rotation } = rig.camera
       input.sight = { x: position.x, y: position.y, z: position.z, yaw: rotation.y, pitch: rotation.x }

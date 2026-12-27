@@ -108,7 +108,10 @@ export function ride(c: Citadel, m: Mount, input: Input, dt: number, time: numbe
     const gap = Math.hypot(target.x - m.x, target.z - m.z)
     // Tighten the radius on a late order so the worm can double back
     // onto its new landing site instead of orbiting a missed waypoint.
-    m.speed = Math.min(14 + m.id * 7 % 5, Math.max(3, gap * 1.05))
+    // The demolition team rides at the commander's full charge. Slow
+    // down close to the pad so a hard turn cannot overshoot it.
+    m.speed = carrier ? Math.min(24,Math.max(4,gap*1.9)) :
+      Math.min(14 + m.id * 7 % 5, Math.max(3, gap * 1.05))
     m.yaw = steer(m.yaw, heading(target.x - m.x, target.z - m.z), dt * 2.1)
   }
   m.x -= Math.sin(m.yaw) * m.speed * dt

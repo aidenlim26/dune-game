@@ -1,4 +1,4 @@
-import type { Actor, Difficulty, Harvest, Position } from './shared.ts'
+import type { Actor, Difficulty, Position } from './shared.ts'
 
 // Shared metres in world space. The great doorway faces south (+Z).
 export const FRONT = -20, BACK = -84, GATE = 11, HALL = 24, WIDTH = 45, REAR = -94
@@ -7,7 +7,6 @@ export const TOWER = { x: 0, y: 37, z: -43 }
 export const THRONE = { x: 0, z: -75 }
 export const PAD = { x: -18, z: -13 }
 export const BREAKER_RADIUS = 1.8
-export const REARM = 1.55
 export const spawns = ['west', 'ridge', 'east'] as const
 export type Spawn = typeof spawns[number]
 export type Order = 'rally' | 'flank' | 'burner'
@@ -64,6 +63,16 @@ export interface Mount {
   /** Groups of five contiguous actors, starting at id * 5. */
   landedAt: number // -1 while mounted
 }
+export interface Breaker {
+  source: number
+  called: boolean
+  start: Position
+  end: Position
+  fired: number
+  duration: number
+  hit: boolean
+}
+
 export interface Citadel {
   phase: 'tower' | 'breach' | 'hall' | 'won' | 'lost'
   spawn: Spawn
@@ -76,11 +85,12 @@ export interface Citadel {
   /** Last damage taken by the player, in simulation seconds. */
   woundedAt: number
   weak: Position | null
-  launcher: boolean
-  guns: (Gun | null)[]
+  readonly guns: readonly (Gun | null)[]
   tracers: Tracer[]
-  reload: number
-  rocket: Harvest['rocket']
+  /** One aimed call per opening, independent of the riders' paired salvo. */
+  called: boolean
+  rockets: Breaker[]
+  nextSalvo: number
   /** Time and position of the last visible shield ripple. */
   impact: (Position & { at: number }) | null
   brokenAt: number
@@ -89,6 +99,11 @@ export interface Citadel {
   burner: null | { ids: number[]; progress: number; state: 'moving' | 'arming' | 'failed' | 'fired' }
   /** Actor 100 is a noncombatant in addition to the 50 defenders. */
   resolution: null | 'captured' | 'killed' | 'fallen'
+}
+
+export function canCall(c: Citadel) {
+  return c.phase === 'tower' && !!c.weak && !c.called &&
+    c.rockets.filter(r => r.hit).length < c.shield
 }
 
 export function dune(x: number, z: number) {

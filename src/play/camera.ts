@@ -4,7 +4,7 @@ import type { Inspection } from './inspection.ts'
 import { hostile } from '../shared.ts'
 import type { Preferences } from './preferences.ts'
 import { cameraClearance, rideHeight, RELOAD } from '../combat/basin.ts'
-import { dune, REARM, TOWER, THRONE } from '../command.ts'
+import { dune, TOWER, THRONE } from '../command.ts'
 import { clearArm, crest, saddle } from './approach.ts'
 import { Sightlines } from './sightlines.ts'
 import { clamp, heading, signedAngle, smooth } from '../combat/geometry.ts'
@@ -50,7 +50,7 @@ export class CameraRig {
   readonly focus = new Vector3()
   private lookYaw = 0
   private lookPitch = stand
-  private raised = 0
+  private spotting = 0
   private orbiting = false
   private orbitYaw = 0
   private orbitPitch = 0
@@ -81,7 +81,7 @@ export class CameraRig {
 
   reset(approach?: Actor) {
     this.sightlines.reset()
-    this.raised = approach ? 1 : 0
+    this.spotting = approach ? 1 : 0
     this.lookYaw = approach ? heading(TOWER.x - approach.x, TOWER.z - approach.z) : 0
     this.lookPitch = this.isFirst ? first : stand
     this.pace = this.stride = this.crouch = this.tilt = 0
@@ -312,15 +312,12 @@ export class CameraRig {
       const m = c.mounts[0]
       const riding = saddle(m, match.time)
       const ground = dune(px,pz) + riding * crest(m, match.time)
-      this.raised = lerp(this.raised, (c.launcher || c.guns[0]) ? 1 : 0, blend(6,dt))
-      const hold = Math.max(riding, this.raised)
+      this.spotting = lerp(this.spotting, c.brokenAt < 0 ? 1 : 0, blend(6,dt))
+      const hold = Math.max(riding, this.spotting)
       if (hold > .001) {
-        const gun = c.guns[0]
-        const kick = gun ? (gun.kind==='machine' ? .21 : .06)*Math.max(0,1-(match.time-gun.fired)/.105)**2 :
-          Math.max(0, 1 - (REARM - c.reload) / .32) ** 2
-        const span = pov ? -.04 : 2.34 + 3.15*riding + kick*.28
+        const span = pov ? -.04 : 2.34 + 3.15*riding
         const offset = lerp(.18, .028, riding) - (pov ? first : stand)
-        const raised = clamp(this.pitch + offset + motion*kick*.064, -1.29, 1.41)
+        const raised = clamp(this.pitch + offset, -1.29, 1.41)
         const target = (pov ? 1.6 : 2.08 + 1.025*riding) - this.crouch
         cam.position.x = lerp(cam.position.x, px + sin * span * Math.cos(raised), hold)
         cam.position.z = lerp(cam.position.z, pz + cos * span * Math.cos(raised), hold)
@@ -336,7 +333,7 @@ export class CameraRig {
       this.focus.y += ground
       cam.position.y = Math.max(cam.position.y + ground, ground + .32, dune(cam.position.x,cam.position.z) + .4)
     }
-    if (!c || (this.raised < .01 && !saddle(c.mounts[0],match.time))) {
+    if (!c || (this.spotting < .01 && !saddle(c.mounts[0],match.time))) {
       this.sightlines.apply(dt, cam, player, match.actors, this.prefs)
     }
     cam.updateMatrixWorld()

@@ -141,14 +141,18 @@ function salvos() {
     color:new T.Color(4.3,1.58,.31),depthTest:false,transparent:true,
   }))
   rocket.renderOrder=56
-  group.add(rocket)
+  const missiles = [rocket,rocket.clone(),rocket.clone()]
+  for (const mesh of missiles) mesh.name = 'Squad breaker'
+  group.add(...missiles)
   const a=new T.Vector3(), b=new T.Vector3(), p=new T.Vector3()
   return {
     group,
     draw(c:Citadel,t:number,gun:T.Mesh,reduced:boolean) {
-      rocket.visible=!!c.rocket
-      if(c.rocket) {
-        const { start,end,fired,duration }=c.rocket
+      for (let i=0; i<missiles.length; i++) {
+        const rocket=missiles[i], shot=c.rockets[i]
+        rocket.visible=!!shot
+        if (!shot) continue
+        const { start,end,fired,duration }=shot
         a.copy(start); b.copy(end)
         const age=clamp((t-fired)/duration)
         rocket.position.lerpVectors(a,b,age)

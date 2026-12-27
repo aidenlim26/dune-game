@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { BREAKER_RADIUS, THRONE, mounted } from '../src/command.ts'
+import { BREAKER_RADIUS, THRONE, mounted, canCall } from '../src/command.ts'
 import { aimed, CitadelMatch } from '../src/combat/citadel.ts'
 import { heading } from '../src/combat/geometry.ts'
 import { InputBuffer } from '../src/play/input.ts'
@@ -26,25 +26,27 @@ test('the illuminated opening has half the original radius and no invisible aim 
   assert.ok(!aimed(ray,{x:1.81,y:1,z:-100}))
   assert.ok(!aimed(ray,{x:0,y:1,z:10}))
 })
-test('one hit closes the current window but leaves the sentry fighting on every difficulty',()=>{
+test('one call spends the current mark but leaves the sentry fighting on every difficulty',()=>{
   for (const [level,hits] of [['recruit',3],['veteran',4],['master',5],['legend',5]] as const) {
     const m=create(level), c=m.citadel
-    m.step(STEP,{...idle,cut:true,sight:aim(m)})
+    // Isolate calls from the independently tested mounted batteries.
+    for (const w of c.mounts) w.landedAt=0
+    m.step(STEP,{...idle,signal:true,sight:aim(m)})
     run(m,1.2)
     assert.equal(c.phase,'tower',level)
     assert.equal(c.shield,hits-1)
-    assert.equal(c.weak,null)
+    assert.equal(canCall(c),false)
     assert.equal(c.brokenAt,-1)
     run(m,1.1)
     assert.ok(c.burst)
-    m.step(STEP,{...idle,cut:true,sight:{x:0,y:1,z:0,yaw:0,pitch:0}})
+    m.step(STEP,{...idle,signal:true,sight:{x:0,y:1,z:0,yaw:0,pitch:0}})
     run(m,1)
     assert.equal(c.shield,hits-1)
   }
 })
 test('the sovereign cannot be captured by sprinting around a living honour guard',()=>{
   const m=create()
-  Object.assign(m.citadel,{phase:'hall',brokenAt:0,launcher:false})
+  Object.assign(m.citadel,{phase:'hall',brokenAt:0})
   Object.assign(m.player,{x:0,z:THRONE.z+1.52})
   m.step(STEP,{...idle,kick:true})
   assert.equal(m.citadel.resolution,null)
@@ -62,6 +64,8 @@ test('the reserve squads move independently before committing to the fighting',(
 test('each sentry opens every four seconds after a hit, a miss and an ignored vent',()=>{
   for (const level of ['recruit','veteran','master','legend'] as const) {
     const m=create(level), c=m.citadel
+    // Isolate calls from the independently tested mounted batteries.
+    for (const w of c.mounts) w.landedAt=0
     const openings=[0], original=c.plates
     let last=c.weak, wasOpen=true
     for (let n=0;n<12/STEP;n++) {
@@ -69,7 +73,7 @@ test('each sentry opens every four seconds after a hit, a miss and an ignored ve
       if (shot) assert.ok(c.weak,level+' should expose the sentry at '+m.time)
       const sight=shot ? aim(m) : undefined
       if (sight && n) sight.yaw+=1
-      m.step(STEP,{...idle,cut:shot,sight})
+      m.step(STEP,{...idle,signal:shot,sight})
       if (c.weak && !wasOpen) {
         assert.notDeepEqual(c.weak,last)
         last=c.weak
@@ -84,10 +88,11 @@ test('each sentry opens every four seconds after a hit, a miss and an ignored ve
 
 test('a last-instant launch scores once on arrival without delaying the next opening',()=>{
   const m=create('master'), c=m.citadel
+  for (const w of c.mounts) w.landedAt=0
   run(m,c.pulse-2*STEP)
-  m.step(STEP,{...idle,cut:true,sight:aim(m)})
+  m.step(STEP,{...idle,signal:true,sight:aim(m)})
   run(m,.22)
-  assert.ok(c.rocket?.hit)
+  assert.ok(c.rockets[0].hit)
   assert.equal(c.weak,null)
   assert.equal(c.shield,5)
   run(m,.8)
@@ -111,4 +116,15 @@ test('stillsuit recovery requires time out of fire and cannot restore a fallen c
   run(m,1)
   assert.equal(m.status,'defeat')
   assert.equal(m.player.hp,0)
+})
+
+test('giving a mark during a knife cut neither interrupts it nor drops the squad order',()=>{
+  const m=create()
+  m.step(STEP,{...idle,cut:true})
+  m.step(STEP,{...idle,signal:true,sight:aim(m)})
+  assert.equal(m.player.attack,'cut')
+  assert.ok(m.citadel.called)
+  assert.equal(m.citadel.rockets.length,1)
+  assert.equal(m.citadel.rockets[0].hit,true)
+  assert.ok(m.citadel.rockets[0].source>0)
 })

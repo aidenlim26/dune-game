@@ -418,22 +418,20 @@ body[data-screen=replay] #shade { opacity: 0 }
   #assault .back, #custom .back { margin-top: 1.8vh }
 }
 
-#weapons, #orders {
+#orders {
   position: absolute; bottom: 5.4vh; left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: 1.35em; font-size: .88em; font-weight: 600;
   padding: .65em 2.75em; color: #fff7e6; letter-spacing: .09em; text-transform: uppercase;
   white-space: nowrap; background: linear-gradient(90deg,transparent,#1b150ec9 12% 88%,transparent);
 }
-#weapons { bottom: 1.3vh; font-size: .78em; padding-block: .4em; }
-#weapons b, #orders b { font-weight: 600 }
-#weapons .ordered, #orders .ordered { color: #ffdd96 }
-#weapons kbd, #orders kbd {
+#orders b { font-weight: 600 }
+#orders .ordered { color: #ffdd96 }
+#orders kbd {
   display: inline-block; font: 600 1em var(--body); margin-right: .28em; padding: .04em .37em;
   border: 1px solid #ffedc288; text-align: center;
 }
-#weapons .ordered kbd, #orders .ordered kbd { background: #ffdf9c; color: #291c13; text-shadow: none }
+#orders .ordered kbd { background: #ffdf9c; color: #291c13; text-shadow: none }
 @media (max-width: 970px), (max-aspect-ratio: 4/3) {
-  #weapons { bottom: 2vh; font-size: clamp(10px,1.6vw,14px); gap: .7em }
   #orders { bottom: 12.8vh; font-size: clamp(10px,1.8vw,15px); gap: .85em }
   #orders:not([hidden]) + #hint { bottom: 20vh }
 }

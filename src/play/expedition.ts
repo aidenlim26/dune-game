@@ -2,13 +2,13 @@ import {
   CylinderGeometry, DataTexture, Group, InstancedMesh, LinearFilter, MeshBasicMaterial,
   Object3D, PlaneGeometry, TorusGeometry, type Material, type PerspectiveCamera, type Scene,
 } from 'three'
-import { dune, REARM, type Citadel } from '../command.ts'
+import { dune, type Citadel } from '../command.ts'
 import { signedAngle, smooth } from '../combat/geometry.ts'
 import { createFighter } from '../fighters/index.ts'
 import type { Actor, Match } from '../shared.ts'
 import { sequence } from '../world/field.ts'
 import { arsenal } from './arsenal.ts'
-import { crest, saddle } from './approach.ts'
+import { crest, rackAim, saddle } from './approach.ts'
 import { Assembly, weatheredMetal } from './caravan.ts'
 import { retireBuffers } from './retire.ts'
 import { launcher } from './surf.ts'
@@ -89,6 +89,7 @@ function wakes() {
 export function createExpedition(scene: Scene) {
   const root = new Group(), metal = weatheredMetal()
   const tube = launcher(metal), skin = carapace(), dust = wakes(), stamp = new Object3D()
+  const racks = Array.from({length:10},(_,i)=>i ? tube.clone() : tube)
   const armory=arsenal(root,metal,dust.material.map!)
   const kit = new Assembly()
   kit.drum(0x3d2b22,0,0,0,.152,.55)
@@ -107,10 +108,10 @@ export function createExpedition(scene: Scene) {
     return { body, ropes, yaw:0, turn:0, active:false }
   })
   let emperor = regalia(metal)
-  root.add(tube,pack,dust,emperor.root)
+  root.add(...racks,pack,dust,emperor.root)
   scene.add(root)
 
-  function draw(match: Match, p: Actor, cam: PerspectiveCamera, pov: boolean, dt: number, outro: number, reduced=false) {
+  function draw(match: Match, cam: PerspectiveCamera, dt: number, outro: number, reduced=false) {
     const c = match.citadel!
     const time = match.time
     root.visible = true
@@ -127,9 +128,20 @@ export function createExpedition(scene: Scene) {
       const under = m.id!==0 && along > -6 && along < 24 && Math.abs(across)<4.16 &&
         cam.position.y<dune(cam.position.x,cam.position.z)+3.86-sink*6.8
       body.group.visible = sink < 1 && !under
+      const rack = racks[m.id]
+      rack.visible = false
       for (let i=0;i<5;i++) {
         const a = match.actors[m.id*5+i], line = ropes[i]
-        line.visible = a.id !== 0 && m.landedAt < 0
+        const aim = rackAim(c,a,time)
+        if (aim && !under) {
+          rack.visible = true
+          const {yaw, pitch, y, kick} = aim
+          const forward = .21 - kick*.14
+          rack.position.set(a.x+Math.cos(yaw)*.24-Math.sin(yaw)*forward,
+            y+Math.sin(pitch)*forward, a.z-Math.sin(yaw)*.24-Math.cos(yaw)*forward)
+          rack.rotation.set(pitch+.135*kick,yaw,0,'YXZ')
+        }
+        line.visible = a.id !== 0 && m.landedAt < 0 && !aim
         if (!line.visible) continue
         line.position.set(a.x, dune(m.x,m.z)+crest(m,time)-.09,a.z)
         line.rotation.y = m.yaw
@@ -157,19 +169,7 @@ export function createExpedition(scene: Scene) {
       }
     }
     if (dust.count) dust.instanceMatrix.needsUpdate = true
-    armory(match,p,cam,pov,reduced)
-    tube.visible = !!c.launcher && p.hp>0 && p.action==='idle'
-    if (tube.visible) {
-      const yaw = cam.rotation.y, pitch = cam.rotation.x
-      const duty = saddle(c.mounts[0],time)
-      const y = dune(p.x,p.z) + crest(c.mounts[0],time)*duty
-      const recoil = Math.max(0,1-(REARM-c.reload)/.32)**2
-      const side = pov ? .374 : .243, forward = .21 - recoil*.14
-      tube.position.set(p.x+Math.cos(yaw)*side-Math.sin(yaw)*forward,
-        y + (pov ? 1.29 : 1.545 - duty*.061) + Math.sin(pitch)*forward,
-        p.z-Math.sin(yaw)*side-Math.cos(yaw)*forward)
-      tube.rotation.set(pitch+.135*recoil,yaw,0,'YXZ')
-    }
+    armory(match,cam,reduced)
     const carrier = c.burner?.state==='moving' && c.burner.ids.find(i => match.actors[i].hp>0)
     pack.visible = !!carrier
     if (carrier) {

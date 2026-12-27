@@ -1,6 +1,7 @@
-import { BACK, FRONT, GATE, HALL, REAR, WIDTH, type Mount } from '../command.ts'
+import { BACK, FRONT, GATE, HALL, REAR, WIDTH, dune, mounted, TOWER, type Citadel, type Mount } from '../command.ts'
 import { HALL_ENTRY, LANDING } from '../combat/sortie.ts'
-import { smooth } from '../combat/geometry.ts'
+import type { Actor } from '../shared.ts'
+import { heading, smooth } from '../combat/geometry.ts'
 
 export function saddle(m: Mount, time: number) {
   const u = m.landedAt < 0 ? 0 : m.landedAt === 0 ? 1 : (time - m.landedAt) / LANDING
@@ -9,6 +10,20 @@ export function saddle(m: Mount, time: number) {
 
 export function crest(m: Mount, time: number) {
   return 3.12 + .15 * Math.sin(3.5*time + m.id*.71) + .065 * Math.sin(2.13*time + m.id)
+}
+
+// A mounted gunner mans the worm's breaker. Both the shoulder pose
+// and the tube use the moving seat, even on a turn or during recoil.
+export function rackAim(c: Citadel, a: Actor, time: number) {
+  if (!a.hp || c.brokenAt>=0 || c.guns[a.id]?.kind!=='machine') return
+  const m = mounted(c,a.id)
+  if (!m) return
+  const shot = c.rockets.find(r=>r.source===a.id)
+  const target = shot?.end ?? c.weak ?? TOWER
+  const y = dune(m.x,m.z) + crest(m,time) + 1.37
+  const dx = target.x-a.x, dz = target.z-a.z
+  return { y, yaw:heading(dx,dz), pitch:Math.atan2(target.y-y,Math.hypot(dx,dz)),
+    kick:shot ? Math.max(0,1-(time-shot.fired)/.32)**2 : 0 }
 }
 
 // Clip the full camera arm, even on a diagonal across a thin jamb. The

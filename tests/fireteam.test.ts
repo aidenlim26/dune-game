@@ -2,95 +2,121 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createMatch } from '../src/combat/index.ts'
 import { CitadelMatch } from '../src/combat/citadel.ts'
-import { weapons } from '../src/command.ts'
+import { Fireteam } from '../src/combat/fireteam.ts'
+import { weapons, wardens } from '../src/command.ts'
 import { substeps } from '../src/combat/steps.ts'
 import { InputBuffer } from '../src/play/input.ts'
-import { STEP, type Input } from '../src/shared.ts'
+import { STEP } from '../src/shared.ts'
 
 const neutral=new InputBuffer().consume(0)
-const sight={x:0,y:1.4,z:10,pitch:0,yaw:0}
-function range() {
-  const m=new CitadelMatch('veteran',()=>.35,'ridge')
-  Object.assign(m.player,{x:0,z:10,yaw:0})
-  for (const a of m.actors.slice(50,100)) Object.assign(a,{x:22,z:-12})
-  return m
+// A stationary firing line exercises AI acquisition and the real projectile
+// path without giving any of the targets attack or movement inputs.
+function range(id=2) {
+  const m=new CitadelMatch('veteran',()=>.5,'ridge')
+  const c=m.citadel
+  for(const w of c.mounts) w.landedAt=0
+  const shooter=m.actors[id]
+  Object.assign(shooter,{x:0,z:10,yaw:0})
+  for(const a of m.actors.slice(50,100)) Object.assign(a,{x:100,z:-12})
+  const team=new Fireteam(c,m.actors,e=>m.events.push(e),()=>.5)
+  let time=0
+  function burst() {
+    for(let i=0;i<2/STEP;i++){
+      time+=STEP
+      team.update(STEP,time)
+      team.cover(STEP,time,shooter)
+      if(c.tracers.length) break
+    }
+  }
+  return {m,c,shooter,burst,team}
 }
-function shoot(m:CitadelMatch,input:Partial<Input>={}) {
-  m.step(STEP,{...neutral,cut:true,sight,equip:'machine',...input})
-}
-test('weapon, order and trigger survive one tick each and automatic fire survives substeps',()=>{
+
+test('the commander counts among 40 blades with five of each specialist against 15 defending gunners',()=>{
+  for (const spawn of ['west','ridge','east'] as const) {
+    const {guns}=createMatch('citadel','veteran',123,'guard',spawn).citadel!
+    function count(start:number) {
+      const team=guns.slice(start,start+50)
+      return [team.filter(g=>!g).length,...['machine','flame'].map(k=>team.filter(g=>g?.kind===k).length)]
+    }
+    assert.equal(guns[0],null)
+    assert.ok(wardens.every(id=>!guns[id]))
+    assert.deepEqual(count(0),[40,5,5])
+    assert.deepEqual(count(50),[25,15,10])
+  }
+})
+
+test('one signal, squad order and cut survive a single tick without changing gear',()=>{
   const keys=new InputBuffer()
+  assert.equal(keys.down('Digit5'),false)
   for(const key of ['Digit3','Digit4','Mouse0'])keys.down(key)
   let presses=0,held=0
   substeps(.2,keys.consume(0),(_,u)=>{
-    if(u.equip==='machine'&&u.order==='burner'&&u.cut)presses++
+    if(u.signal && u.order==='burner' && u.cut)presses++
     if(u.holdCut)held++
   })
   assert.equal(presses,1)
   assert.ok(held>1)
-  assert.equal(keys.consume(0).equip,undefined)
-  keys.down('Digit5')
+  assert.ok(!keys.consume(0).signal)
+  keys.up('Digit4')
+  keys.down('Digit4')
   keys.clear()
-  assert.equal(keys.consume(0).equip,undefined)
+  assert.ok(!keys.consume(0).signal)
 })
-test('a short burst hits the nearest enemy only, never the launcher, friendly soldiers or gates',()=>{
-  const m=range()
-  const [first,second]=m.actors.slice(50,52)
+test('allied gunfire stops at the first enemy, respects the sealed hall and spares riders',()=>{
+  const {m,c,burst}=range(), [first,second]=m.actors.slice(50,52)
   Object.assign(first,{x:0,z:2})
   Object.assign(second,{x:0,z:-2})
   const ally=m.actors[1]
   Object.assign(ally,{x:0,z:6})
-  shoot(m)
-  assert.equal(first.hp,first.maxHp-7)
+  burst()
+  assert.equal(c.tracers[0].source,2)
+  assert.equal(first.hp,first.maxHp-3)
   assert.equal(second.hp,second.maxHp)
   assert.equal(ally.hp,ally.maxHp)
-  assert.equal(m.citadel.rocket,null)
-  assert.equal(m.player.attack,null)
-  assert.equal(m.citadel.shield,4)
-  const closed=range(), guard=closed.actors[81]
-  Object.assign(guard,{x:0,z:-35})
-  shoot(closed)
+  assert.equal(c.shield,4)
+  const closed=range(),guard=closed.m.actors[81]
+  Object.assign(guard,{x:0,z:-21})
+  closed.burst()
   assert.equal(guard.hp,guard.maxHp)
-  assert.ok(closed.citadel.tracers[0].end.z>=-21)
+  assert.equal(closed.c.tracers.length,0)
 })
-test('flame covers a short cone, misses behind the target area and can scorch a personal shield',()=>{
-  const m=range(), [a,b,outside,far]=m.actors.slice(50,54)
-  Object.assign(a,{x:1.3,z:2})
-  Object.assign(b,{x:-1.3,z:2})
-  Object.assign(outside,{x:4,z:2})
-  Object.assign(far,{x:0,z:-3})
-  const elite=m.actors[96]
-  Object.assign(elite,{x:0,z:3})
-  shoot(m)
-  assert.equal(elite.hp,elite.maxHp)
-  assert.ok(m.citadel.tracers[0].shield)
-  shoot(m,{equip:'flame'})
-  assert.ok(a.hp<a.maxHp && b.hp<b.maxHp)
-  assert.equal(outside.hp,outside.maxHp)
-  assert.equal(far.hp,far.maxHp)
-  assert.ok(elite.hp<elite.maxHp)
-  assert.ok(a.maxHp-a.hp>elite.maxHp-elite.hp)
-})
-test('a magazine stays empty while stowed, cools off and reloads exactly once',()=>{
-  for(const kind of ['machine','flame'] as const) {
-    const m=range()
-    shoot(m,{equip:kind})
-    const gun=m.citadel.guns[0]!
-    const spec=weapons[kind]
-    const fire={...neutral,holdCut:true,sight}
-    for(let n=0; n<6/STEP && gun.rounds;n++)m.step(STEP,fire)
-    assert.ok(gun.reload>0)
-    assert.equal(gun.rounds,0)
-    m.step(STEP,{...neutral,collar:true})
-    assert.equal(m.citadel.launcher,true)
-    m.step(STEP,{...neutral,equip:kind})
-    assert.equal(m.citadel.guns[0],gun)
-    assert.equal(gun.rounds,0)
-    for(let n=0;n<Math.ceil(spec.reload/STEP);n++)m.step(STEP,neutral)
-    assert.equal(gun.rounds,spec.capacity)
-    assert.equal(gun.reload,0)
+
+test('allied flame spreads across a short cone and penetrates fields that stop bullets',()=>{
+  for (const id of [2,8]) {
+    const {m,c,burst}=range(id), [a,b,outside,far]=m.actors.slice(50,54)
+    Object.assign(a,{x:1.3,z:2})
+    Object.assign(b,{x:-1.3,z:2})
+    Object.assign(outside,{x:4,z:2})
+    Object.assign(far,{x:0,z:-3})
+    const elite=m.actors[96]
+    Object.assign(elite,{x:0,z:3})
+    burst()
+    assert.ok(c.tracers[0].shield)
+    assert.equal(a.hp<a.maxHp && b.hp<b.maxHp,id===8)
+    assert.equal(outside.hp,outside.maxHp)
+    assert.equal(far.hp,far.maxHp)
+    assert.equal(elite.hp<elite.maxHp,id===8)
+    if(id===8) assert.ok(a.maxHp-a.hp>elite.maxHp-elite.hp)
   }
 })
+
+test('specialists empty a magazine and reload automatically while the commander keeps a knife',()=>{
+  for (const id of [2,8]) {
+    const {m,c,burst,team}=range(id)
+    Object.assign(m.actors[50],{x:0,z:4})
+    const gun=c.guns[id]!, spec=weapons[gun.kind]
+    gun.rounds=1
+    burst()
+    assert.equal(gun.rounds,0)
+    team.update(spec.reload-.1,5)
+    assert.equal(gun.rounds,0)
+    team.update(.11,5.11)
+    assert.equal(gun.rounds,spec.capacity)
+    assert.equal(gun.reload,0)
+    assert.equal(c.guns[0],null)
+  }
+})
+
 test('both armies bring both weapons, discharge them and take casualties before the breach',()=>{
   const m=createMatch('citadel','legend',17,'guard','ridge')
   const fired=new Set<string>()
@@ -106,38 +132,28 @@ test('both armies bring both weapons, discharge them and take casualties before 
   assert.ok(m.actors.slice(50,80).some(a=>!a.hp))
   assert.ok(m.actors.slice(60,80).some(a=>a.hp),'the opening assault cannot erase both wings')
 })
-test('a gun cannot harm the sovereign or burst through a wall after the gate opens',()=>{
-  const m=range()
-  Object.assign(m.citadel,{phase:'breach',shield:0,brokenAt:0,launcher:false})
-  Object.assign(m.player,{x:13,z:-12})
-  const guard=m.actors[85]
-  Object.assign(guard,{x:13,z:-41})
-  shoot(m,{sight:{...sight,x:13,z:-12}})
-  assert.equal(guard.hp,guard.maxHp)
-  Object.assign(m.player,{x:0,z:-69})
-  shoot(m,{equip:'flame',sight:{...sight,z:-69}})
-  assert.equal(m.actors[100].hp,1)
-  assert.equal(m.citadel.resolution,null)
+test('the commander has only melee attacks on foot, including while the sentry is active',()=>{
+  for(const breached of [false,true]) for (const key of ['Mouse0','KeyR']) {
+    const m=new CitadelMatch('veteran',()=>.4,'ridge'), c=m.citadel
+    if(breached) Object.assign(c,{phase:'breach',shield:0,brokenAt:0,weak:null})
+    const keys=new InputBuffer()
+    keys.down('Digit5')
+    keys.down(key)
+    m.step(STEP,keys.consume(0))
+    assert.equal(c.guns[0],null)
+    assert.equal(m.player.attack,key==='Mouse0' ? 'cut' : 'collar')
+    assert.equal(c.rockets.length,0)
+    assert.ok(!c.tracers.some(t=>!t.source))
+  }
 })
 
-test('eliminating a specialist leaves the opening schedule and shield intact',()=>{
-  const m=range(), c=m.citadel
-  const deadline=c.pulse
-  Object.assign(m.actors[51],{x:0,z:1,hp:1})
-  shoot(m)
-  assert.equal(m.actors[51].hp,0)
-  assert.equal(c.shield,4)
-  assert.ok(Math.abs(c.pulse-(deadline-STEP))<.001)
-  assert.ok(c.weak)
-  assert.equal(c.brokenAt,-1)
-})
-test('R stows the machine gun after the breach and the next R still performs a collar cut',()=>{
-  const m=range()
-  Object.assign(m.citadel,{phase:'breach',shield:0,brokenAt:0,launcher:false})
-  shoot(m)
-  m.step(.1,{...neutral,collar:true})
-  assert.equal(m.citadel.guns[0],null)
-  assert.equal(m.player.attack,null)
-  m.step(STEP,{...neutral,collar:true})
-  assert.equal(m.player.attack,'collar')
+test('the sovereign is never a target of automated fire',()=>{
+  const {m,c,burst,shooter}=range(8)
+  Object.assign(c,{phase:'hall',shield:0,brokenAt:0,weak:null})
+  Object.assign(shooter,{x:0,z:-69})
+  Object.assign(m.actors[81],{x:0,z:-76})
+  burst()
+  assert.ok(c.tracers.length)
+  assert.equal(m.actors[100].hp,1)
+  assert.equal(c.resolution,null)
 })
