@@ -75,17 +75,23 @@ export function rideHeight(time: number, landedAt: number) {
   return bank * (landedAt < 0 ? 1 : 1 - smooth((time - landedAt) / .59))
 }
 
-export function shot(player: { x: number; z: number }, input: Input, time: number) {
-  const height = rideHeight(time, -1)
-  const lens = input.sight ?? { x: player.x, y: height + 1.5, z: player.z, yaw: input.yaw, pitch: .08 }
-  const side = Math.sin(lens.yaw), front = Math.cos(lens.yaw)
+export function intercept(lens: NonNullable<Input['sight']>) {
+  const front = Math.cos(lens.yaw)
   const range = clamp((lens.z - PYLONS.guns.z) / Math.max(.05, front), 0, 85)
-  const start = { x: player.x + .25 * front - side, y: height + 1.52, z: player.z - .25 * side - front }
-  const end = { x: lens.x - side * range, y: lens.y + Math.tan(lens.pitch) * range, z: lens.z - front * range }
+  const end = { x: lens.x - Math.sin(lens.yaw) * range, y: lens.y + Math.tan(lens.pitch) * range, z: lens.z - front * range }
   const hit = systems.find(key => {
     const p = PYLONS[key]
     return Math.hypot(end.x - p.x, end.y - p.y, end.z - p.z) <= AIM_RADIUS
   }) ?? null
+  return { end, hit }
+}
+
+export function shot(player: { x: number; z: number }, input: Input, time: number) {
+  const height = rideHeight(time, -1)
+  const lens = input.sight ?? { x: player.x, y: height + 1.5, z: player.z, yaw: input.yaw, pitch: .08 }
+  const side = Math.sin(lens.yaw), front = Math.cos(lens.yaw)
+  const { end, hit } = intercept(lens)
+  const start = { x: player.x + .25 * front - side, y: height + 1.52, z: player.z - .25 * side - front }
   const duration = clamp(Math.hypot(end.x - start.x, end.z - start.z) / 78, .29, .98)
   return { start, end, fired: time, duration, hit }
 }

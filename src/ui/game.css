@@ -295,6 +295,7 @@ h2 {
 #charge svg { position: absolute; inset: 0; transform: rotate(-90deg); stroke: #fbd39c; stroke-width: 2.5; fill: none }
 #charge circle:first-child { stroke: #34251ccc; fill: #1e140c55 }
 #charge b { font-weight: 500; font-size: 1.4em }
+#charge b.mouse-key { font-size: 1.05em; font-weight: 600 }
 #ability.cooling b { opacity: .5 }
 #hint, #feedback, #notice {
   left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap;
