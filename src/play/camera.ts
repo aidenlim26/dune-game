@@ -3,6 +3,7 @@ import type { Actor, Attack, CombatEvent, Match } from '../shared.ts'
 import type { Inspection } from './inspection.ts'
 import { hostile } from '../shared.ts'
 import type { Preferences } from './preferences.ts'
+import { cameraClearance, rideHeight, RELOAD } from '../combat/basin.ts'
 import { Sightlines } from './sightlines.ts'
 import { clamp, heading, signedAngle, smooth } from '../combat/geometry.ts'
 
@@ -177,6 +178,17 @@ export class CameraRig {
     const pov = this.isFirst && player.hp > 0
     const motion = this.prefs.shake / 100
     const scale = motion * (pov ? 0.7 : 1)
+    const h = match.harvest
+    if (h && match.status === 'victory') {
+      const pull = smooth(outro / 3.6)
+      this.lens(57)
+      cam.position.set(11 + 16 * pull, 5.7 + 6 * pull, 16 + 13 * pull)
+      this.focus.set(0, 8.6 - 5.3*pull, -21)
+      cam.lookAt(this.focus)
+      cam.rotation.z = Math.sin(outro * 33) * motion * .014 * (1 - pull)
+      cam.updateMatrixWorld()
+      return
+    }
     this.followStrike(player, dt)
     if (this.wasFirst !== pov) {
       this.lookPitch = clamp(this.lookPitch + (pov ? first - stand : stand - first), -0.78, 0.55)
@@ -255,6 +267,26 @@ export class CameraRig {
       rollZ - scale * this.lateral * 0.0023, 'YXZ',
     )
     this.lens((pov ? 70 : 56) + motion * (this.tilt * 5 + sand * 5 + roll * 1.4 + 2 * this.kick))
+    if (h) {
+      const factor = h.phase === 'ride' ? 1 : 1 - smooth((match.time - h.landedAt) / .62)
+      if (factor > 0) {
+        const recoil = Math.max(0, 1 - (RELOAD - h.reload) / .32) ** 2
+        const high = rideHeight(match.time, h.landedAt)
+        const span = pov ? -.04 : 4.36 + recoil * .24
+        const mountedPitch = this.pitch - (pov ? first : stand) + .031 + recoil * .071 * motion
+        cam.position.x = lerp(cam.position.x, px + sin * span, factor)
+        cam.position.z = lerp(cam.position.z, pz + cos * span, factor)
+        cam.position.y += high + factor * ((pov ? 1.55 : 2.76) - cam.position.y - span*Math.sin(mountedPitch))
+        cam.rotation.x = lerp(cam.rotation.x, mountedPitch, factor)
+        cam.rotation.z += factor * motion * (.012 * Math.cos(match.time * 3.5) - player.vx * .004)
+        this.focus.y += high
+        this.lens(lerp(cam.fov, pov ? 70 : 60, factor))
+      }
+      if (!pov) {
+        const hit = cameraClearance(px,pz,cam.position.x-px,cam.position.z-pz)
+        if (hit < 1) cam.position.lerp(this.focus, 1 - hit)
+      }
+    }
     this.sightlines.apply(dt, cam, player, match.actors, this.prefs)
     cam.updateMatrixWorld()
   }

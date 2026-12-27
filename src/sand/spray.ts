@@ -312,6 +312,14 @@ export class Spray {
     }
   }
 
+  wake(x: number, z: number, t: number, span: number) {
+    for (const side of [-1, 1]) {
+      const drift = this.random()
+      this.cloud(x + side * span, z - 2 + drift * 4, t, side * (2.4 + drift * 3),
+        2.9 + this.random() * 3.4, 4, 1.85 + drift, .48, 1.67, 1.2)
+    }
+  }
+
   tracks(x: number, z: number, t: number) {
     for (const side of [-1, 1]) {
       for (const back of [1.66, 9.34]) {

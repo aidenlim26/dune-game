@@ -35,7 +35,7 @@ export function weatheredMetal() {
 }
 
 // Bake the fittings of each independently moving body into one draw.
-class Assembly {
+export class Assembly {
   private parts: BufferGeometry[] = []
 
   add(source: BufferGeometry, color: number, x: number, y: number, z: number, rx = 0, rz = 0, ry = 0) {

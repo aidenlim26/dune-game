@@ -62,6 +62,14 @@ export function cameraClearance(x: number, z: number, dx: number, dz: number) {
   return fraction
 }
 
+export function wingPosition(player: { x: number; z: number }, time: number, side: number) {
+  const t = time + side * .47
+  return {
+    t, x: player.x * .56 + side * (11.85 + 2.6 * Math.sin(t * .82)),
+    z: player.z - 10.9 - side * 2.8 + 1.42 * Math.sin(t * 1.41),
+  }
+}
+
 export function rideHeight(time: number, landedAt: number) {
   const bank = 2.86 + .31 * Math.sin(time * 3.5) + .12 * Math.sin(time * 5.8)
   return bank * (landedAt < 0 ? 1 : 1 - smooth((time - landedAt) / .59))
