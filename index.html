@@ -56,7 +56,7 @@
   <section class="screen side" id="assault" hidden>
     <div class="kicker">Arrakis &nbsp; / &nbsp; 50 v 50</div>
     <h2>Imperial assault</h2>
-    <p class="field-order">Silence the sentry. Breach the hall.<br>Capture or kill the Emperor.</p>
+    <p class="field-order">Pierce the sentry’s shield. Break the royal guard.<br>Capture or kill the Emperor.</p>
     <div class="kicker">Choose your approach</div>
     <nav class="menu" aria-label="Deployment">
       <button data-do="west">West dunes <span class="formation">Worm</span></button>
@@ -172,8 +172,9 @@
     <details class="assault-keys">
       <summary>Imperial assault controls</summary>
       <p><b>W / S</b> Speed up or reverse &nbsp; <b>A / D</b> Steer &nbsp; <b>Shift</b> Brake &nbsp; <b>Space</b> Dismount</p>
+      <p><b>4</b> Machine gun &nbsp; <b>5</b> Flamethrower &nbsp; Hold left click to fire. Reloads are automatic.</p>
       <p><b>1</b> Rally &nbsp; <b>2</b> Flank &nbsp; <b>3</b> Send five fighters with the stone burner</p>
-      <p><b>Left click</b> Shoot the yellow light &nbsp; <b>R</b> Switch weapons on foot until the sentry falls</p>
+      <p><b>Left click</b> Hit each yellow vent &nbsp; <b>R</b> Launcher or knife</p>
       <p><b>F</b> Capture the Emperor up close, or strike with your blade to kill him.</p>
     </details>
     <div class="manual">
@@ -270,6 +271,11 @@
       </div>
     </div>
     <canvas id="indicators" aria-hidden="true"></canvas>
+    <div id="weapons" hidden>
+      <span id="primary"><kbd>R</kbd> <b id="primary-label">Breaker</b></span>
+      <span id="machine"><kbd>4</kbd> Machine gun</span>
+      <span id="flame"><kbd>5</kbd> Flame</span>
+    </div>
     <div id="orders" hidden>
       <span id="rally"><kbd>1</kbd> Rally</span>
       <span id="flank"><kbd>2</kbd> Flank</span>

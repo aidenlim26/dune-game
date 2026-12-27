@@ -31,7 +31,7 @@ test('only impacts reveal the veil, the sentry drops with the gate, and restart 
   const scene = new Scene(), camera = new PerspectiveCamera()
   const kit = createBastion(scene)
   const citadel: Citadel & { launcher: boolean } = {
-    phase: 'tower', spawn: 'west', order: 'rally', mounts: [], launcher: true,
+    phase: 'tower', spawn: 'west', order: 'rally', mounts: [], launcher: true, guns: [], tracers: [],
     plates: 4, shield: 4, recovering: false, woundedAt: -10, pulse: 2, weak: TOWER, reload: 0, rocket: null, impact: null, brokenAt: -1,
     burst: null, burner: null, resolution: null,
   }
