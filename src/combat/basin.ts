@@ -27,6 +27,9 @@ export const walls = [
   { left: -BAY, right: BAY, back: -42, front: BACK },
 ]
 
+// Track housings extend a metre beyond the inset service door.
+const obstacles = walls.map(w => w.front === GATE ? { ...w, front: GATE + 1.08 } : w)
+
 export function confine(f: Fighter) {
   const r = Math.hypot(f.x, f.z)
   if (r > BASIN - BODY_RADIUS) {
@@ -34,7 +37,7 @@ export function confine(f: Fighter) {
     f.x *= scale
     f.z *= scale
   }
-  for (const wall of walls) {
+  for (const wall of obstacles) {
     const l = wall.left - BODY_RADIUS, r = wall.right + BODY_RADIUS
     const b = wall.back - BODY_RADIUS, t = wall.front + BODY_RADIUS
     if (f.x <= l || f.x >= r || f.z <= b || f.z >= t) continue
@@ -56,28 +59,38 @@ export function confine(f: Fighter) {
   }
 }
 
-const lensObstacles = [...walls, ...fixtures.map(({ x, z, radius: r }) => ({
-  left: x - r, right: x + r, back: z - r, front: z + r,
-}))]
-
 // The lens follows the same vertical hulls that constrain feet, rolls and dives.
 export function cameraClearance(x: number, z: number, dx: number, dz: number) {
   let fraction = 1
-  for (const w of lensObstacles) {
+  for (const w of obstacles) {
     const ax = (w.left - .12 - x) / (dx || 1e-8), bx = (w.right + .12 - x) / (dx || 1e-8)
     const az = (w.back - .12 - z) / (dz || 1e-8), bz = (w.front + .12 - z) / (dz || 1e-8)
     const near = Math.max(Math.min(ax, bx), Math.min(az, bz))
     const far = Math.min(Math.max(ax, bx), Math.max(az, bz))
     if (near >= 0 && near < far) fraction = Math.min(fraction, near)
   }
+  // Use a circular cross-section at the core. Box corners put the ray
+  // origin inside the obstacle as the rider circles it at blade distance.
+  const aa = dx * dx + dz * dz
+  if (aa > 1e-9) for (const fixture of fixtures) {
+    const ox = x - fixture.x, oz = z - fixture.z
+    const b = ox * dx + oz * dz
+    if (b >= 0) continue
+    const cc = ox * ox + oz * oz - (fixture.radius + .19) ** 2
+    const disc = b * b - aa * cc
+    if (disc >= 0) fraction = Math.min(fraction, Math.max(0, (-b - Math.sqrt(disc)) / aa))
+  }
   return fraction
 }
 
 export function wingPosition(player: { x: number; z: number }, time: number, side: number) {
   const t = time + side * .47
+  const arc = smooth((player.z - RIDE_END) / 20)
   return {
-    t, x: player.x * .56 + side * (11.85 + 2.6 * Math.sin(t * .82)),
-    z: player.z - 10.9 - side * 2.8 + 1.42 * Math.sin(t * 1.41),
+    x: player.x * (.84 - .28 * arc) + side * (7.74 + (4.11 + 2.6 * Math.sin(t * .82)) * arc),
+    z: player.z - 2 - arc * (8.9 + side * 2.8 - 1.42 * Math.sin(t * 1.41)),
+    yaw: side * (.08 + arc * (.43 + .46 * Math.sin(t * .8))),
+    height: 3.09 + Math.sin(t * 2.45) * .79,
   }
 }
 

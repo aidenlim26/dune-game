@@ -209,6 +209,10 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
       mix.play('clink', 0.228, 0.888, { pan: 0.22, delay: 0.66 })
       break
     case 'defeat':
+      if (match.harvest?.remaining === 0) {
+        mix.play('pulse', .62, .59)
+        mix.play('erupt', .65, .63, { delay: .06 })
+      }
       mix.play('rush', 0.417, 0.43)
       mix.accent(0.12)
       break

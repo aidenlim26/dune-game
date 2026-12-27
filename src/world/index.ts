@@ -125,7 +125,7 @@ export function createWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
       openBasin = !openBasin
       const light = sun.shadow.camera
       Object.assign(light, openBasin
-        ? { left: -29, right: 29, top: 28, bottom: -12, far: 190 }
+        ? { left: -42, right: 42, top: 32, bottom: -17, far: 190 }
         : { left: -28, right: 24, top: 14, bottom: -8, far: 109 })
       light.updateProjectionMatrix()
       sun.target.position.set(0, 0, 0)
@@ -186,7 +186,7 @@ export function createWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
       const elapsed = dt > 0 && Number.isFinite(dt) ? dt : 0
       p.uniforms.t.value += elapsed
       if (openBasin) {
-        sun.target.position.set(focus.x, 0, focus.z)
+        sun.target.position.set(focus.x * .49, 0, focus.z * .46 - 6)
         sun.position.copy(SUN_DIR).multiplyScalar(107).add(sun.target.position)
       }
       active?.update(elapsed, camera)

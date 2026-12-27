@@ -1,5 +1,5 @@
 import { hostile, type CombatEvent, type Difficulty, type Harvest, type Input, type Kind, type Match } from '../shared.ts'
-import { BLAST, FEEDS, GATE, HEART, RELOAD, RIDE_END, RUNOUT, SAFE, confine, shot } from './basin.ts'
+import { BLAST, FEEDS, GATE, HEART, RELOAD, RIDE_END, RUNOUT, SAFE, confine, shot, wingPosition } from './basin.ts'
 import { resolve, separate } from './contact.ts'
 import { Controller } from './controller.ts'
 import { Fighter } from './fighter.ts'
@@ -25,6 +25,8 @@ export class HarvestMatch implements Match {
   readonly actors: Fighter[] = []
   readonly player: Fighter
   private squad?: Squad
+  private readonly wings: [Fighter, Fighter]
+  private readonly patrol: { fighter: Fighter; station: number; slot: number }[] = []
   private captain?: Fighter
   private nextShell = 0
   private lateral = 0
@@ -37,6 +39,11 @@ export class HarvestMatch implements Match {
 
   constructor(private readonly difficulty: Difficulty, private readonly random: () => number) {
     this.player = this.spawn('rider', 0, 46, 0, 178)
+    const wing = (side: number) => {
+      const { x, z, yaw } = wingPosition(this.player, 0, side)
+      return this.spawn('rider', x, z, yaw, 122)
+    }
+    this.wings = [wing(-1), wing(1)]
   }
 
   private spawn(kind: Kind, x: number, z: number, yaw: number, hp: number) {
@@ -51,18 +58,11 @@ export class HarvestMatch implements Match {
     this.waveTime = 0
   }
 
-  private land() {
-    const h = this.harvest, p = this.player
-    this.phase('breach')
-    h.landedAt = this.time
-    this.nextShell = this.time + 2.4
-    p.vx = p.vz = 0
-    const wing = (side: number) => this.spawn('rider', p.x + side * 4.6, p.z - 1.9, 0, 122)
-    const squad = this.squad = new Squad(p, this.random, [wing(-1), wing(1)])
-    const guard = (kind: Kind, x: number, z: number, hp: number, slot: number) => {
-      const front = squad.fronts[slot]
-      const enemy = this.spawn(kind, x, z, heading(front.rider.x - x, front.rider.z - z), hp)
-      squad.defend(enemy, front, this.time, .85 + slot * .18)
+  private deploy() {
+    const h = this.harvest
+    const guard = (kind: Kind, x: number, station: number, hp: number, slot: number) => {
+      const fighter = this.spawn(kind, x, station - 11, Math.PI, hp)
+      this.patrol.push({ fighter, station, slot })
     }
     guard('heavy', 0, -3.2, 149, 0)
     guard('guard', -4.8, -4.6, 105, 1)
@@ -70,6 +70,20 @@ export class HarvestMatch implements Match {
     if (h.disabled === 'guns') {
       guard('heavy', -5.7, -11.1, 133, 1)
       guard('guard', 5.7, -11.1, 116, 2)
+    }
+  }
+
+  private land() {
+    const h = this.harvest, p = this.player
+    this.phase('breach')
+    h.landedAt = this.time
+    this.nextShell = this.time + 2.4
+    p.vx = p.vz = 0
+    const squad = this.squad = new Squad(p, this.random, this.wings)
+    for (const { fighter, slot } of this.patrol) {
+      const front = squad.fronts[slot]
+      fighter.yaw = heading(front.rider.x - fighter.x, front.rider.z - fighter.z)
+      squad.defend(fighter, front, this.time, .85 + slot * .18)
     }
     this.emit({ type: 'wave', source: p.id, x: p.x, z: p.z, yaw: p.yaw })
   }
@@ -83,6 +97,19 @@ export class HarvestMatch implements Match {
     p.vx = (p.x - x) / dt
     p.vz = (p.z - z) / dt
     p.yaw = input.yaw
+    for (const [i, wing] of this.wings.entries()) {
+      const pose = wingPosition(p, this.time, i ? 1 : -1)
+      wing.x = pose.x
+      wing.z = pose.z
+      wing.yaw = pose.yaw
+    }
+    // A late hit leaves the patrol deeper in the bay when the riders land.
+    for (const { fighter, station } of this.patrol) {
+      const next = Math.min(station, fighter.z + 3.86 * dt)
+      fighter.vz = (next - fighter.z) / dt
+      fighter.z = next
+      fighter.moveYaw = Math.PI
+    }
     h.reload = Math.max(0, h.reload - dt)
     if (!h.disabled && !h.rocket && !h.reload && (input.cut || input.sweep)) {
       h.rocket = shot(p, input, this.time)
@@ -95,6 +122,7 @@ export class HarvestMatch implements Match {
       if (rocket.hit) {
         h.disabled = rocket.hit
         h.brokenAt = this.time
+        this.deploy()
       }
       this.emit({ type: rocket.hit ? 'rupture' : 'miss', source: 0, ...rocket.end, yaw: p.yaw })
     }

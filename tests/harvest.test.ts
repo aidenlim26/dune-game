@@ -1,8 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { BACK, BAY, BASIN, FEEDS, GATE, HEART, PYLONS, SAFE, cameraClearance } from '../src/combat/basin.ts'
+import { heading } from '../src/combat/geometry.ts'
+import { BODY_RADIUS } from '../src/combat/moves.ts'
 import { createMatch } from '../src/combat/index.ts'
 import { InputBuffer } from '../src/play/input.ts'
-import { STEP, hostile } from '../src/shared.ts'
+import { STEP, hostile, type Match, type Input, type Pylon } from '../src/shared.ts'
 
 const idle = new InputBuffer().consume(0)
 
@@ -18,11 +21,6 @@ test('the harvester raid starts well beyond the pass and a miss reloads without 
   assert.equal(m.harvest.reload, 0)
   assert.equal(m.actors.filter(hostile).length, 0)
 })
-
-import { BACK, BAY, BASIN, FEEDS, GATE, HEART, PYLONS, SAFE, cameraClearance } from '../src/combat/basin.ts'
-import { heading } from '../src/combat/geometry.ts'
-import { type Match, type Pylon, type Input } from '../src/shared.ts'
-import { BODY_RADIUS } from '../src/combat/moves.ts'
 
 function fire(m: Match, target: Pylon) {
   const { x, y, z } = PYLONS[target], p = m.player
@@ -161,4 +159,73 @@ test('defeating the captain exposes the core even with both feeds intact', () =>
   m.step(STEP, idle)
   assert.equal(m.harvest?.openedBy, 'captain')
   assert.deepEqual(m.harvest.feeds, [])
+})
+
+test('the camera retracts toward a diagonal fighter at the core and releases when they turn away', () => {
+  const x = 1.1, z = HEART.z + 1.1
+  const retract = cameraClearance(x, z, -1.5, -1.5)
+  assert.ok(retract > 0 && retract < .25, 'keep the camera outside the cylindrical engine housing')
+  assert.equal(cameraClearance(x, z, 1.5, 1.5), 1)
+})
+
+test('the launch cannot be bypassed by riding past the emitter range, and waiting out a miss permits another shot', () => {
+  const m = createMatch('harvest', 'veteran')
+  for (let i = 0; i < 1020; ++i) m.step(STEP, { ...idle, forward: 1, cut: i === 320 })
+  assert.equal(m.harvest?.phase, 'ride')
+  assert.equal(m.player.z, 8)
+  assert.equal(m.harvest.disabled, null)
+  fire(m, 'guns')
+  assert.equal(m.harvest.phase, 'breach')
+})
+
+test('the same two riders steer into the breach and stay on the team after dismounting', () => {
+  const m = createMatch('harvest', 'veteran')
+  const [left, right] = m.actors.slice(1)
+  assert.equal(left.kind, 'rider')
+  assert.equal(right.kind, 'rider')
+  for (let i = 0; i < 144; i++) m.step(STEP, { ...idle, right: 1, forward: -1 })
+  assert.ok(m.player.x > 6)
+  assert.ok(left.x < m.player.x && right.x > m.player.x)
+  fire(m, 'barracks')
+  assert.equal(m.actors[1], left)
+  assert.equal(m.actors[2], right)
+  assert.equal(m.actors.filter(a => a.kind === 'rider').length, 3)
+})
+
+test('the fuse takes precedence over a last-tick escape, and defeat stays terminal', () => {
+  const m = createMatch('harvest', 'recruit')
+  fire(m, 'barracks')
+  const h = m.harvest!
+  h.phase = 'escape'
+  h.openedBy = 'captain'
+  h.remaining = STEP / 2
+  m.player.z = SAFE
+  m.step(STEP, idle)
+  assert.equal(h.remaining, 0)
+  assert.equal(m.player.hp, 0)
+  assert.equal(m.status, 'defeat')
+  assert.deepEqual(m.events.map(e => e.type), ['defeat'])
+  m.step(STEP, idle)
+  assert.equal(m.status, 'defeat')
+  assert.equal(m.events.length, 0)
+})
+
+test('a shell targets a position, with time for a player to leave the blast', () => {
+  for (const sprint of [false, true]) {
+    const m = createMatch('harvest', 'veteran')
+    fire(m, 'barracks')
+    for (const a of m.actors.slice(1)) a.hp = 0
+    for (let i = 0; i < 330 && !m.harvest?.strike; i++) m.step(STEP, idle)
+    assert.ok(m.harvest?.strike)
+    const hp = m.player.hp
+    const x = m.harvest.strike.x
+    let impacted = false
+    for (let i = 0; i < 250; i++) {
+      m.step(STEP, { ...idle, sprint, right: Number(sprint) })
+      const shell = m.events.find(e => e.type === 'shell')
+      if (shell) { assert.equal(shell.x, x); impacted = true }
+    }
+    assert.ok(impacted)
+    assert.equal(m.player.hp === hp, sprint)
+  }
 })

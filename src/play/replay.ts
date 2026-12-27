@@ -31,7 +31,7 @@ class Frame implements Match {
 
   copy(m: Match) {
     const h = m.harvest
-    this.harvest = h && { ...h, strike: h.strike && { ...h.strike }, rocket: h.rocket && {
+    this.harvest = h && { ...h, feeds: [...h.feeds], strike: h.strike && { ...h.strike }, rocket: h.rocket && {
       ...h.rocket, start: { ...h.rocket.start }, end: { ...h.rocket.end },
     } }
     this.raid = m.raid && { ...m.raid, convoy: { ...m.raid.convoy }, riders: { ...m.raid.riders }, relay: { ...m.raid.relay } }

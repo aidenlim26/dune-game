@@ -2,7 +2,7 @@ import {
   BoxGeometry, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PlaneGeometry, PointLight, ShaderMaterial, TorusGeometry, type Material,
 } from 'three'
-import { FEEDS, GATE, HEART, PYLONS, gateOpen, systems, walls } from '../combat/basin.ts'
+import { FEEDS, GATE, HEART, PYLONS, RUNOUT, gateOpen, systems, walls } from '../combat/basin.ts'
 import { smooth } from '../combat/geometry.ts'
 import type { Harvest } from '../shared.ts'
 import { Assembly } from './caravan.ts'
@@ -84,7 +84,9 @@ function hull(metal: Material, lit: Material) {
       body.drum(dark,px,23,-25,.237,2.18)
       light.drum(amber,px,25.43+i*1.35,-25,.138,.22)
     }
-    body.box(panel,10.95*side,5.1,-16,6.3,10.4,.77,.16)
+    body.box(panel,10.95*side,5.98,-16,6.3,8.64,.77,.16)
+    body.box(iron,11.84*side,1.89,-15.58,4.95,.41,.75,.081)
+    for (let i=0;i<9;i++) body.box(ochre,(9.88+i*.49)*side,1.9,-15.16,.23,.36,.09,0,.45*side)
     body.box(oxide,9.97*side,5.12,-15.54,1.11,10.18,.23)
     body.box(carbon,8.53*side,5.1,-15.72,1.18,10.66,1.45,.23)
     for (let k=0;k<9;k++) {
@@ -137,8 +139,42 @@ function hull(metal: Material, lit: Material) {
     body.box(iron,j*1.14,14.16,-12.22,.965,2.41,.43,.062)
     light.box(amber,j*1.14,14.2,-11.97,.2,1.749,.22)
   }
+  // Recessed guide rails at sand level leave the central lane burrowable.
+  for (const side of [-1,1]) {
+    for (const x of [2.32, 3.86]) {
+      inside.box(iron, side*x, .007, -25, .145, .015, 17.55)
+      inside.box(edge, side*x, .019, -25, .042, .017, 17.55)
+    }
+    for (let j=0; j<18; j++) {
+      const z = -16.68 - j*.956
+      inside.box(carbon, side*5.78, .012, z, .46, .023, .775)
+      for (let i=0;i<5;i++) inside.box(iron, side*5.78, .029, z-.315+i*.15, .44, .016, .065)
+    }
+    for (let j=0;j<5;j++) {
+      inside.box(ochre, side*(1.2 + j*.29), .023, -27.88, .13, .02, .48)
+      inside.box(ochre, side*(1.2 + j*.29), .023, -32.12, .13, .02, .48)
+    }
+  }
   root.add(body.bake(metal),light.bake(lit),inside.bake(metal))
   return root
+}
+
+// Recessed augers sit between the tracks and the service corridor. Stagger
+// the cutters along the axle so the two drums sweep sand outwards.
+function intake(metal: Material, side: number) {
+  const drum = new Assembly()
+  drum.drum(carbon, 0, 0, 0, .72, 4.67, 0, half)
+  for (let j = -5; j <= 5; ++j) {
+    const x = j * .412
+    drum.drum(iron, x, 0, 0, .84, .195, 0, half)
+    for (let i = 0; i < 7; ++i) {
+      const a = i * 2 * Math.PI / 7 + side * j * .32
+      drum.add(new BoxGeometry(.34, .22, .19), j % 4 ? edge : ochre, x, .86*Math.cos(a), .86*Math.sin(a), a+.34)
+    }
+  }
+  const reel = drum.bake(metal)
+  reel.position.set(side * 11.87, .57, -15.81)
+  return reel
 }
 
 function shutter(metal: Material) {
@@ -247,6 +283,8 @@ function emitter(metal: Material) {
 export function extractor(metal: MeshStandardMaterial) {
   const lit = new MeshBasicMaterial({vertexColors: true})
   const shell = hull(metal,lit)
+  const mills = [-1, 1].map(side => intake(metal, side))
+  shell.add(...mills)
   const gate = shutter(metal)
   const veil = barrier()
   const { cage, rod } = dynamo(metal)
@@ -267,7 +305,11 @@ export function extractor(metal: MeshStandardMaterial) {
   const dim = new Color(0x341c0a), hot = new Color(0xff9d44)
   return {
     shell,
-    draw(h: Harvest, t: number, collapse: number) {
+    draw(h: Harvest, t: number, collapse: number, reduced: boolean) {
+      const stop = h.phase === 'escape'
+      // Preserve angular continuity when the core trips.
+      const runningTime = stop ? t - collapse - (RUNOUT - h.remaining) : t
+      for (const drum of mills) drum.rotation.x = runningTime * 1.31
       gate.position.y = 10.48*gateOpen(h,t)
       const since = t-h.brokenAt
       veil.visible = !h.disabled || since < .93
@@ -287,9 +329,9 @@ export function extractor(metal: MeshStandardMaterial) {
       })
       rod.material.color.setHex(alarm ? 0x3b2619 : h.openedBy ? 0xffab2b : 0x487daf)
       well.color.setHex(alarm ? 0xff3623 : h.openedBy ? 0xff9034 : 0x6fb8ff)
-      well.intensity = alarm ? 77+53*Math.sin(t*9) : 41 + 4*Math.cos(t*6)
+      well.intensity = alarm ? 66+(reduced ? 0 : 38*Math.sin(t*7)) : 41 + 4*Math.cos(t*6)
       doorLamp.color.setHex(alarm ? 0xff341c : 0xffd290)
-      doorLamp.intensity = alarm ? 100+76*Math.cos(t*9) : 54
+      doorLamp.intensity = alarm ? 94+(reduced ? 0 : 57*Math.cos(t*7)) : 54
       shell.position.y = -11.4*smooth((collapse-.25)/2.95)
       shell.rotation.z = -.1*smooth(collapse/3.21)
     },
