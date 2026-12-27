@@ -1,5 +1,5 @@
 import { Vector3, type PerspectiveCamera } from 'three'
-import { BACK, FRONT, GATE, HALL, PAD, REAR, THRONE, TOWER, WIDTH, type Citadel } from '../command.ts'
+import { BACK, BREAKER_RADIUS, guardDetail, FRONT, GATE, HALL, PAD, REAR, THRONE, TOWER, WIDTH, type Citadel } from '../command.ts'
 import { aimed } from '../combat/sentry.ts'
 import { clamp, heading, signedAngle } from '../combat/geometry.ts'
 import type { Match } from '../shared.ts'
@@ -98,7 +98,10 @@ export function battlefield(g: Ink, m: Match, c: Citadel, cam: PerspectiveCamera
   const p = m.player, tower = c.brokenAt<0
   const inside = c.phase==='hall' && p.z < FRONT
   const behind = p.z < FRONT && !inside && (Math.abs(p.x)>WIDTH || p.z<=REAR)
-  const target = tower ? c.weak ?? TOWER : inside ? {...THRONE,y:2.45} :
+  const guards = inside ? guardDetail(m.actors) : []
+  const nearest = guards.map(i=>m.actors[i]).sort((a,b)=>
+    (a.x-p.x)**2+(a.z-p.z)**2 - (b.x-p.x)**2-(b.z-p.z)**2)[0]
+  const target = nearest ? {x:nearest.x,y:2.2,z:nearest.z} : tower ? c.weak ?? TOWER : inside ? {...THRONE,y:2.45} :
     behind ? { x:Math.sign(p.x || 1)*(WIDTH+6),y:4,z:p.z<=REAR && Math.abs(p.x)<WIDTH+3 ? REAR-5 : FRONT+8 }
       : { x:0, y:6, z:FRONT-4 }
   const {x,y,z} = target
@@ -107,15 +110,15 @@ export function battlefield(g: Ink, m: Match, c: Citadel, cam: PerspectiveCamera
   const {position,rotation} = cam
   const on = c.weak && c.launcher && aimed({x:position.x,y:position.y,z:position.z,yaw:rotation.y,pitch:rotation.x}, c.weak)
   const u = Math.min(unit,w/435)
-  const label = tower ? c.rocket?.hit ? 'Incoming' : !c.weak ? 'Sentry' :
+  const label = tower ? c.rocket?.hit ? 'Incoming' : !c.weak ? 'Vent  ·  '+Math.ceil(c.pulse)+' s' :
     on && c.reload<=0 ? 'Fire' : 'Sentry  ·  '+c.pulse.toFixed(1)+' s'
-    : (inside ? 'Emperor' : behind ? 'South approach' : 'Gate') + '  ·  ' + Math.ceil(d) + ' m'
+    : (nearest ? 'Royal guard' : inside ? 'Emperor' : behind ? 'South approach' : 'Gate') + '  ·  ' + Math.ceil(d) + ' m'
   focus.set(x,y,z).project(cam)
   const turn = signedAngle(heading(x-p.x,z-p.z) - rotation.y)
   const visible = focus.z >= -1 && focus.z < 1 && Math.abs(focus.x)<.92 && Math.abs(focus.y)<.91
   const px = visible || (focus.z<1 && Math.abs(focus.x)<1) ? (.5+focus.x*.5)*w : turn<0 ? w : 0
   const py = focus.z<1 ? (.5-focus.y*.5)*h : h*.5
-  const radius = tower && visible ? h*cam.projectionMatrix.elements[5]*2.38/Math.max(1,d) : 0
+  const radius = tower && visible ? h*cam.projectionMatrix.elements[5]*BREAKER_RADIUS*.66/Math.max(1,d) : 0
   const bx = clamp(px,89*u,w-89*u)
   let by = clamp(py-radius-31*u,44*u,h*.75)
   if (bx < w*.28 && by < h*.22) by = h*.26

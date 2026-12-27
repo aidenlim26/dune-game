@@ -1,4 +1,4 @@
-import { BACK, HALL, PAD, THRONE, type Citadel, type Spawn } from '../command.ts'
+import { BACK, defences, guardDetail, HALL, PAD, THRONE, type Citadel, type Spawn } from '../command.ts'
 import type { CombatEvent, Difficulty, Input, Match, Rank } from '../shared.ts'
 import { Controller } from './controller.ts'
 import { Fighter } from './fighter.ts'
@@ -28,6 +28,7 @@ export class CitadelMatch implements Match {
   private readonly sentry: Sentry
   private readonly emit = (event: CombatEvent) => {
     this.events.push(event)
+    if (event.target === 0 && event.damage) this.citadel.woundedAt = this.time
     if (event.type === 'death' && event.target !== undefined && event.target < 100) {
       this.ranks.fallen(event.target)
       if (event.target >= 50) this.kills++
@@ -38,7 +39,8 @@ export class CitadelMatch implements Match {
 
   constructor(difficulty: Difficulty, random: () => number, spawn: Spawn = 'west') {
     this.citadel = {
-      spawn, mounts: deploy(spawn), order: 'rally', phase: 'tower', pulse: 4.2, weak: null, reload: 0,
+      spawn, mounts: deploy(spawn), order: 'rally', phase: 'tower', pulse: defences[difficulty].window,
+      plates: defences[difficulty].plates, shield: defences[difficulty].plates, recovering: false, woundedAt: -20, weak: null, reload: 0,
       launcher: true, rocket: null, impact: null, brokenAt: -1, burst: null, burner: null, resolution: null,
     }
     const skill = SKILL[difficulty]
@@ -51,8 +53,10 @@ export class CitadelMatch implements Match {
         inner ? (id%8 - 3.5)*1.92 : (id%10 - 4.5)*5.65
       const z = escort ? THRONE.z + (Math.abs(x)>2 ? 7.4 : 3.45) :
         inner ? -44 - Math.floor((id - 80) / 8) * 4 : 1 - Math.floor((id - 50) / 10) * 5.5
-      const hp = !id ? 195 : Math.round((rider ? 51 : inner ? 105 : 87) * (1 + .14 * rank) * skill.hp)
-      const damage = rider ? .36 * skill.damage : inner ? .41 : .33
+      const base = rider ? 83 : escort ? 244 : inner ? (id%4 === 0 ? 201 : 124) : 140
+      const hp = !id ? 220 : Math.round(base * (1 + .12 * rank) * (rider ? 1 : skill.hp))
+      // Higher settings should never buff the player's entire army.
+      const damage = rider ? .27 : escort ? .72 : inner ? .48 : .32
       const force = !id ? 1 : damage * (1 + .07 * rank) / ROLE[kind].damage
       const f = new Fighter(id, kind, x, z, Math.PI, difficulty, this.emit, { rank, hp, force }, undefined, this.constrain)
       if (inner) f.drill = 1
@@ -103,7 +107,7 @@ export class CitadelMatch implements Match {
       this.waveTime = 0
       this.emit({ type: 'wave', source: 0, x: p.x, z: p.z, yaw: p.yaw })
     }
-    if (!this.entered) return
+    if (!this.entered || guardDetail(this.actors).length) return
     const x = ruler.x - p.x, z = ruler.z - p.z
     if (input.kick && p.ready && x*x + z*z <= 2.25 ** 2) return this.finish('captured')
     if (!p.attack || p.attack === 'kick' || p.phase !== 'active' || p.deflected) return
@@ -135,6 +139,9 @@ export class CitadelMatch implements Match {
     }
     this.time += dt
     this.waveTime += dt
+    if (p.hp && p.hp < 165 && this.time - c.woundedAt > 6) {
+      p.hp = Math.min(165, p.hp + dt * 4.5)
+    }
     if (input.order) this.command(input.order)
     const riding = c.mounts[0].landedAt < 0
     for (const m of c.mounts) {
