@@ -6,6 +6,7 @@ import { Fighter } from './fighter.ts'
 import { heading, offset, spawnYaw } from './geometry.ts'
 import { Opponent } from './opponent.ts'
 import { createFront, fightFront, Rush, type Front } from './rush.ts'
+import { HarvestMatch } from './harvest.ts'
 import { RaidMatch } from './raid.ts'
 import { Training } from './training.ts'
 import { War } from './war.ts'
@@ -169,6 +170,7 @@ class Encounter implements Match {
 }
 
 export function createMatch(mode: Mode, difficulty: Difficulty, seed = 17419, opponent: Enemy = 'guard'): Match {
+  if (mode === 'harvest') return new HarvestMatch(difficulty, stream(seed))
   if (mode === 'raid') return new RaidMatch(difficulty, stream(seed))
   if (mode === 'trial') return new Encounter([BATTLE[2]], 'legend', seed, true)
   if (mode === 'training') return new Training(opponent, difficulty)

@@ -9,7 +9,7 @@ export type Action = 'idle' | 'guard' | 'attack' | 'slip' | 'roll' | 'burrow' | 
 export type Phase = 'none' | 'windup' | 'active' | 'recover'
 export const difficulties = ['recruit', 'veteran', 'master', 'legend'] as const
 export type Difficulty = typeof difficulties[number]
-export type Mode = 'raid' | 'battle' | 'duel' | 'gauntlet' | 'rush' | 'war' | 'objective' | 'training' | 'trial'
+export type Mode = 'harvest' | 'raid' | 'battle' | 'duel' | 'gauntlet' | 'rush' | 'war' | 'objective' | 'training' | 'trial'
 export type Army = Exclude<Kind, 'rider'>
 export type Rank = 0 | 1 | 2
 export interface Actor {
@@ -93,8 +93,9 @@ export interface Input {
   burrow: boolean
   holdBurrow?: boolean
   holdEvade?: boolean
+  sight?: { x: number; y: number; z: number; yaw: number; pitch: number }
 }
-export type EventType = 'windup' | 'swing' | 'hit' | 'parry' | 'block' | 'break' | 'death'
+export type EventType = 'launch' | 'rupture' | 'shell' | 'sabotage' | 'miss' | 'windup' | 'swing' | 'hit' | 'parry' | 'block' | 'break' | 'death'
   | 'roll' | 'burrow' | 'emerge' | 'wave' | 'victory' | 'defeat' | 'exhausted'
 export interface CombatEvent {
   type: EventType
@@ -149,7 +150,20 @@ export type Raid = {
   | { phase: 'ambush' | 'choice', choice: null }
   | { phase: 'reinforcements' | 'captain', choice: 'riders' | 'relay' }
 )
+export type Pylon = 'barracks' | 'guns'
+export type Position = { x: number; y: number; z: number }
+export interface Harvest {
+  phase: 'ride' | 'breach' | 'engine' | 'escape'
+  disabled: Pylon | null
+  brokenAt: number
+  landedAt: number
+  reload: number
+  rocket: { start: Position; end: Position; fired: number; duration: number; hit: Pylon | null } | null
+  strike: { x: number; z: number; at: number } | null
+  remaining: number
+}
 export interface Match {
+  readonly harvest?: Harvest
   readonly raid?: Raid
   readonly support?: Support
   callSupport?(enemy: number): 'sent' | 'invalid' | 'unavailable' | 'recovering'

@@ -101,6 +101,7 @@ export class Fighter implements Actor {
     readonly id: number, readonly kind: Kind, public x: number, public z: number,
     public yaw: number, readonly difficulty: Difficulty, private readonly emit: Notify,
     soldier?: { rank: Rank; hp: number; force: number }, health?: number,
+    private readonly boundary?: (fighter: Fighter) => void,
   ) {
     this.rank = soldier?.rank
     this.force = soldier?.force ?? 1
@@ -541,6 +542,7 @@ export class Fighter implements Actor {
   }
 
   constrain() {
+    if (this.boundary) return this.boundary(this)
     const distance = Math.hypot(this.x, this.z)
     const limit = RADIUS - BODY_RADIUS
     if (distance > limit) {
