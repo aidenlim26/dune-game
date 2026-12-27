@@ -121,6 +121,7 @@ test('the shield and walls stop a foot assault, while weapon changes and the lau
     Object.assign(p, { x, z, yaw })
     run(m, .39, { yaw, forward: 1, sprint: true })
     assert.ok(Math.hypot(p.x-x,p.z-z) <= 1, JSON.stringify([x,z,p.x,p.z]))
+    if (z < REAR) assert.equal(m.citadel.phase, 'breach', 'travelling behind the palace is not entering the hall')
   }
 })
 
@@ -184,6 +185,9 @@ test('burners reach the pad under fire, soldiers fight through the gate and alli
   assert.ok(m.actors.slice(1,50).some(f => f.z < -28))
   assert.equal(m.status, 'playing')
   assert.equal(m.actors[100].hp, 1)
+  Object.assign(m.player, { x: THRONE.x, z: THRONE.z + 2, yaw: 0 })
+  run(m, .48, { forward: 1, sprint: true })
+  assert.ok(m.player.z >= THRONE.z + 2 * BODY_RADIUS, 'the player cannot sprint through the ruler')
   const ally = m.actors.slice(1,50).find(f => f.hp)!
   Object.assign(ally, { x: THRONE.x, z: THRONE.z + 1, yaw: 0 })
   ally.strike('cut')

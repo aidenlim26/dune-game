@@ -1,4 +1,4 @@
-import { HALL, PAD, THRONE, type Citadel, type Spawn } from '../command.ts'
+import { BACK, HALL, PAD, THRONE, type Citadel, type Spawn } from '../command.ts'
 import type { CombatEvent, Difficulty, Input, Match, Rank } from '../shared.ts'
 import { Controller } from './controller.ts'
 import { Fighter } from './fighter.ts'
@@ -96,7 +96,7 @@ export class CitadelMatch implements Match {
 
   private throne(input: Input, previous: number | null) {
     const p = this.player, ruler = this.actors[100]
-    if (!this.entered && p.z <= HALL_ENTRY && Math.abs(p.x) < HALL) {
+    if (!this.entered && p.z >= BACK && p.z <= HALL_ENTRY && Math.abs(p.x) < HALL) {
       this.entered = true
       this.citadel.phase = 'hall'
       this.waveTime = 0
@@ -113,7 +113,9 @@ export class CitadelMatch implements Match {
     const yaw = heading(x, z)
     ruler.impulse(yaw, 4, .8, p.attack)
     ruler.die(p.attack)
-    this.emit({ type: 'death', source: 0, target: ruler.id, x: ruler.x, z: ruler.z, yaw, attack: p.attack, damage: 1 })
+    const contact = { source: 0, target: ruler.id, x: ruler.x, z: ruler.z, yaw, attack: p.attack, damage: 1 }
+    this.emit({ type: 'hit', ...contact })
+    this.emit({ type: 'death', ...contact })
     this.finish('killed')
   }
 

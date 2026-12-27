@@ -1,4 +1,4 @@
-import { BACK, FRONT, GATE, HALL, PAD, RADIUS, REAR, WIDTH, type Citadel, type Mount, type Spawn } from '../command.ts'
+import { BACK, FRONT, GATE, HALL, PAD, RADIUS, REAR, THRONE, WIDTH, type Citadel, type Mount, type Spawn } from '../command.ts'
 import type { Input } from '../shared.ts'
 import type { Fighter } from './fighter.ts'
 import { clamp, heading, steer } from './geometry.ts'
@@ -35,6 +35,15 @@ export function confine(f: Fighter, closed: boolean) {
   block(f, r, -WIDTH, -GATE, HALL_ENTRY, FRONT)
   block(f, r, GATE, WIDTH, HALL_ENTRY, FRONT)
   if (closed) block(f, r, -GATE, GATE, FRONT - 1, FRONT)
+
+  // His feet stay planted. Keep blades and the capture prompt in reach
+  // without putting the noncombatant in automated combat resolution.
+  if (f.id === 100 || f.submerged) return
+  const dx = f.x - THRONE.x, dz = f.z - THRONE.z
+  if (dx*dx + dz*dz >= (2*r)**2) return
+  const gap = Math.hypot(dx, dz)
+  f.x = THRONE.x + (gap ? dx / gap : 0) * 2*r
+  f.z = THRONE.z + (gap ? dz / gap : 1) * 2*r
 }
 
 // Three independent columns converge on different sections of the outer line.

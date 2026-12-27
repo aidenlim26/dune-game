@@ -3,6 +3,7 @@ import type { Input, Position } from '../shared.ts'
 import type { Fighter, Notify } from './fighter.ts'
 import { clamp, heading } from './geometry.ts'
 import { SKILL } from './moves.ts'
+import { LANDING } from './sortie.ts'
 
 type Sight = NonNullable<Input['sight']>
 
@@ -108,7 +109,7 @@ export class Sentry {
       const f = this.actors[id]
       if (!f.hp) continue
       alive++
-      if (now - this.c.mounts[Math.floor(id / 5)].landedAt < .59 || mounted(this.c, id)) continue
+      if (now - this.c.mounts[Math.floor(id / 5)].landedAt < LANDING || mounted(this.c, id)) continue
       if (f.ready && Math.hypot(f.x - PAD.x, f.z - PAD.z) <= 2.9) ready++
     }
     b.progress = ready ? Math.min(1, b.progress + dt / 2.3) : 0
