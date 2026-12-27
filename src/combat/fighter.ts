@@ -102,12 +102,13 @@ export class Fighter implements Actor {
     public yaw: number, readonly difficulty: Difficulty, private readonly emit: Notify,
     soldier?: { rank: Rank; hp: number; force: number }, health?: number,
     private readonly boundary?: (fighter: Fighter) => void,
+    readonly rival = false,
   ) {
     this.rank = soldier?.rank
     this.force = soldier?.force ?? 1
     this.maxHp = health ?? soldier?.hp ?? Math.round(ROLE[kind].hp * (kind === 'rider' ? 1 : SKILL[difficulty].hp))
     this.hp = this.maxHp
-    this.maxStamina = id === 0 && kind === 'rider' ? 300 : 100
+    this.maxStamina = (id === 0 || rival) && kind === 'rider' ? 300 : 100
     this.stamina = this.maxStamina
     this.moveYaw = yaw
   }
