@@ -211,7 +211,8 @@ export class CameraRig {
     this.stride += dt * (6.8 + 5.1 * rhythm)
     this.pace = lerp(this.pace, rhythm * (roll || sand || dead ? 0 : 1), blend(13, dt))
     this.tilt = lerp(this.tilt, sprint, blend(7, dt))
-    this.crouch = lerp(this.crouch, (pov ? 0.57 : 0.48) * roll + (pov ? 0.76 : 0.64) * sand + dead * 1.05, blend(19, dt))
+    // Lower the eye to the wake without steering the player's aim.
+    this.crouch = lerp(this.crouch, (pov ? 0.57 : 0.48) * roll + (pov ? .92 : .76) * sand + dead * 1.05, blend(19, dt))
 
     this.phase += dt
     this.impact = Math.max(0, this.impact - 3.25 * dt)
@@ -234,7 +235,7 @@ export class CameraRig {
     const side = sway - (pov ? 0 : this.lateral * .029 * scale)
     const drive = this.drive * scale
     const reach = pov ? -0.045 - drive : 1.88 - drive + scale * (this.tilt * .16 + this.forward * .031)
-      + .38 * roll + .46 * sand + dead * .82
+      + .38 * roll + .71 * sand + dead * .82
     const depth = reach * Math.cos(pitch)
     const lift = .095 * (1 - MathUtils.smoothstep(nearest, .9, 1.57))
     this.lift = lerp(this.lift, lift, blend(10, dt))

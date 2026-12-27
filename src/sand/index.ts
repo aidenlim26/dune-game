@@ -99,10 +99,15 @@ function path(spray: Spray, a: Actor, track: Track, now: number, dt: number, mat
   // A later dive can overlap both flank duels, even after the riders land.
   const style = buried ? diveStyle(a, match) : 'roll'
   const spacing = buried ? 0.237 : 0.274
+  // Cut the bank along actual motion, even while braking into a turn or
+  // sliding around the rim. Throw the outside crest higher on tight bends.
+  const steering = a.sand?.phase === 'travel'
+  const yaw = steering ? Math.atan2(-dx, -dz) : a.moveYaw
+  const turn = steering ? Math.sin(a.moveYaw - yaw) : undefined
   let d = spacing - track.carry
   for (; d <= length; d += spacing) {
     const f = d / length
-    spray.trail(track.x + f * dx, track.z + f * dz, a.moveYaw, now - dt * (1 - f), style)
+    spray.trail(track.x + f * dx, track.z + f * dz, yaw, now - dt * (1 - f), style, turn)
   }
   track.carry = spacing - (d - length)
 }

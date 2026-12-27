@@ -1,8 +1,12 @@
-import type { Action, Actor, Attack, CombatEvent, Difficulty, Kind, Phase, Rank } from '../shared.ts'
-import { RADIUS, SAND_COOLDOWN } from '../shared.ts'
-import { clamp, smooth } from './geometry.ts'
+import type { Action, Actor, Attack, CombatEvent, Difficulty, Input, Kind, Phase, Rank } from '../shared.ts'
+import { RADIUS, SAND_COOLDOWN, SAND_TRAVEL_TIME } from '../shared.ts'
+import { clamp, heading, move, smooth } from './geometry.ts'
 import { BODY_RADIUS, BURROW_COST, BURROW_TIME, CHARGE_TIME, MOVES, PARRY_WINDOW, ROLE,
   ROLL_COST, ROLL_TIME, SKILL } from './moves.ts'
+
+const HOLD_TO_TRAVEL = .14
+const SURFACE_TIME = .25
+type SandExit = Extract<Actor['sand'], { phase: 'surface' }>['exit']
 
 export type Notify = (event: CombatEvent) => void
 interface StrikeOptions {
@@ -50,6 +54,8 @@ export class Fighter implements Actor {
   fallMotion?: Actor['fallMotion']
   sprinting = false
   sandCooldown = 0
+  sand?: Actor['sand']
+  private sandPress?: { exit: 'rise' | 'roll'; until: number }
   riposte = 0
   private blockRecovery = 0
   highGuard = false
@@ -152,6 +158,8 @@ export class Fighter implements Actor {
   }
 
   private enter(action: Action, duration = 0) {
+    this.sand = undefined
+    this.sandPress = undefined
     this.plantedYaw = undefined
     this.inside = this.binding = false
     this.blockRecovery = 0
@@ -277,21 +285,67 @@ export class Fighter implements Actor {
   }
 
   roll(yaw: number) {
+    const fromSand = this.sand?.phase === 'surface'
     this.enter('roll', ROLL_TIME)
     this.moveYaw = yaw
     this.travelDistance = 2.66
-    this.spend(ROLL_COST, 0.66)
+    if (!fromSand) this.spend(ROLL_COST, 0.66)
     this.emit({ type: 'roll', source: this.id, x: this.x, z: this.z, yaw })
   }
 
   burrow(yaw: number, distance: number, exitYaw = yaw) {
     this.enter('burrow', BURROW_TIME)
+    this.sand = { phase: 'dive' }
     this.moveYaw = yaw
     this.exitYaw = exitYaw
     this.travelDistance = distance
     this.sandCooldown = SAND_COOLDOWN
     this.spend(BURROW_COST, 0.8)
     this.emit({ type: 'burrow', source: this.id, x: this.x, z: this.z, yaw })
+  }
+
+  private surface(exit: SandExit) {
+    this.sand = { phase: 'surface', exit }
+    this.duration = Math.max(this.elapsed, BURROW_TIME / 2) + SURFACE_TIME
+  }
+
+  /** The initial dive is shared by quick ambushes and held travel. The
+   * first sustained hold hands steering to the rider until they surface. */
+  guideSand(input: Input) {
+    if (!this.sand) return false
+    if (this.sand.phase === 'dive') {
+      if (!input.holdBurrow) {
+        this.sand = undefined
+        return false
+      }
+      if (this.elapsed < HOLD_TO_TRAVEL) return false
+      this.sand = { phase: 'travel', remaining: SAND_TRAVEL_TIME }
+    }
+    this.yaw = input.yaw
+    // Once a quiet landing is visible, queue the next ordinary command.
+    if (this.sand.phase === 'surface' && this.sand.exit === 'quiet' && this.progress >= .71) return false
+    const dir = move(input.right, input.forward, input.yaw)
+    const moving = dir.x !== 0 || dir.z !== 0
+    const press = input.evade ? 'roll' : input.cut || input.sweep ? 'rise' : null
+    if (press) this.sandPress = { exit: press, until: this.elapsed + .13 }
+    if (moving) this.moveYaw = heading(dir.x, dir.z)
+    else if (this.sand.phase === 'travel' && input.holdBurrow) this.moveYaw = input.yaw
+
+    if (this.sand.phase === 'travel') {
+      if (input.holdBurrow && this.sand.remaining > 0) {
+        // Reuse the walking acceleration so changes of direction arc and
+        // reversing brakes through zero. Without WASD, follow the lens.
+        this.velocity(-8.4 * Math.sin(this.moveYaw), -8.4 * Math.cos(this.moveYaw))
+        return true
+      }
+      const exit = this.sandPress && this.sandPress.until >= this.elapsed ? this.sandPress.exit :
+        input.holdEvade ? 'roll' : input.holdCut ? 'rise' : 'quiet'
+      this.surface(exit)
+    } else if (this.sand.exit === 'quiet' && press) {
+      // Accept either order of release and click while still out of sight.
+      this.sand.exit = press
+    }
+    return true
   }
 
   stagger(duration: number) {
@@ -417,19 +471,35 @@ export class Fighter implements Actor {
     }
     if (this.binding && this.elapsed >= .28) this.stagger(.235)
     if (this.duration === 0) return
+    if (this.sand?.phase === 'travel') {
+      this.sand.remaining = Math.max(0, this.sand.remaining - dt)
+      if (!live) this.surface('quiet')
+    }
     this.progress = clamp(this.elapsed / this.duration)
     if (this.action === 'dead') return
     if (this.action === 'slip') this.travel(this.moveYaw, 1.06 * smooth(this.progress))
     if (this.action === 'roll') {
       this.travel(this.moveYaw, this.travelDistance * smooth(this.progress))
     } else if (this.action === 'burrow') {
-      this.travel(this.moveYaw, this.travelDistance * smooth((this.progress - 0.15) / 0.76))
+      if (this.sand?.phase === 'travel' || this.sand?.phase === 'surface') {
+        // Keep clearance, camera and rig on the same monotone clock. The
+        // middle pose can last until release without pushing opponents away.
+        this.progress = Math.min(.5, this.elapsed / BURROW_TIME)
+        if (this.sand.phase === 'surface') {
+          this.progress += .5 * clamp(1 + (this.elapsed - this.duration) / SURFACE_TIME)
+        }
+      } else this.travel(this.moveYaw, this.travelDistance * smooth((this.progress - 0.15) / 0.76))
     }
     if (this.progress < 1) return
     if (this.action === 'burrow' && live) {
-      this.yaw = this.exitYaw
-      this.emit({ type: 'emerge', source: this.id, x: this.x, z: this.z, yaw: this.yaw })
-      this.strike('rise')
+      const exit = this.sand?.phase === 'surface' ? this.sand.exit : 'rise'
+      if (exit === 'quiet') this.enter('idle')
+      else if (exit === 'roll') this.roll(this.moveYaw)
+      else {
+        if (this.sand?.phase !== 'surface') this.yaw = this.exitYaw
+        this.emit({ type: 'emerge', source: this.id, x: this.x, z: this.z, yaw: this.yaw })
+        this.strike('rise')
+      }
     } else {
       this.enter('idle')
     }
