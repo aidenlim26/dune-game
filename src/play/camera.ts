@@ -4,6 +4,8 @@ import type { Inspection } from './inspection.ts'
 import { hostile } from '../shared.ts'
 import type { Preferences } from './preferences.ts'
 import { cameraClearance, rideHeight, RELOAD } from '../combat/basin.ts'
+import { dune, REARM, TOWER } from '../command.ts'
+import { clearArm, crest, saddle } from './approach.ts'
 import { Sightlines } from './sightlines.ts'
 import { clamp, heading, signedAngle, smooth } from '../combat/geometry.ts'
 
@@ -48,6 +50,7 @@ export class CameraRig {
   readonly focus = new Vector3()
   private lookYaw = 0
   private lookPitch = stand
+  private raised = 0
   private orbiting = false
   private orbitYaw = 0
   private orbitPitch = 0
@@ -76,9 +79,10 @@ export class CameraRig {
   get pitch() { return this.lookPitch + this.orbitPitch }
   get isFirst() { return this.prefs.view === 'eyes' }
 
-  reset() {
+  reset(approach?: Actor) {
     this.sightlines.reset()
-    this.lookYaw = 0
+    this.raised = approach ? 1 : 0
+    this.lookYaw = approach ? heading(TOWER.x - approach.x, TOWER.z - approach.z) : 0
     this.lookPitch = this.isFirst ? first : stand
     this.pace = this.stride = this.crouch = this.tilt = 0
     this.drive = this.bank = 0
@@ -287,7 +291,36 @@ export class CameraRig {
         if (hit < 1) cam.position.lerp(this.focus, 1 - hit)
       }
     }
-    this.sightlines.apply(dt, cam, player, match.actors, this.prefs)
+    const c = match.citadel
+    if (c) {
+      const m = c.mounts[0]
+      const riding = saddle(m, match.time)
+      const ground = dune(px,pz) + riding * crest(m, match.time)
+      this.raised = lerp(this.raised, c.launcher ? 1 : 0, blend(6,dt))
+      const hold = Math.max(riding, this.raised)
+      if (hold > .001) {
+        const kick = Math.max(0, 1 - (REARM - c.reload) / .32) ** 2
+        const span = pov ? -.04 : 2.34 + 3.15*riding + kick*.28
+        const offset = lerp(.18, .028, riding) - (pov ? first : stand)
+        const raised = clamp(this.pitch + offset + motion*kick*.064, -1.29, 1.41)
+        const target = (pov ? 1.6 : 2.08 + 1.025*riding) - this.crouch
+        cam.position.x = lerp(cam.position.x, px + sin * span * Math.cos(raised), hold)
+        cam.position.z = lerp(cam.position.z, pz + cos * span * Math.cos(raised), hold)
+        cam.position.y = lerp(cam.position.y, target - span * Math.sin(raised), hold)
+        cam.rotation.x = lerp(cam.rotation.x, raised, hold)
+        cam.rotation.z += motion * riding * .014 * Math.sin(match.time * 3.5)
+        this.lens(lerp(cam.fov, pov ? 70 : 59, hold))
+      }
+      if (!pov) {
+        const clear = clearArm(px,pz,cam.position.x-px,cam.position.z-pz,c.brokenAt < 0)
+        if (clear < 1) cam.position.lerp(this.focus, 1-clear)
+      }
+      this.focus.y += ground
+      cam.position.y = Math.max(cam.position.y + ground, ground + .32, dune(cam.position.x,cam.position.z) + .4)
+    }
+    if (!c || (this.raised < .01 && !saddle(c.mounts[0],match.time))) {
+      this.sightlines.apply(dt, cam, player, match.actors, this.prefs)
+    }
     cam.updateMatrixWorld()
   }
 }

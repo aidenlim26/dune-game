@@ -77,10 +77,10 @@ export function createGrounding(scene: Scene) {
   const bindings = new WeakMap<Object3D, ReturnType<typeof bind>>()
   const a = new Vector3(), b = new Vector3(), matrix = new Matrix4()
 
-  function project(joint: Object3D, shape: Support) {
+  function project(joint: Object3D, shape: Support, floor: number) {
     a.copy(shape.a).applyMatrix4(joint.matrixWorld)
     b.copy(shape.b).applyMatrix4(joint.matrixWorld)
-    const wa = weight(a.y, shape), wb = weight(b.y, shape)
+    const wa = weight(a.y - floor, shape), wb = weight(b.y - floor, shape)
     const peak = Math.max(wa, wb), low = Math.min(wa, wb)
     const strength = shape.opacity * (.7 * peak + .3 * low)
     if (strength < .5 / 255 || mesh.count >= capacity) return
@@ -96,7 +96,7 @@ export function createGrounding(scene: Scene) {
     const depth = width + 1.55 * span * (2 * low / (wa + wb))
     matrix.set(
       cos * width, 0, sin * depth, a.x + dx * balance,
-      0, 1, 0, .005,
+      0, 1, 0, floor + .005,
       -sin * width, 0, cos * depth, a.z + dz * balance,
       0, 0, 0, 1,
     )
@@ -104,13 +104,13 @@ export function createGrounding(scene: Scene) {
     mesh.setMatrixAt(mesh.count++, matrix)
   }
 
-  function add({ root }: Pick<FighterView, 'root'>) {
+  function add({ root }: Pick<FighterView, 'root'>, floor = 0) {
     let parts = bindings.get(root)
     if (!parts) {
       parts = bind(root)
       bindings.set(root, parts)
     }
-    for (const { joint, shape } of parts) project(joint, shape)
+    for (const { joint, shape } of parts) project(joint, shape, floor)
   }
 
   return {

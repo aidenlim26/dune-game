@@ -1,3 +1,4 @@
+import { cyclesPerSecond } from '../fighters/rhythm.ts'
 import type { Actor } from '../shared.ts'
 
 /** Listener at the rider's head. Positive camera yaw turns left, towards -X. */
@@ -39,10 +40,8 @@ export class Footfalls {
     const blend = 1 - Math.exp(-15 * dt)
     this.speed += (goal - this.speed) * blend
     this.run += ((a.sprinting ? ease(2, 6.3, speed) : 0) - this.run) * blend
-    const span = 0.56 + 0.234 * ease(0, 4, this.speed) + 0.176 * this.run
-    const duty = 0.55 - 0.207 * ease(1, 4.3, this.speed) - 0.088 * this.run
     const old = Math.floor(this.phase)
-    this.phase = (this.phase + 2 * dt * this.speed * duty / span) % 2
+    this.phase = (this.phase + 2 * dt * cyclesPerSecond(this.speed, this.run)) % 2
     if (goal < 0.46 || old === Math.floor(this.phase)) return 0
     return this.phase < 1 ? 1 : -1
   }
