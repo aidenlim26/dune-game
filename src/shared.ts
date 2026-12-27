@@ -97,7 +97,7 @@ export interface Input {
   equip?: import('./command.ts').Weapon
   sight?: { x: number; y: number; z: number; yaw: number; pitch: number }
 }
-export type EventType = 'jet' | 'machine' | 'flame' | 'plate' | 'launch' | 'rupture' | 'shell' | 'feed' | 'sabotage' | 'miss' | 'windup' | 'swing' | 'hit' | 'parry' | 'block' | 'break' | 'death'
+export type EventType = 'vent' | 'jet' | 'machine' | 'flame' | 'plate' | 'launch' | 'rupture' | 'shell' | 'feed' | 'sabotage' | 'miss' | 'windup' | 'swing' | 'hit' | 'parry' | 'block' | 'break' | 'death'
   | 'roll' | 'burrow' | 'emerge' | 'wave' | 'victory' | 'defeat' | 'exhausted'
 export interface CombatEvent {
   type: EventType

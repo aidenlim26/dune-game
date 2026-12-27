@@ -137,7 +137,7 @@ export function arsenal(root:Group,metal:Material,soft:Texture) {
       if(age<.061){
         stamp.position.copy(start)
         color.setRGB(5,2.8,.5)
-        const flare=(reduced ? .26 : .62)*(1-age/.08)
+        const flare=(reduced ? .23 : .47)*(1-age/.08)
         draw(plume,flare,flare,1,true)
       }
       if(!flame) continue
@@ -152,7 +152,7 @@ export function arsenal(root:Group,metal:Material,soft:Texture) {
         stamp.position.z+=Math.cos(seed*.71)*spread
         stamp.position.y+=Math.sin(seed*1.47)*spread+.35*u*u
         const size=(.3+u*2.45)*(.84+.19*Math.sin(seed))
-        const power=(1-u*u)*(reduced ? .43 : 1)
+        const power=(1-u*u)*(reduced ? .33 : .72)
         color.setRGB(2.3*power,(.74-.56*u)*power,.08*power)
         draw(plume,size,size,1,true)
       }

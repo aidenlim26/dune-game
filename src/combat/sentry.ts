@@ -128,13 +128,14 @@ export class Sentry {
     const tuning = defences[p.difficulty]
     // No empty field to wait on after a rout.
     const cleared = c.recovering && !actors.some(f => f.id>=50 && f.id<80 && f.hp)
-    c.pulse = Math.max(0, c.pulse - dt * (cleared ? 1.55 : 1))
+    c.pulse = Math.max(0, Math.min(c.pulse,cleared ? 8 : Infinity) - dt)
     if (!c.pulse && !c.rocket?.hit) {
       if (c.weak) c.weak = null
       else {
         c.recovering = false
         this.pulse = (this.pulse + 1 + Math.floor(this.random()*3)) % 4
         c.weak = beacon(p, this.pulse)
+        this.emit({ type:'vent',source:-1, ...c.weak, yaw:p.yaw })
       }
       c.pulse = c.weak ? tuning.window : 3.4
     }

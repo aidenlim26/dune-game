@@ -15,8 +15,8 @@ export type Order = 'rally' | 'flank' | 'burner'
 // The sentry has to expose a fresh panel after a confirmed hit. A miss
 // simply rotates the vent. Damage, heat and remaining plates persist.
 export const defences = {
-  recruit: { plates:3, window:4.2, cycle:53, salvo:5.1, warning:1.7 },
-  veteran: { plates:4, window:3.7, cycle:45, salvo:4.3, warning:1.5 },
+  recruit: { plates:3, window:4.2, cycle:71, salvo:5.1, warning:1.7 },
+  veteran: { plates:4, window:3.7, cycle:49, salvo:4.3, warning:1.5 },
   master:  { plates:5, window:3.35,cycle:37, salvo:3.9, warning:1.35 },
   legend:  { plates:5, window:3, cycle:37, salvo:3.45, warning:1.18 },
 } satisfies Record<Difficulty,object>
@@ -28,6 +28,7 @@ export function mobilised(c: Citadel, file: number, t: number) {
   const stage = 1-c.shield/c.plates
   return t>=file*51 || (stage>=file/3 && t>=file*31)
 }
+export const VENT_BONUS = 2
 export const wardens = [80,84,88,92,96,97,98,99] as const
 export function guardDetail(actors: readonly Actor[]) {
   return wardens.filter(i => actors[i].hp > 0)

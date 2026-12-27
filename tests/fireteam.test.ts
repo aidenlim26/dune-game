@@ -119,3 +119,25 @@ test('a gun cannot harm the sovereign or burst through a wall after the gate ope
   assert.equal(m.actors[100].hp,1)
   assert.equal(m.citadel.resolution,null)
 })
+
+test('a personal elimination of a specialist shortens the closed interval without damaging the tower',()=>{
+  const m=range(), c=m.citadel
+  Object.assign(c,{recovering:true,pulse:25,weak:null,shield:3})
+  Object.assign(m.actors[51],{x:0,z:1,hp:1})
+  shoot(m)
+  assert.equal(m.actors[51].hp,0)
+  assert.equal(c.shield,3)
+  assert.ok(Math.abs(c.pulse-(23-STEP))<.001)
+  assert.equal(c.weak,null)
+  assert.equal(c.brokenAt,-1)
+})
+test('R stows the machine gun after the breach and the next R still performs a collar cut',()=>{
+  const m=range()
+  Object.assign(m.citadel,{phase:'breach',shield:0,brokenAt:0,launcher:false})
+  shoot(m)
+  m.step(.1,{...neutral,collar:true})
+  assert.equal(m.citadel.guns[0],null)
+  assert.equal(m.player.attack,null)
+  m.step(STEP,{...neutral,collar:true})
+  assert.equal(m.player.attack,'collar')
+})

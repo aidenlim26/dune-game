@@ -1,4 +1,4 @@
-import { BACK, defences, guardDetail, HALL, PAD, THRONE, type Citadel, type Spawn } from '../command.ts'
+import { BACK, defences, guardDetail, HALL, PAD, THRONE, VENT_BONUS, type Citadel, type Spawn } from '../command.ts'
 import type { CombatEvent, Difficulty, Input, Match, Rank } from '../shared.ts'
 import { Controller } from './controller.ts'
 import { Fireteam, loadout } from './fireteam.ts'
@@ -34,6 +34,10 @@ export class CitadelMatch implements Match {
     if (event.type === 'death' && event.target !== undefined && event.target < 100) {
       this.ranks.fallen(event.target)
       if (event.target >= 50) this.kills++
+      const c=this.citadel
+      if (c.recovering && event.source===0 && event.target>=50 && event.target<80 && c.guns[event.target]) {
+        c.pulse = Math.max(0,c.pulse-VENT_BONUS)
+      }
     }
   }
   private readonly controller = new Controller(this.emit)
@@ -56,8 +60,9 @@ export class CitadelMatch implements Match {
         inner ? (id%8 - 3.5)*1.92 : flank ? (id<70 ? -1 : 1)*(101 + (id%5)*3.6) : (id%10 - 4.5)*5.65
       const z = escort ? THRONE.z + (Math.abs(x)>2 ? 7.4 : 3.45) :
         inner ? -44 - Math.floor((id - 80) / 8) * 4 : flank ? -12+Math.floor(id%10/5)*5 : 2
-      const base = rider ? 96 : escort ? 284 : inner ? (id%4 === 0 ? 237 : 158) : 165
-      const hp = !id ? 220 : Math.round(base * (1 + .12 * rank) * (rider ? 1 : skill.hp))
+      const base = rider ? 102 : escort ? 243 : inner ? (id%4 === 0 ? 213 : 148) : 165
+      const armour = difficulty==='veteran' ? 1.07 : skill.hp
+      const hp = !id ? 220 : Math.round(base * (1 + .12 * rank) * (rider ? 1 : armour))
       // Higher settings should never buff the player's entire army.
       const damage = rider ? .24 : escort ? .68 : inner ? .46 : .35
       const force = !id ? 1 : damage * (1 + .07 * rank) / ROLE[kind].damage
