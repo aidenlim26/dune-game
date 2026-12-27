@@ -4,7 +4,7 @@ import type { Inspection } from './inspection.ts'
 import { hostile } from '../shared.ts'
 import type { Preferences } from './preferences.ts'
 import { cameraClearance, rideHeight, RELOAD } from '../combat/basin.ts'
-import { dune, REARM, TOWER } from '../command.ts'
+import { dune, REARM, TOWER, THRONE } from '../command.ts'
 import { clearArm, crest, saddle } from './approach.ts'
 import { Sightlines } from './sightlines.ts'
 import { clamp, heading, signedAngle, smooth } from '../combat/geometry.ts'
@@ -183,6 +183,22 @@ export class CameraRig {
     const motion = this.prefs.shake / 100
     const scale = motion * (pov ? 0.7 : 1)
     const h = match.harvest
+    if (match.citadel && match.status === 'victory') {
+      const end = smooth(outro/1.35)
+      const gap = Math.max(.01,Math.hypot(px-THRONE.x,pz-THRONE.z))
+      const dx = (px-THRONE.x)/gap, dz = (pz-THRONE.z)/gap
+      const arc = 1.08+.24*end
+      const lead = Math.cos(arc)*4.35, side = Math.sin(arc)*4.35
+      const focusY = (match.citadel.resolution === 'captured' ? .98 : .79) + .22*(1-end)
+      this.lens(48)
+      // Put both silhouettes to the right of the result sheet, even
+      // when the last approach came from a side aisle.
+      this.focus.set(THRONE.x+dx*1.59,focusY,THRONE.z+dz*1.59)
+      cam.position.set(THRONE.x+dx*lead+dz*side,1.88+.32*end,THRONE.z+dz*lead-dx*side)
+      cam.lookAt(this.focus)
+      cam.updateMatrixWorld()
+      return
+    }
     if (h && match.status === 'victory') {
       const pull = smooth(outro / 3.6)
       this.lens(57)

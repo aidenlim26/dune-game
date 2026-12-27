@@ -203,7 +203,7 @@ export class Hud {
         if (e.opening) this.message('Opening created', .85)
       }
     }
-    if (e.type === 'death' && own) {
+    if (e.type === 'death' && own && !(match.citadel && e.target===100)) {
       this.personal++
       this.hit = .26
       this.lastKill = true
@@ -247,7 +247,7 @@ export class Hud {
       text(this.cue,warning(match,c) ? 'Incoming sweep  ·  Move clear' :
         !c.launcher ? 'Equip the launcher with R' : c.rocket?.hit ? 'Shield breaker in flight' :
         c.weak ? 'Shoot the yellow light before it fades' : 'Watch the tower for the next light')
-      if (riding) this.tip('W / S','Speed up or reverse   ·   A / D steer   ·   Space dismount')
+      if (riding) this.tip('W / S','Speed or reverse   ·   A / D steer   ·   Shift brake   ·   Space dismount')
       else this.tip('R',c.launcher ? 'Draw your knife' : 'Raise the shield breaker')
     } else if (c.phase==='breach' || p.z>FRONT) {
       text(this.mission,'Breach the hall')

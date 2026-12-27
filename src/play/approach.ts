@@ -16,7 +16,7 @@ export function crest(m: Mount, time: number) {
 export function clearArm(x: number, z: number, dx: number, dz: number, closed: boolean) {
   let limit = 1
   function clip(left: number, right: number, back: number, front: number) {
-    const pad = .17
+    const pad = .26
     let lo = 0, hi = limit
     if (Math.abs(dx) < .00001) {
       if (x < left - pad || x > right + pad) return

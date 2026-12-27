@@ -137,6 +137,8 @@ export function createSand(scene: Scene) {
     const at = now + Math.max(0, match.time - sampledAt)
     switch (e.type) {
       case 'wave':
+        // A command-post phase change moves the same soldiers through the gate.
+        if (match.citadel) break
         if (match.raid?.phase === 'reinforcements') {
           const target = match.raid[match.raid.choice]
           spray.breach(target.x, target.z, match.player.yaw, at, true, 'lead')

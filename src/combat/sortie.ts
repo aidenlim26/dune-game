@@ -47,11 +47,14 @@ export function confine(f: Fighter, closed: boolean) {
 }
 
 // Three independent columns converge on different sections of the outer line.
-function approach(id: number) {
+function approach(id: number, flank = false) {
   const side = id <= 3 ? -1 : id <= 6 ? 0 : 1
   const slot = (id - 1) % 3
-  return side ? { x: side * (34 - slot * 9), z: 8 + slot * 4 }
-    : { x: (slot - 1) * 8, z: slot === 1 ? 23 : 19 }
+  if (side) return flank ? { x: side * (45 - slot * 9), z: -5 + slot * 4 }
+    : { x: side * (34 - slot * 9), z: 8 + slot * 4 }
+  // Keep the centre passage open. The middle three worms straddle
+  // the ridge approach, even while the player is running down it.
+  return { x: [-9,9,19][slot]*(flank ? 1.32 : 1), z: [20,22,29][slot] }
 }
 
 export function deploy(spawn: Spawn): Mount[] {
@@ -62,7 +65,7 @@ export function deploy(spawn: Spawn): Mount[] {
     const target = approach(id)
     const slot = (id - 1) % 3
     const middle = id >= 4 && id <= 6
-    const x = middle ? (slot - 1) * 24 : Math.sign(target.x) * (136 - slot * 16)
+    const x = middle ? [-26,12,34][slot] : Math.sign(target.x) * (136 - slot * 16)
     const z = middle ? 110 + (id % 2) * 19 : 35 + slot * 20
     const yaw = heading(target.x - x, target.z - z)
     mounts.push({ id, x, z, yaw, speed: 14 + id * 7 % 5, landedAt: -1 })
@@ -86,12 +89,16 @@ export function seat(m: Mount, actors: Fighter[]) {
 
 export function ride(c: Citadel, m: Mount, input: Input, dt: number, time: number, actors: Fighter[]) {
   const target = c.burner?.ids[0] === m.id * 5 && c.burner.state === 'moving'
-    ? { x: PAD.x, z: PAD.z + 4 } : approach(m.id)
+    ? { x: PAD.x, z: PAD.z + 4 } : approach(m.id,c.order==='flank')
   if (m.id === 0) {
     m.yaw -= input.right * dt * 1.55
-    const speed = input.forward < 0 ? -13 : input.forward > 0 ? 24 : 10
+    const speed = input.forward < 0 ? -13 : input.forward > 0 ? 24 : input.sprint ? 0 : 10
     m.speed += clamp(speed - m.speed, -dt * 30, dt * 24)
   } else {
+    const gap = Math.hypot(target.x - m.x, target.z - m.z)
+    // Tighten the radius on a late order so the worm can double back
+    // onto its new landing site instead of orbiting a missed waypoint.
+    m.speed = Math.min(14 + m.id * 7 % 5, Math.max(3, gap * 1.05))
     m.yaw = steer(m.yaw, heading(target.x - m.x, target.z - m.z), dt * 2.1)
   }
   m.x -= Math.sin(m.yaw) * m.speed * dt
@@ -99,7 +106,8 @@ export function ride(c: Citadel, m: Mount, input: Input, dt: number, time: numbe
   rim(m, 5)
   block(m, 5, -WIDTH, WIDTH, REAR, FRONT)
   const land = m.id === 0 ? input.evade ||
-    (c.brokenAt >= 0 && Math.abs(m.x) <= WIDTH && m.z >= FRONT && m.z < 5)
+    (c.brokenAt >= 0 && Math.abs(m.x) <= GATE && m.z >= FRONT && m.z < FRONT+12 &&
+      Math.cos(m.yaw)*m.speed > 0)
     : Math.hypot(target.x - m.x, target.z - m.z) < 1.5
   if (land) {
     m.landedAt = time

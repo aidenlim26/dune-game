@@ -49,8 +49,9 @@ export class Sentry {
   private readonly struck = new Set<number>()
 
   constructor(private readonly c: Citadel & { launcher: boolean }, private readonly actors: Fighter[],
-    private readonly emit: Notify) {
-    c.weak = beacon(actors[0], 0)
+    private readonly emit: Notify, private readonly random: () => number) {
+    this.pulse = Math.floor(random()*4)
+    c.weak = beacon(actors[0], this.pulse)
   }
 
   private sweep(now: number) {
@@ -125,7 +126,11 @@ export class Sentry {
     c.reload = Math.max(0, c.reload - dt)
     c.pulse = Math.max(0, c.pulse - dt)
     if (!c.pulse && !c.rocket?.hit) {
-      c.weak = c.weak ? null : beacon(p, ++this.pulse)
+      if (c.weak) c.weak = null
+      else {
+        this.pulse = (this.pulse + 1 + Math.floor(this.random()*3)) % 4
+        c.weak = beacon(p, this.pulse)
+      }
       c.pulse = c.weak ? 4.2 : 1.2
     }
     if (available && c.launcher && !c.rocket && !c.reload && (input.cut || input.sweep)) {
@@ -135,8 +140,8 @@ export class Sentry {
     const rocket = c.rocket
     if (rocket && now - rocket.fired >= rocket.duration) {
       c.rocket = null
+      c.impact = { ...rocket.end, at: now }
       if (!rocket.hit) {
-        c.impact = { ...rocket.end, at: now }
         this.emit({ type: 'miss', source: 0, ...rocket.end, yaw: p.yaw })
       }
     }

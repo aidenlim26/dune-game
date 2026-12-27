@@ -186,8 +186,13 @@ test('burners reach the pad under fire, soldiers fight through the gate and alli
   assert.equal(m.status, 'playing')
   assert.equal(m.actors[100].hp, 1)
   Object.assign(m.player, { x: THRONE.x, z: THRONE.z + 2, yaw: 0 })
-  run(m, .48, { forward: 1, sprint: true })
-  assert.ok(m.player.z >= THRONE.z + 2 * BODY_RADIUS, 'the player cannot sprint through the ruler')
+  // The rear guard can now push the player to either side of the throne.
+  // Separation must hold at every tick, regardless of the approach angle.
+  for (let i=0; i<58; i++) {
+    m.step(STEP,{...idle, forward:1, sprint:true})
+    const gap = Math.hypot(m.player.x-THRONE.x,m.player.z-THRONE.z)
+    assert.ok(gap >= 2*BODY_RADIUS - 1e-8,'the player cannot sprint through the ruler')
+  }
   const ally = m.actors.slice(1,50).find(f => f.hp)!
   Object.assign(ally, { x: THRONE.x, z: THRONE.z + 1, yaw: 0 })
   ally.strike('cut')

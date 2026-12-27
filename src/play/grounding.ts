@@ -57,8 +57,9 @@ export function createGrounding(scene: Scene) {
   const map = new DataTexture(data, n, n, RGBAFormat)
   map.minFilter = map.magFilter = LinearFilter
   map.needsUpdate = true
-  // All twenty-four combatants remain in the arena through the last fall.
-  const capacity = 24 * supports.size
+  // Boot and body contacts for the foreground, plus a soft projected
+  // silhouette per soldier, including the batched distant ranks.
+  const capacity = 24 * supports.size + 101
   const colors = new InstancedBufferAttribute(new Uint8Array(capacity * 4).fill(255), 4, true)
   colors.setUsage(DynamicDrawUsage)
   const geometry = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
@@ -119,6 +120,19 @@ export function createGrounding(scene: Scene) {
       material.opacity = army === 'captain' ? .71 : .58
     },
     begin() { mesh.count = 0 },
+    shade(x: number, z: number, y: number, fallen: boolean) {
+      if (mesh.count >= capacity) return
+      const width = fallen ? 1.54 : 1.08
+      const length = fallen ? 2.55 : 1.77
+      matrix.set(
+        .87*width, 0, .49*length, x+.083,
+        0, 1, 0, y+.008,
+        -.49*width, 0, .87*length, z+.144,
+        0, 0, 0, 1,
+      )
+      colors.setW(mesh.count,.83)
+      mesh.setMatrixAt(mesh.count++,matrix)
+    },
     add,
     flush() {
       if (!mesh.count) return

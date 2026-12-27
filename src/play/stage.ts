@@ -13,7 +13,8 @@ import { createFighter } from '../fighters/index.ts'
 import { wetSuit } from '../fighters/surface.ts'
 import { destinations } from '../campaign.ts'
 import type { FighterView } from '../fighters/index.ts'
-import { dune, REARM } from '../command.ts'
+import { dune, REARM, HALL, BACK } from '../command.ts'
+import { HALL_ENTRY } from '../combat/sortie.ts'
 import { crest, saddle } from './approach.ts'
 import { createColumn } from './column.ts'
 import { createExpedition } from './expedition.ts'
@@ -228,18 +229,23 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
       near = new Set(close.slice(0,limit).map(a => a.id))
     }
     for (const actor of match.actors) {
-      if (c && actor.id === 100) continue
+      if (c && actor.id === 100) {
+        contact.shade(actor.x, actor.z, .014, !actor.hp)
+        continue
+      }
       const mount = c && actor.id < 50 ? c.mounts[Math.floor(actor.id/5)] : undefined
       const rise = mount ? saddle(mount,match.time) : 0
       const high = (x: number, z: number) => {
         if (!c) return 0
-        const floor = dune(x,z)
+        const floor = z < HALL_ENTRY && z >= BACK && Math.abs(x) < HALL ? .014 : dune(x,z)
         if (!mount || !rise) return floor
         const seat = actor.id%5 ? -.12 : 0
         return floor + rise * (dune(mount.x,mount.z)-floor+crest(mount,match.time)+seat)
       }
       if (c && !near.has(actor.id)) {
-        column!.add(actor, high(actor.x,actor.z), rise>0)
+        const floor = high(actor.x,actor.z)
+        column!.add(actor, floor, rise>0)
+        if (!rise && actor.action !== 'burrow') contact.shade(actor.x, actor.z, floor, !actor.hp)
         const f = actors.get(actor.id)
         if (f) {
           f.view.root.visible = false
@@ -256,10 +262,12 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
       f.retired = 0
       const { view } = f
       const pose = actor === player ? rider : f.motion.sample(actor, alpha)
-      const pov = !director && actor === player && rig.isFirst && player.hp > 0
+      const pov = !director && actor === player && rig.isFirst && player.hp > 0 &&
+        !(c && match.status === 'victory')
       const origin = view.root
       origin.visible = true
       origin.position.set(pose.x, high(pose.x,pose.z), pose.z)
+      if (c && !rise && actor.action !== 'burrow') contact.shade(pose.x,pose.z,origin.position.y,!actor.hp)
       origin.rotation.y = pose.yaw
       if (actor !== player && actor.rank !== undefined) {
         // Hysteresis prevents close fighters flipping between patterns as

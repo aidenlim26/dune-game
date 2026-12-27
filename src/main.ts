@@ -1,3 +1,4 @@
+import type { Spawn } from './command.ts'
 import { Timer } from 'three'
 import { opposition } from './campaign.ts'
 import { createMatch } from './combat/index.ts'
@@ -31,7 +32,7 @@ async function boot() {
   const tickLog: (CombatEvent & { at: number })[] = []
   const portrait = createMatch('duel', 'veteran').player
   let match = createMatch('battle', prefs.difficulty)
-  let start: import('./command.ts').Spawn = 'west'
+  let start: Spawn = 'west'
   let opponent: Duelist = 'captain'
   let rollingTime = 0, rollingFrames = 0, fps = 0, frames = 0
   let redraw = true, lost = false
@@ -93,7 +94,7 @@ async function boot() {
     frameClock.reset()
   }
 
-  function run(mode: Mode, rival?: Duelist, spawn?: import('./command.ts').Spawn) {
+  function run(mode: Mode, rival?: Duelist, spawn?: Spawn) {
     if (lost || !flow.start(mode)) return
     if (rival) opponent = rival
     if (spawn) start = spawn
@@ -280,7 +281,8 @@ async function boot() {
         objective: match.objective && { ...match.objective, zone: { ...match.objective.zone } },
         lesson: match.lesson && { ...match.lesson },
         support: match.support && { ...match.support },
-        player: sample(match.player), enemies: match.actors.filter(hostile).map(sample),
+        player: sample(match.player), enemies: match.actors.filter(a=>hostile(a) && (!match.citadel || a.id!==100)).map(sample),
+        sovereign: match.citadel && sample(match.actors[100]),
         allies: match.actors.filter(companion).map(sample),
         camera: { position: rig.camera.position.toArray(), fov: rig.camera.fov, pitch: rig.camera.rotation.x },
         inspection: { turn: menu.inspection.turn, zoom: menu.inspection.zoom, lift: menu.inspection.lift },

@@ -11,4 +11,6 @@ export interface Order {
   mayAttack: boolean
   advancing: boolean
   flank: boolean
+  /** A posted sword line may commit early against an approaching sprint. */
+  brace?: boolean
 }
