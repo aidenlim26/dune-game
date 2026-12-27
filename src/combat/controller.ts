@@ -93,6 +93,13 @@ export class Controller {
   }
 
   tick(dt: number, input: Input, player: Fighter, actors: Fighter[]) {
+    if (player.sand && player.guideSand(input)) {
+      // The exit chord belongs to this dive. It cannot become a second
+      // attack, even if an interruption returns control early.
+      this.queued = null
+      this.guarded = input.guard
+      return
+    }
     this.buffer -= dt
     if (this.buffer <= 0) this.queued = null
     const press = command(input)

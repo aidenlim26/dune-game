@@ -187,7 +187,7 @@ export class Spray {
   }
 
   /** Lay these at distance intervals. The same pattern works along any yaw. */
-  trail(x: number, z: number, yaw: number, t: number, style: keyof typeof banks) {
+  trail(x: number, z: number, yaw: number, t: number, style: keyof typeof banks, turn?: number) {
     const { sheets, count, radius } = banks[style]
     const buried = style !== 'roll'
     const c = Math.cos(yaw), s = Math.sin(yaw)
@@ -202,10 +202,11 @@ export class Spray {
       const shift = side * (buried ? 0.21 : 0.16) * breadth
       const bow = buried ? 0.36 + this.random() * 0.24 : 0
       const ox = x + shift * c - bow * s, oz = z - shift * s - bow * c
-      const lateral = (buried ? 2.35 : 1.25) * side
+      const load = 1 + (turn ?? 0) * side * .38
+      const lateral = (buried ? 2.35 : 1.25) * side * load
       const forward = buried ? 0.92 : -0.87
       const vx = lateral * c - s * forward, vz = -lateral * s - c * forward
-      const up = (buried ? 3.55 : 1.47) * (1 + this.signed() * 0.28)
+      const up = (buried ? 3.55 : 1.47) * (1 + this.signed() * 0.28) * load
       this.jet(ox, oz, t, vx, up, vz, 0.88, radius, sheets, count)
       if (style === 'solo' || style === 'roll') {
         this.cloud(ox, oz, t, vx, up * 0.64, vz, buried ? 0.58 : 0.37, 0.49, buried ? 1.1 : 0.69)
@@ -217,7 +218,18 @@ export class Spray {
       this.cloud(x - s * 0.45, z - c * 0.45, t, -s * 1.1, 1.68, -c * 1.1,
         style === 'wing' ? 0.43 : 0.54, 0.42, 0.69)
     }
-    if (style === 'solo' || style === 'lead') {
+    if (turn !== undefined) {
+      // Split the bow ahead of the lens. A low continuous ridge frames
+      // the steering line without throwing sheets over a first-person aim.
+      const lead = 1.39 + this.signed() * .12
+      for (let side = -1; side <= 1; side += 2) {
+        const cross = side * .19
+        const spread = side * (1.67 + side * turn * .65)
+        this.jet(x - s * lead + c * cross, z - c * lead - s * cross, t,
+          c * spread - s * 3.4, 2.5 + side * turn, -s * spread - c * 3.4,
+          .67, .125, 1, style === 'solo' ? 9 : 5)
+      }
+    } else if (style === 'solo' || style === 'lead') {
       const lead = 0.93 + this.random() * 0.23
       this.jet(x - s * lead, z - c * lead, t, -s * 2.92, 3.13, -c * 2.92, 1.61, 0.149,
         style === 'solo' ? 2 : 0, style === 'solo' ? 17 : 9)

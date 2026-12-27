@@ -634,8 +634,21 @@ export class Choreography {
       p.blend(curl, fold).blend(landing, plant)
       p.roll = ease(0.045, 0.844, t)
     } else if (a.action === 'burrow') {
-      p.blend(dive, ease(0, 0.29, a.progress))
-      p.sink = -1.34 * ease(0.045, 0.49, a.progress)
+      const t = a.progress
+      const reach = Math.sin(Math.PI * ease(.02, .42, t))
+      p.blend(dive, ease(0, .29, t))
+      p.hips.z -= .095 * reach
+      p.check.z -= .116 * reach
+      p.torso.y += 13 * reach
+      // A rising cut has its own windup underground. Otherwise brace the
+      // left hand on the lip and bring the front knee through before exit.
+      const exit = a.sand?.phase === 'surface' ? a.sand.exit : 'rise'
+      const lift = exit === 'rise' ? 0 : ease(.69, .988, t)
+      p.blend(landing, lift)
+      p.sink = -1.34 * ease(.045, .49, t) * (1 - lift)
+      p.check.y -= .135 * Math.sin(Math.PI * lift)
+      p.flinch.x -= 9 * Math.sin(Math.PI * lift)
+      if (exit === 'roll') p.torso.z -= 12 * lift * Math.sin(a.moveYaw - a.yaw)
     }
     if (a.action === 'slip') {
       const weight = Math.sin(Math.PI * a.progress)

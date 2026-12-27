@@ -49,6 +49,8 @@ export function copyActor(to: Actor, from: Actor) {
   if (from.highGuard) to.highGuard = true
   else if (to.highGuard) delete to.highGuard
   to.sandCooldown = from.sandCooldown
+  if (from.sand) to.sand = { ...from.sand }
+  else if (to.sand) delete to.sand
   to.riposte = from.riposte
   if (from.bladeClash) {
     to.bladeClash = Object.assign(to.bladeClash ?? {}, from.bladeClash)

@@ -79,6 +79,7 @@ test('a wrapped ring keeps only public pose data, detached contacts and ordered 
     id: 0, kind: 'rider', x: 1, z: -2, vx: 3, vz: -4, yaw: .25, hp: 5, maxHp: 6,
     stamina: 7, maxStamina: 8, action: 'guard', elapsed: .9, progress: .1, attack: null,
     phase: 'none', phaseT: .3, moveYaw: .4, hitYaw: .5, hitAge: .6, hitPower: .7,
+    sand: { phase: 'travel', remaining: .7 },
     sprinting: true, sandCooldown: 2, guardIntercept: { ...intercept }, riposte: .8,
     hitAttack: 'collar', bladeClash: { ...clash }, fallMotion: { ...motion },
   }
@@ -97,6 +98,7 @@ test('a wrapped ring keeps only public pose data, detached contacts and ordered 
   intercept.y = 100
   clash.phaseT = .99
   motion.vx = 999
+  delete m.player.sand
   delete m.player.binding
   delete m.player.inside
   delete m.player.hitAttack
@@ -132,6 +134,7 @@ test('a wrapped ring keeps only public pose data, detached contacts and ordered 
   assert.equal(b.position, 0)
   assert.throws(() => a.match.step(STEP, rest), /replay/i)
   assert.ok(a.advance())
+  assert.equal(a.match.player.sand, undefined)
   assert.equal(a.match.player.guardIntercept, undefined)
   assert.equal(a.match.player.hitAttack, undefined)
   assert.equal(a.match.player.fallMotion, undefined)
