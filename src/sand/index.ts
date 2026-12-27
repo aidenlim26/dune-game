@@ -1,3 +1,4 @@
+import { wingPosition } from '../combat/basin.ts'
 import { MathUtils, Vector3 } from 'three'
 import type { Camera, Object3D, Scene } from 'three'
 import { Locomotion } from '../fighters/kinematics.ts'
@@ -186,7 +187,16 @@ export function createSand(scene: Scene) {
       if (match.raid && match.time < 3 && Math.floor(now * 15) !== Math.floor((now - dt) * 15)) {
         spray.tracks(match.raid.convoy.x, match.raid.convoy.z, now)
       }
+      const riding = match.harvest?.phase === 'ride'
+      if (riding && Math.floor(now * 20) !== Math.floor((now - dt) * 20)) {
+        spray.wake(match.player.x, match.player.z, now, 2.59)
+        for (const side of [-1, 1]) {
+          const { x, z } = wingPosition(match.player, match.time, side)
+          spray.wake(x, z, now, 3.15)
+        }
+      }
       for (const a of match.actors) {
+        if (riding) continue
         const track = trackFor(a)
         if (!track.joints) track.joints = findContacts(scene, a)
         const previous = track.gait.gait

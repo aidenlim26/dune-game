@@ -67,7 +67,7 @@ export class Flow {
   settle(dt: number) {
     if (!this.settling || !this.result) return false
     this.closing += dt
-    if (this.closing < 1.32) return false
+    if (this.closing < (this.mode === 'harvest' && this.result === 'victory' ? 3.65 : 1.32)) return false
     this.page = this.result
     return true
   }

@@ -187,6 +187,19 @@ export function canStage(x: number, z: number, margin = 1.5) {
   return true
 }
 
+export function basinRim(p: Palette) {
+  const rocks = new Outcrops(507)
+  const random = sequence(8638)
+  for (let i = 0; i < 44; i++) {
+    const angle = i * Math.PI / 22
+    if (Math.cos(angle) > .29 && Math.sin(angle) < -.6) continue
+    const r = 92 + random() * 39
+    const height = 12 + random() * 45
+    rocks.add(Math.cos(angle) * r, Math.sin(angle) * r, 8 + random()*10, 9 + random()*9, height, angle, 24, 14)
+  }
+  return new THREE.Mesh(rocks.geometry(), cliffMaterial(p))
+}
+
 export function escarpments(p: Palette) {
   const random = sequence(4082)
   const ridges = new Outcrops(371)

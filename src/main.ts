@@ -153,6 +153,10 @@ async function boot() {
   function tick(step: number) {
     stage.frameBegin(match)
     const input = controls.buffer.consume(rig.aim())
+    if (match.harvest?.phase === 'ride' && (input.cut || input.sweep)) {
+      const { position, rotation } = rig.camera
+      input.sight = { x: position.x, y: position.y, z: position.z, yaw: rotation.y, pitch: rotation.x }
+    }
     const attempt = match.lesson?.attempt
     match.step(step, input)
     if (attempt !== match.lesson?.attempt) {
@@ -268,6 +272,7 @@ async function boot() {
         screen: flow.screen, mode: flow.mode, view: prefs.view, replay: review.info,
         quality: prefs.quality, difficulty: flow.mode === 'trial' && flow.screen !== 'title' ? 'legend' : prefs.difficulty, muted: !prefs.volume,
         time: match.time, wave: match.wave, waveTime: match.waveTime, kills: match.kills, personal: hud.personal,
+        harvest: match.harvest && structuredClone(match.harvest),
         raid: match.raid && structuredClone(match.raid),
         objective: match.objective && { ...match.objective, zone: { ...match.objective.zone } },
         lesson: match.lesson && { ...match.lesson },

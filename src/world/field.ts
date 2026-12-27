@@ -91,10 +91,12 @@ export function elevation(x: number, z: number) {
 
 /** The fighting area is a flat fan. Put the triangles into nearby banks and
  * horizon silhouettes rather than a dense planar grid below the fighters. */
-export function groundGeometry() {
+export function groundGeometry(flat = CLEAR_RADIUS) {
+  const sample = flat === CLEAR_RADIUS ? elevation :
+    (x: number, z: number) => elevation(x, z) * ramp(flat, flat + 18, Math.hypot(x, z))
   const slices = 224
   const radii: number[] = []
-  for (let r = CLEAR_RADIUS; r < 330; r += r < 38 ? 0.57 : r < 69 ? 1.18 : r < 124 ? 2.15 : 4.2) radii.push(r)
+  for (let r = flat; r < 330; r += r < 38 ? 0.57 : r < 69 ? 1.18 : r < 124 ? 2.15 : 4.2) radii.push(r)
   const n = radii.length * slices + 1
   const positions = new Float32Array(n * 3)
   const shade = new Float32Array(n).fill(1)
@@ -107,7 +109,7 @@ export function groundGeometry() {
       const next = 1 + j * slices + (u + 1) % slices
       const r = radii[j]
       const x = xDir * r, z = zDir * r
-      const y = elevation(x, z)
+      const y = sample(x, z)
       positions[i*3] = x
       positions[i*3+1] = y
       positions[i*3+2] = z
@@ -115,7 +117,7 @@ export function groundGeometry() {
       let obstruction = 0
       if (r > 20) {
         for (const distance of [3, 7, 13, 21, 34]) {
-          const high = elevation(x + SUN_DIR.x * distance, z + SUN_DIR.z * distance)
+          const high = sample(x + SUN_DIR.x * distance, z + SUN_DIR.z * distance)
           obstruction = Math.max(obstruction, (high - y) / distance - SUN_DIR.y)
         }
       }
