@@ -312,10 +312,12 @@ export class CameraRig {
       const m = c.mounts[0]
       const riding = saddle(m, match.time)
       const ground = dune(px,pz) + riding * crest(m, match.time)
-      this.raised = lerp(this.raised, c.launcher ? 1 : 0, blend(6,dt))
+      this.raised = lerp(this.raised, (c.launcher || c.guns[0]) ? 1 : 0, blend(6,dt))
       const hold = Math.max(riding, this.raised)
       if (hold > .001) {
-        const kick = Math.max(0, 1 - (REARM - c.reload) / .32) ** 2
+        const gun = c.guns[0]
+        const kick = gun ? (gun.kind==='machine' ? .21 : .06)*Math.max(0,1-(match.time-gun.fired)/.105)**2 :
+          Math.max(0, 1 - (REARM - c.reload) / .32) ** 2
         const span = pov ? -.04 : 2.34 + 3.15*riding + kick*.28
         const offset = lerp(.18, .028, riding) - (pov ? first : stand)
         const raised = clamp(this.pitch + offset + motion*kick*.064, -1.29, 1.41)

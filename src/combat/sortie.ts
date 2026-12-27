@@ -1,4 +1,4 @@
-import { BACK, FRONT, GATE, HALL, PAD, RADIUS, REAR, THRONE, WIDTH, type Citadel, type Mount, type Spawn } from '../command.ts'
+import { BACK, FRONT, GATE, HALL, mobilised, PAD, RADIUS, REAR, THRONE, WIDTH, type Citadel, type Mount, type Spawn } from '../command.ts'
 import type { Input } from '../shared.ts'
 import type { Fighter } from './fighter.ts'
 import { clamp, heading, steer } from './geometry.ts'
@@ -88,8 +88,18 @@ export function seat(m: Mount, actors: Fighter[]) {
 }
 
 export function ride(c: Citadel, m: Mount, input: Input, dt: number, time: number, actors: Fighter[]) {
-  const target = c.burner?.ids[0] === m.id * 5 && c.burner.state === 'moving'
-    ? { x: PAD.x, z: PAD.z + 4 } : approach(m.id,c.order==='flank')
+  // The rear files follow circuits in the dunes. Commit a fresh file on
+  // each breach or after a long engagement, even if the leader misses.
+  const file = (m.id - 1) % 3
+  const carrier = c.burner?.ids[0] === m.id * 5 && c.burner.state === 'moving'
+  const reserve = m.id>0 && !carrier && !mobilised(c,file,time)
+  let target = carrier ? { x: PAD.x, z: PAD.z + 4 } : approach(m.id,c.order==='flank')
+  if (reserve) {
+    const side = m.id<4 ? -1 : m.id>6 ? 1 : 0
+    const a = time*.39 + file * Math.PI
+    const x = side ? side*(103+file*16) : file===1 ? 44 : -36
+    target = { x:x+Math.cos(a)*26, z:(side ? 51 : 126)+Math.sin(a)*28 }
+  }
   if (m.id === 0) {
     m.yaw -= input.right * dt * 1.55
     const speed = input.forward < 0 ? -13 : input.forward > 0 ? 24 : input.sprint ? 0 : 10
@@ -108,7 +118,7 @@ export function ride(c: Citadel, m: Mount, input: Input, dt: number, time: numbe
   const land = m.id === 0 ? input.evade ||
     (c.brokenAt >= 0 && Math.abs(m.x) <= GATE && m.z >= FRONT && m.z < FRONT+12 &&
       Math.cos(m.yaw)*m.speed > 0)
-    : Math.hypot(target.x - m.x, target.z - m.z) < 1.5
+    : !reserve && Math.hypot(target.x - m.x, target.z - m.z) < 1.5
   if (land) {
     m.landedAt = time
     m.speed = 0

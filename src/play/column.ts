@@ -97,7 +97,7 @@ export function createColumn(scene: Scene) {
     count = 0
   }
 
-  function add(a: Actor, y: number, riding: boolean) {
+  function add(a: Actor, y: number, riding: boolean, armed=false) {
     if (disposed) return
     if (count >= capacity) throw new RangeError('Citadel companies exceeded the pose texture capacity')
     let member = crew.get(a.id)
@@ -118,13 +118,18 @@ export function createColumn(scene: Scene) {
       figure.fx = fx
       figure.fz = fz
       poses.write(count, figure, 0, 0, time)
-    } else if (riding) {
+    } else if (riding || armed) {
       const wave = Math.sin(time * 3.5 + figure.seed)
       stance.hips.y = .822 - .035 * wave
       stance.torso.set(11 + 2 * wave, 17, 4 * Math.sin(time * 2.8 + figure.seed))
       stance.knife.set(.248, 1.2, -.33)
       stance.check.set(.105, 1.31, -.546)
-      animateBody(rig, stance, still, a)
+      if (armed) {
+        gait.advance(a,dt)
+        stance.hips.y=.91
+        stance.knife.set(.224,1.27,-.32)
+      }
+      animateBody(rig, stance, armed ? gait : still, a)
       write(a, true)
     } else {
       gait.advance(a, dt)

@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { FRONT, REARM, THRONE, type Citadel } from '../command.ts'
+import { guardDetail, weapons, VENT_BONUS, FRONT, REARM, THRONE, type Citadel } from '../command.ts'
 import { battlefield, warning } from './command-hud.ts'
 import { destinations } from '../campaign.ts'
 import type { CameraRig } from '../play/camera.ts'
@@ -100,6 +100,11 @@ export class Hud {
   private orders = node('orders')
   private rally = node('rally')
   private flank = node('flank')
+  private weapons = node('weapons')
+  private primary = node('primary')
+  private primaryLabel = node('primary-label')
+  private machine = node('machine')
+  private flame = node('flame')
   private burner = node('burner')
   private squad = node('squad')
   private task = node('task')
@@ -134,6 +139,7 @@ export class Hud {
     node('objective').classList.toggle('trial', mode === 'trial')
     this.task.hidden = mode !== 'training' && mode !== 'objective' && mode !== 'trial' && mode !== 'raid' && mode !== 'harvest' && mode !== 'citadel'
     this.orders.hidden = mode !== 'citadel'
+    this.weapons.hidden = mode !== 'citadel'
     this.terrain = army === 'heavy' ? 'Ash' : 'Sand'
     this.hidden = this.engaged = this.usedSand = false
     this.messageTime = this.parries = this.personal = this.incoming = this.hit = 0
@@ -160,14 +166,27 @@ export class Hud {
   onEvent(e: CombatEvent, match: Match) {
     const own = e.source === match.player.id
     const toPlayer = e.target === match.player.id
+    if (e.type === 'vent') this.message(match.citadel?.launcher ? 'Vent exposed' : 'Vent exposed  ·  R for launcher',1.35)
+    if (e.type === 'plate') this.message('Shield hit  ·  '+match.citadel?.shield+' remaining',1.2)
     if (e.type === 'miss') this.message('Miss  ·  Reloading', .8)
     if (e.type === 'rupture') this.message(match.citadel ? 'Sentry destroyed' : match.harvest?.disabled === 'guns' ? 'Artillery offline' : 'Barracks sealed', 1)
     if (e.type === 'feed') this.message(match.harvest?.openedBy ? 'Core exposed' : 'Power feed severed', .8)
-    if (e.type === 'sabotage') this.message(match.citadel ? 'Stone burner armed' : 'Reactor critical', 1)
+    if (e.type === 'sabotage') this.message(match.citadel ? 'Burner planted  ·  Sweep power reduced' : 'Reactor critical', 1)
     if (e.type === 'shell' && toPlayer) {
       this.incoming = .42
       this.impactAngle = e.yaw + Math.PI
       if (match.citadel) this.message('Sentry hit')
+    }
+    if ((e.type==='machine' || e.type==='flame') && e.target!==undefined) {
+      if (toPlayer) {
+        this.impactAngle=e.yaw+Math.PI
+        this.incoming=.28
+      }
+      if (own && e.damage) {
+        this.hit=.12
+        this.hitPos.set(e.x,e.y ?? 1.2,e.z)
+        this.lastKill=false
+      } else if (own && !e.damage) this.message('Shielded  ·  Use flame or blade',.65)
     }
     if (match.citadel || match.harvest || match.raid || this.mode === 'war' || this.mode === 'objective' || this.mode === 'rush') {
       const assist = this.assists.record(e, match)
@@ -205,6 +224,8 @@ export class Hud {
     }
     if (e.type === 'death' && own && !(match.citadel && e.target===100)) {
       this.personal++
+      if (match.citadel?.recovering && e.target!==undefined && e.target>=50 && e.target<80 && match.citadel.guns[e.target])
+        this.message('Gunner down  ·  Vent −'+VENT_BONUS+' s',1)
       this.hit = .26
       this.lastKill = true
     }
@@ -231,8 +252,13 @@ export class Hud {
       if (a.id<50) friends++
       else foes++
     }
-    text(this.stage,'Fremen  '+friends+'   /   Sardaukar  '+foes)
+    const clock = Math.floor(match.time/60)+':'+String(Math.floor(match.time%60)).padStart(2,'0')
+    text(this.stage,'Fremen  '+friends+'   /   Sardaukar  '+foes+'   ·   '+clock)
     const tower = c.brokenAt<0, riding = c.mounts[0].landedAt<0
+    this.primary.classList.toggle('ordered',!c.guns[0])
+    this.machine.classList.toggle('ordered',c.guns[0]?.kind==='machine')
+    this.flame.classList.toggle('ordered',c.guns[0]?.kind==='flame')
+    text(this.primaryLabel,tower ? (c.launcher && !riding ? 'Knife' : 'Breaker') : 'Knife')
     this.rally.classList.toggle('ordered',c.order==='rally')
     this.flank.classList.toggle('ordered',c.order==='flank')
     const b = c.burner
@@ -240,14 +266,20 @@ export class Hud {
     this.burner.classList.toggle('ordered',!!b && b.state!=='failed')
     text(this.squad, !b ? 'Stone burner' : b.state==='failed' ? 'Send another squad' :
       b.state==='arming' ? 'Arming '+Math.round(b.progress*100)+'%' :
-      'Burner  ·  '+b.ids.filter(i => match.actors[i].hp>0).length+' moving')
+      b.state==='fired' ? 'Sentry weakened' : 'Burner  ·  '+b.ids.filter(i => match.actors[i].hp>0).length+' moving')
     if (tower) {
       text(this.mission,'Destroy the sentry')
-      meter(this.progress,c.weak ? c.pulse/4.2 : 1-c.pulse/1.2)
-      text(this.cue,warning(match,c) ? 'Incoming sweep  ·  Move clear' :
-        !c.launcher ? 'Equip the launcher with R' : c.rocket?.hit ? 'Shield breaker in flight' :
-        c.weak ? 'Shoot the yellow light before it fades' : 'Watch the tower for the next light')
-      if (riding) this.tip('W / S','Speed or reverse   ·   A / D steer   ·   Shift brake   ·   Space dismount')
+      const plates = c.plates
+      meter(this.progress,c.shield/plates)
+      text(this.cue, 'Shield '+c.shield+' / '+plates+'  ·  '+(warning(match,c) ? 'Incoming sweep  ·  Move clear' :
+        c.rocket?.hit ? 'Shield breaker in flight' : !c.weak ? 'Next vent in '+Math.ceil(c.pulse)+' s' :
+        !c.launcher ? 'R to equip the launcher' : 'Hit the yellow vent'))
+      if (riding && c.guns[0]) this.tip('LMB','Hold to fire   ·   R for breaker   ·   Space dismount')
+      else if (riding) this.tip('W / S','Speed or reverse   ·   A / D steer   ·   Shift brake   ·   Space dismount')
+      else if (c.recovering && c.pulse>6 && c.guns[0])
+        this.tip('LMB','Hunt enemy gunners to expose the vent sooner')
+      else if (c.guns[0]) this.tip('LMB','Hold to fire   ·   R for shield breaker')
+      else if (c.recovering) this.tip('4','Cover the advance while the vent cools')
       else this.tip('R',c.launcher ? 'Draw your knife' : 'Raise the shield breaker')
     } else if (c.phase==='breach' || p.z>FRONT) {
       text(this.mission,'Breach the hall')
@@ -255,8 +287,17 @@ export class Hud {
       meter(this.progress,1-d/135)
       text(this.cue, 'South gate  ·  '+Math.ceil(d)+' m')
       if (riding) this.tip('Space','Dismount to enter the gate')
-      else this.tip('Hold Z','Dive under the line')
+      else if(c.order==='flank') this.tip('Hold Z','Dive with the lead fighters')
+      else this.tip('2','Send the lead fighters under the gate fire')
     } else {
+      const live = guardDetail(match.actors)
+      if (live.length && !c.resolution) {
+        text(this.mission,'Break the royal guard')
+        text(this.cue,live.length+' remaining  ·  Blades pierce their shields')
+        meter(this.progress,1-live.length/8)
+        this.tip('1','Rally your fighters   ·   5 burns through shields')
+        return
+      }
       const d = Math.hypot(p.x-THRONE.x,p.z-THRONE.z)
       text(this.mission, c.resolution==='captured' ? 'Emperor captured' :
         c.resolution==='killed' ? 'Emperor slain' : 'Capture or kill the Emperor')
@@ -280,6 +321,19 @@ export class Hud {
     else {
       text(this.stage, stageName(match, this.mode))
       text(this.mission, objective(match, this.mode))
+    }
+    const gun=c?.guns[0]
+    if (gun) {
+      const spec=weapons[gun.kind]
+      this.abilityKey.classList.add('mouse-key')
+      this.ability.classList.toggle('cooling',gun.reload>0)
+      text(this.abilityKey,'LMB')
+      text(this.abilityName,spec.name)
+      this.charge.style.strokeDasharray='100'
+      this.charge.style.strokeDashoffset=String(100*(gun.reload ? gun.reload/spec.reload : 1-gun.rounds/spec.capacity))
+      text(this.ready,gun.reload ? 'Reload  '+gun.reload.toFixed(1)+' s' :
+        gun.kind==='machine' ? gun.rounds+' / '+spec.capacity : Math.ceil(100*gun.rounds/spec.capacity)+'% fuel')
+      return
     }
     if (c?.launcher || (c && c.mounts[0].landedAt<0)) {
       this.abilityKey.classList.toggle('mouse-key', !!c.launcher)

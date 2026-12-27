@@ -1,9 +1,9 @@
-import { FRONT, GATE, mounted, PAD, REAR, THRONE, WIDTH, type Citadel } from '../command.ts'
+import { FRONT, GATE, mobilised, mounted, PAD, REAR, THRONE, WIDTH, type Citadel } from '../command.ts'
 import { opposed } from '../shared.ts'
 import { resolve, separate } from './contact.ts'
 import type { Fighter, Notify } from './fighter.ts'
 import { clamp } from './geometry.ts'
-import { BODY_RADIUS, ROLE } from './moves.ts'
+import { BODY_RADIUS, BURROW_COST, ROLE } from './moves.ts'
 import type { Order } from './orders.ts'
 import { Soldier } from './soldier.ts'
 import { HALL_ENTRY } from './sortie.ts'
@@ -19,6 +19,7 @@ class Post {
   next = 0
   claims = 0
   nextStrike = 0
+  breached = false
   constructor(readonly f: Fighter, random: () => number) {
     this.x = f.x
     this.z = f.z
@@ -79,6 +80,12 @@ export class Ranks {
     else {
       order.x = post.x
       order.z = inner && !escort && c.brokenAt >= 0 ? post.z + 11 : post.z
+      if (f.id>=60 && !inner && mobilised(c,f.id<70?1:2,now+24)) {
+        const flank = f.id<70 ? -1 : 1
+        // Cut across the approach before turning in towards the assault.
+        order.x = flank*(Math.abs(f.x)>39 ? 25 : 6+(f.id%5)*2.2)
+        order.z = c.brokenAt>=0 ? FRONT+2 : 14+(f.id%5)*2.4
+      }
     }
     post.next = now + .15 + .006 * (f.id % 7)
     if (inner && c.brokenAt < 0) return
@@ -122,6 +129,15 @@ export class Ranks {
   tick(dt: number, c: Citadel, now: number, f: Fighter) {
     const post = this.posts[f.id], order = post.order
     if (post.next <= now || order.target?.hp === 0) this.assign(post, c, now)
+    // On a flank order the lead pair in each file dive under the field
+    // of fire just once. The gate must already be open and in reach.
+    if (f.id<50 && !post.breached && c.order==='flank' && c.brokenAt>=0 &&
+        now-c.brokenAt>1.5 && f.id%5<2 && f.z>=FRONT && f.z<FRONT+4 &&
+        Math.abs(f.x)<GATE-.7 && f.ready && f.stamina>=BURROW_COST && !f.sandCooldown) {
+      post.breached=true
+      f.burrow(0,6.7)
+      return
+    }
     const target = order.target
     if (target) {
       order.mayAttack = this.posts[target.id].nextStrike <= now || f.riposte > 0

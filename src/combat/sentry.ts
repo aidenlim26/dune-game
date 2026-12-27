@@ -1,4 +1,4 @@
-import { BREAKER_RADIUS, dune, mounted, PAD, REARM, TOWER, type Citadel } from '../command.ts'
+import { BREAKER_RADIUS, defences, dune, mounted, PAD, REARM, TOWER, type Citadel } from '../command.ts'
 import type { Input, Position } from '../shared.ts'
 import type { Fighter, Notify } from './fighter.ts'
 import { clamp, heading } from './geometry.ts'
@@ -56,9 +56,10 @@ export class Sentry {
 
   private sweep(now: number) {
     const { c, actors } = this
+    const tuning = defences[actors[0].difficulty]
     if (!c.burst && now >= this.nextBurst) {
       let target = actors[0]
-      if (this.volley++ % 2) {
+      if (this.volley++ % (actors[0].difficulty === 'legend' ? 3 : 2) === 1) {
         let nearest = Infinity
         for (let i = 1; i < 50; i++) {
           const f = actors[i]
@@ -68,13 +69,13 @@ export class Sentry {
       }
       const yaw = heading(target.x - TOWER.x, target.z - TOWER.z)
       const point = (side: number) => {
-        const x = target.x + target.vx * 1.91 + Math.cos(yaw) * side
-        const z = target.z + target.vz * 1.91 - Math.sin(yaw) * side
+        const x = target.x + target.vx * (tuning.warning+.41) + Math.cos(yaw) * side
+        const z = target.z + target.vz * (tuning.warning+.41) - Math.sin(yaw) * side
         return { x, z, y: dune(x,z) + .2 }
       }
-      c.burst = { start: point(-9), end: point(9), fires: now + 1.5, ends: now + 2.32 }
+      c.burst = { start: point(-9), end: point(9), fires: now + tuning.warning, ends: now + tuning.warning + .82 }
       this.struck.clear()
-      this.nextBurst = now + 4.3
+      this.nextBurst = now + tuning.salvo
     }
     const b = c.burst
     if (!b || now < b.fires) return
@@ -85,7 +86,8 @@ export class Sentry {
       const f = actors[i]
       if (!f.hp || f.evading || this.struck.has(i) || (f.x-x)**2 + (f.z-z)**2 > 2.45**2) continue
       this.struck.add(i)
-      const damage = Math.min(f.hp, Math.round(41 * SKILL[f.difficulty].damage))
+      const sabotaged = c.burner?.state === 'fired'
+      const damage = Math.min(f.hp, Math.round((i ? 20 : 41) * SKILL[f.difficulty].damage * (sabotaged ? .62 : 1)))
       f.hp -= damage
       const yaw = heading(f.x - TOWER.x, f.z - TOWER.z)
       const event = { source: -1, target: i, x: f.x, z: f.z, yaw, damage }
@@ -104,7 +106,7 @@ export class Sentry {
 
   private sabotage(dt: number, now: number) {
     const b = this.c.burner
-    if (!b || b.state === 'failed') return false
+    if (!b || b.state === 'failed' || b.state === 'fired') return
     let alive = 0, ready = 0
     for (const id of b.ids) {
       const f = this.actors[id]
@@ -115,23 +117,27 @@ export class Sentry {
     }
     b.progress = ready ? Math.min(1, b.progress + dt / 2.3) : 0
     b.state = !alive ? 'failed' : !ready ? 'moving' : b.progress < 1 ? 'arming' : 'fired'
-    if (b.state !== 'fired') return false
+    if (b.state !== 'fired') return
     this.emit({ type: 'sabotage', source: b.ids[0], ...PAD, yaw: 0 })
-    return true
   }
 
   tick(dt: number, now: number, input: Input, available: boolean) {
     const { c, actors } = this
     const p = actors[0]
     c.reload = Math.max(0, c.reload - dt)
-    c.pulse = Math.max(0, c.pulse - dt)
+    const tuning = defences[p.difficulty]
+    // No empty field to wait on after a rout.
+    const cleared = c.recovering && !actors.some(f => f.id>=50 && f.id<80 && f.hp)
+    c.pulse = Math.max(0, Math.min(c.pulse,cleared ? 8 : Infinity) - dt)
     if (!c.pulse && !c.rocket?.hit) {
       if (c.weak) c.weak = null
       else {
+        c.recovering = false
         this.pulse = (this.pulse + 1 + Math.floor(this.random()*3)) % 4
         c.weak = beacon(p, this.pulse)
+        this.emit({ type:'vent',source:-1, ...c.weak, yaw:p.yaw })
       }
-      c.pulse = c.weak ? 4.2 : 1.2
+      c.pulse = c.weak ? tuning.window : 3.4
     }
     if (available && c.launcher && !c.rocket && !c.reload && (input.cut || input.sweep)) {
       launch(p, c, input, now)
@@ -145,7 +151,18 @@ export class Sentry {
         this.emit({ type: 'miss', source: 0, ...rocket.end, yaw: p.yaw })
       }
     }
-    if ((rocket?.hit && !c.rocket) || this.sabotage(dt, now)) {
+    this.sabotage(dt,now)
+    if (rocket?.hit && !c.rocket) {
+      c.shield--
+      c.weak = null
+      if (c.shield) {
+        c.pulse = tuning.cycle
+        c.recovering = true
+        this.emit({ type: 'plate', source: 0, ...rocket.end, yaw: p.yaw })
+      }
+    }
+    if (c.shield === 0) {
+      c.recovering = false
       c.phase = 'breach'
       c.brokenAt = now
       c.launcher = false

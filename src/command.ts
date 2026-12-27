@@ -1,4 +1,4 @@
-import type { Harvest, Position } from './shared.ts'
+import type { Actor, Difficulty, Harvest, Position } from './shared.ts'
 
 // Shared metres in world space. The great doorway faces south (+Z).
 export const FRONT = -20, BACK = -84, GATE = 11, HALL = 24, WIDTH = 45, REAR = -94
@@ -6,12 +6,55 @@ export const RADIUS = 60 * Math.sqrt(10)
 export const TOWER = { x: 0, y: 37, z: -43 }
 export const THRONE = { x: 0, z: -75 }
 export const PAD = { x: -18, z: -13 }
-export const BREAKER_RADIUS = 3.6
+export const BREAKER_RADIUS = 1.8
 export const REARM = 1.55
 export const spawns = ['west', 'ridge', 'east'] as const
 export type Spawn = typeof spawns[number]
 export type Order = 'rally' | 'flank' | 'burner'
 
+// The sentry has to expose a fresh panel after a confirmed hit. A miss
+// simply rotates the vent. Damage, heat and remaining plates persist.
+export const defences = {
+  recruit: { plates:3, window:4.2, cycle:71, salvo:5.1, warning:1.7 },
+  veteran: { plates:4, window:3.7, cycle:49, salvo:4.3, warning:1.5 },
+  master:  { plates:5, window:3.35,cycle:37, salvo:3.9, warning:1.35 },
+  legend:  { plates:5, window:3, cycle:37, salvo:3.45, warning:1.18 },
+} satisfies Record<Difficulty,object>
+
+// Hold back the two wings until the centre has committed. Reinforcements
+// travel in from the edges of the field, preserving the original 50 per side.
+export function mobilised(c: Citadel, file: number, t: number) {
+  if (!file || c.brokenAt>=0) return true
+  const stage = 1-c.shield/c.plates
+  return t>=file*51 || (stage>=file/3 && t>=file*31)
+}
+export const VENT_BONUS = 2
+export const wardens = [80,84,88,92,96,97,98,99] as const
+export function guardDetail(actors: readonly Actor[]) {
+  return wardens.filter(i => actors[i].hp > 0)
+}
+
+export type Weapon = 'machine' | 'flame'
+export const weapons = {
+  machine: { name:'Machine gun', range:72, capacity:42, interval:.098, reload:2.6 },
+  flame: { name:'Flamethrower', range:11.5, capacity:28, interval:.12, reload:3.7 },
+}
+export interface Gun {
+  kind: Weapon
+  rounds: number
+  reload: number
+  fired: number
+  pitch: number
+  raised: boolean
+}
+export interface Tracer {
+  source: number
+  kind: Weapon
+  start: Position
+  end: Position
+  at: number
+  shield: boolean
+}
 export interface Mount {
   id: number
   x: number
@@ -28,8 +71,15 @@ export interface Citadel {
   mounts: Mount[]
   /** Seconds to the next target or to expiry of the current one. */
   pulse: number
+  readonly plates: number
+  shield: number
+  recovering: boolean
+  /** Last damage taken by the player, in simulation seconds. */
+  woundedAt: number
   weak: Position | null
   launcher: boolean
+  guns: (Gun | null)[]
+  tracers: Tracer[]
   reload: number
   rocket: Harvest['rocket']
   /** Time and position of the last visible shield ripple. */

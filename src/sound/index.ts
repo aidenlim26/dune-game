@@ -172,6 +172,24 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
       mix.play('rush', 0.385, 0.59, { pan: 0.68, sweepTo: -0.73, local: army })
       mix.accent(0.2)
       break
+    case 'machine':
+      if (own || incoming || (source && Math.hypot(source.x-player.x,source.z-player.z)<29)) {
+        mix.play('block',own ? .32 : .17,1.48,from)
+        mix.play('erupt',own ? .23 : .12,1.85,from)
+      }
+      break
+    case 'jet':
+      if (own || (source && Math.hypot(source.x-player.x,source.z-player.z)<19))
+        mix.play('rush',own ? .26 : .15,1.22,from)
+      break
+    case 'vent':
+      mix.play('clink',.34,1.15)
+      mix.play('clink',.32,1.57,{delay:.14})
+      break
+    case 'plate':
+      mix.play('parry', .62, .75)
+      mix.play('pulse', .57, .86, { delay:.06 })
+      break
     case 'launch':
       mix.play('erupt', .59, 1.35)
       mix.play('rush', .66, .81, { pan: .31, sweepTo: -.16 })
