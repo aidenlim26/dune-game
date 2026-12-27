@@ -29,6 +29,7 @@ export interface Citadel {
   /** Seconds to the next target or to expiry of the current one. */
   pulse: number
   weak: Position | null
+  launcher?: boolean
   reload: number
   rocket: Harvest['rocket']
   /** Time and position of the last visible shield ripple. */

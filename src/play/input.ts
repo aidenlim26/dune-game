@@ -1,5 +1,8 @@
 import type { Input } from '../shared.ts'
 
+const commands = new Map<string, NonNullable<Input['order']>>([
+  ['Digit1', 'rally'], ['Digit2', 'flank'], ['Digit3', 'burner'],
+])
 const attackCodes = {
   KeyC: 'slip', KeyV: 'inside', KeyB: 'bind',
   KeyQ: 'thrust', KeyZ: 'burrow', KeyF: 'kick', Space: 'evade',
@@ -15,13 +18,16 @@ const isAction = (key: string): key is keyof typeof attackCodes => Object.hasOwn
  * hit-stop window must not erase an entire short click or guard tap. */
 export class InputBuffer {
   private held = new Set<string>()
+  private order?: Input['order']
   private edge: Edge | null = null
   private tappedGuard = false
 
   down(code: string): boolean {
-    if (!isAction(code) && !heldCodes.has(code)) return false
+    const order = commands.get(code)
+    if (!order && !isAction(code) && !heldCodes.has(code)) return false
     if (this.held.has(code)) return true
     this.held.add(code)
+    if (order) this.order = order
     if (isAction(code)) {
       // The modifier belongs to the press, even if released during hit-stop.
       const shifted = this.held.has('ShiftLeft') || this.held.has('ShiftRight')
@@ -39,20 +45,22 @@ export class InputBuffer {
 
   clear() {
     this.held.clear()
+    this.order = undefined
     this.edge = null
     this.tappedGuard = false
   }
 
   consume(yaw: number): Input {
     const keys = this.held
-    const edge = this.edge
+    const edge = this.edge, order = this.order
+    this.order = undefined
     const guard = this.tappedGuard || keys.has('Mouse2')
     this.edge = null
     this.tappedGuard = false
     return {
       right: Number(keys.has('KeyD')) - Number(keys.has('KeyA')),
       forward: Number(keys.has('KeyW')) - Number(keys.has('KeyS')),
-      yaw, guard,
+      yaw, guard, ...(order && { order }),
       sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
       holdCut: keys.has('Mouse0'), cut: edge === 'cut',
       slip: edge === 'slip', inside: edge === 'inside', bind: edge === 'bind',

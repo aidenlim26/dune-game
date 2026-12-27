@@ -4,7 +4,7 @@ const positions = new WeakMap()
 // Playwright sends absolute coordinates. Start at the button that captured
 // the pointer so the first horizontal turn leaves the camera pitch alone.
 export async function enterFight(page, key) {
-  if (['battle', 'rush', 'gauntlet', 'raid'].includes(key)) await page.click('[data-do="custom"]')
+  if (['battle', 'rush', 'gauntlet', 'raid', 'harvest'].includes(key)) await page.click('[data-do="custom"]')
   const button = page.locator('[data-do="' + key + '"]:visible')
   await button.hover()
   const { x, y, width, height } = await button.boundingBox()
