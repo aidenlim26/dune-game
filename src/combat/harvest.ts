@@ -1,5 +1,5 @@
 import { hostile, type CombatEvent, type Difficulty, type Harvest, type Input, type Kind, type Match } from '../shared.ts'
-import { BLAST, GATE, HEART, RELOAD, RIDE_END, RUNOUT, SAFE, confine, shot } from './basin.ts'
+import { BLAST, FEEDS, GATE, HEART, RELOAD, RIDE_END, RUNOUT, SAFE, confine, shot } from './basin.ts'
 import { resolve, separate } from './contact.ts'
 import { Controller } from './controller.ts'
 import { Fighter } from './fighter.ts'
@@ -12,7 +12,7 @@ const phases = { ride: 1, breach: 2, engine: 3, escape: 4 }
 
 export class HarvestMatch implements Match {
   readonly harvest: Harvest = {
-    phase: 'ride', disabled: null, brokenAt: -1, landedAt: -1, rocket: null, reload: 0,
+    phase: 'ride', disabled: null, feeds: [], openedBy: null, brokenAt: -1, landedAt: -1, rocket: null, reload: 0,
     strike: null, remaining: RUNOUT,
   }
   readonly waves = 4
@@ -25,6 +25,7 @@ export class HarvestMatch implements Match {
   readonly actors: Fighter[] = []
   readonly player: Fighter
   private squad?: Squad
+  private captain?: Fighter
   private nextShell = 0
   private lateral = 0
 
@@ -125,17 +126,26 @@ export class HarvestMatch implements Match {
     if (h.phase === 'breach' && p.z < GATE && Math.abs(p.x) < 8) {
       this.phase('engine')
       h.strike = null
-      const boss = this.spawn('captain', 0, -26, Math.PI, 253)
+      const boss = this.captain = this.spawn('captain', 0, -26, Math.PI, 253)
       const squad = this.squad!
       squad.defend(boss, squad.fronts[0], this.time, .57, true).brace(this.time + .75)
       this.emit({ type: 'wave', source: boss.id, x: boss.x, z: boss.z, yaw: boss.yaw })
     }
-    if (h.phase === 'engine' && p.attack && p.attack !== 'kick' && p.phase === 'active') {
+    if (h.phase === 'engine') {
+      if (!h.openedBy && this.captain?.hp === 0) h.openedBy = 'captain'
+      if (!p.attack || p.attack === 'kick' || p.phase !== 'active' || p.deflected) return
       const move = MOVES[p.attack]
       const start = p.previousBlade ?? p.yaw + bladeYaw(move, 0)
       const end = p.yaw + bladeYaw(move, p.phaseT)
-      if (!p.deflected && arcTouches(HEART.x - p.x, HEART.z - p.z, start, end,
-        bladeReach(p.attack, p.phaseT, p.drawIn), HEART.radius)) {
+      const reach = bladeReach(p.attack, p.phaseT, p.drawIn)
+      const touches = ({ x, z, radius }: typeof HEART) => arcTouches(x - p.x, z - p.z, start, end, reach, radius)
+      if (!h.openedBy) {
+        const i = FEEDS.findIndex(touches)
+        if (i < 0 || h.feeds.includes(i)) return
+        h.feeds.push(i)
+        if (h.feeds.length === FEEDS.length) h.openedBy = 'feeds'
+        this.emit({ type: 'feed', source: 0, x: FEEDS[i].x, y: 1.35, z: FEEDS[i].z, yaw: p.yaw })
+      } else if (touches(HEART)) {
         this.phase('escape')
         p.sandCooldown = 0
         this.emit({ type: 'sabotage', source: 0, x: HEART.x, y: 1.32, z: HEART.z, yaw: p.yaw })

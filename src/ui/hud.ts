@@ -4,7 +4,7 @@ import type { CameraRig } from '../play/camera.ts'
 import type { Preferences } from '../play/preferences.ts'
 import type { Actor, CombatEvent, Match, Mode, Raid, Harvest } from '../shared.ts'
 import { companion, hostile, SAND_COOLDOWN, SAND_TRAVEL_TIME, trialPhase } from '../shared.ts'
-import { GATE, HEART, intercept, PYLONS, RELOAD, RIDE_END, RUNOUT, SAFE, systems } from '../combat/basin.ts'
+import { FEEDS, GATE, HEART, intercept, PYLONS, RELOAD, RIDE_END, RUNOUT, SAFE, systems } from '../combat/basin.ts'
 import { MOVES } from '../combat/moves.ts'
 import { clamp, signedAngle, heading } from '../combat/geometry.ts'
 import { Assists } from './assists.ts'
@@ -26,7 +26,7 @@ function objective(match: Match, mode: Mode) {
     switch (match.harvest.phase) {
       case 'ride': return match.harvest.disabled ? 'Shield down' : 'Break the shield'
       case 'breach': return 'Enter the harvester'
-      case 'engine': return 'Slash the reactor'
+      case 'engine': return match.harvest.openedBy ? 'Slash the reactor' : 'Expose the reactor'
       case 'escape': return 'Escape   ·   ' + match.harvest.remaining.toFixed(1) + ' s'
     }
   }
@@ -154,6 +154,7 @@ export class Hud {
     const toPlayer = e.target === match.player.id
     if (e.type === 'miss') this.message('Miss  ·  Reloading', .8)
     if (e.type === 'rupture') this.message(match.harvest?.disabled === 'guns' ? 'Artillery offline' : 'Barracks sealed', 1)
+    if (e.type === 'feed') this.message(match.harvest?.openedBy ? 'Core exposed' : 'Power feed severed', .8)
     if (e.type === 'sabotage') this.message('Reactor critical', 1)
     if (match.harvest || match.raid || this.mode === 'war' || this.mode === 'objective' || this.mode === 'rush') {
       const assist = this.assists.record(e, match)
@@ -325,6 +326,11 @@ export class Hud {
           h.disabled === 'guns' ? 'Artillery offline  ·  Five guards' : 'Barracks sealed  ·  Dodge the shells')
         return h.strike ? this.tip('Space', 'Roll clear') : this.tip('Hold Z', 'Dive under the line')
       case 'engine':
+        if (!h.openedBy) {
+          meter(this.progress, h.feeds.length / FEEDS.length)
+          text(this.cue, 'Cut power feeds  ' + h.feeds.length + ' / 2  or defeat the captain')
+          return this.tip('Left click', 'Cut the amber tubes')
+        }
         meter(this.progress, (GATE - p.z) / (GATE - HEART.z))
         text(this.cue, 'Strike the glowing core with your blade')
         return this.tip('Left click', 'Slash at close range')
@@ -445,7 +451,11 @@ export class Hud {
       if (p.z < GATE - 1) point(0, 4.6, GATE, 'Exit')
       else point(clamp(p.x, -7, 7), 2.9, SAFE, 'Safety')
     } else if (h.phase === 'engine') {
-      if (Math.hypot(p.x, p.z - HEART.z) > 3.6) point(0, 3.4, HEART.z, 'Reactor')
+      if (!h.openedBy) {
+        for (const [i, f] of FEEDS.entries()) {
+          if (!h.feeds.includes(i)) point(f.x, 2.62, f.z, 'Power feed')
+        }
+      } else if (Math.hypot(p.x, p.z - HEART.z) > 3.6) point(0, 3.4, HEART.z, 'Reactor')
     } else if (p.z > GATE + 2) point(0, 5.7, GATE, 'Gate')
   }
 

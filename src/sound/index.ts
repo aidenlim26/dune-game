@@ -181,6 +181,7 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
       break
     case 'rupture':
     case 'shell':
+    case 'feed':
     case 'sabotage':
       mix.play('block', .55, e.type === 'sabotage' ? 1.15 : .65)
       mix.play('pulse', .66, .61)

@@ -114,6 +114,7 @@ function build(scene: Scene) {
     },
     event(e: CombatEvent,t: number) {
       if (e.type === 'rupture') burst(t,e.x,e.y ?? 7,e.z,2.21)
+      if (e.type === 'feed') burst(t,e.x,e.y ?? 1.35,e.z,.31)
       if (e.type === 'sabotage') burst(t,e.x,1.3,e.z,.63)
       if (e.type === 'shell' || e.type === 'miss') burst(t,e.x,Math.max(.19,e.y ?? .19),e.z,1.16)
     },

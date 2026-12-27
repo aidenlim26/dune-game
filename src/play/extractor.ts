@@ -2,7 +2,7 @@ import {
   BoxGeometry, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PlaneGeometry, PointLight, ShaderMaterial, TorusGeometry, type Material,
 } from 'three'
-import { GATE, HEART, PYLONS, gateOpen, systems, walls } from '../combat/basin.ts'
+import { FEEDS, GATE, HEART, PYLONS, gateOpen, systems, walls } from '../combat/basin.ts'
 import { smooth } from '../combat/geometry.ts'
 import type { Harvest } from '../shared.ts'
 import { Assembly } from './caravan.ts'
@@ -153,6 +153,29 @@ function shutter(metal: Material) {
   return door.bake(metal)
 }
 
+function conduit(metal: Material, x: number, z: number) {
+  const assembly = new Assembly()
+  assembly.drum(dark, 0, 1.35, 0, .33, 2.65)
+  for (const y of [.19, .44, 2.13, 2.4, 3.02]) {
+    assembly.drum(iron, 0, y, 0, .57, .24)
+    assembly.drum(ochre, 0, y + .15, 0, .51, .06)
+  }
+  for (let i = 0; i < 9; ++i) {
+    const a = 2 * Math.PI * i / 9
+    assembly.drum(carbon, .48 * Math.cos(a), 1.31, .48 * Math.sin(a), .03, 1.7)
+  }
+  for (const dz of [-.31, 0, .31]) {
+    assembly.drum(oxide, 0, 5.86, dz, .125, 6.22)
+    for (const y of [3.8, 4.7, 6.2, 7.9]) assembly.drum(iron, 0, y, dz, .156, .1)
+  }
+  const column = assembly.bake(metal)
+  column.position.set(x, 0, z)
+  const tube = new Mesh(new CylinderGeometry(.435, .435, 1.56, 28), new MeshBasicMaterial({ color: 0xffab22 }))
+  tube.position.y = 1.32
+  column.add(tube)
+  return { column, tube }
+}
+
 function dynamo(metal: Material) {
   const mast = new Assembly()
   for (const [y,r,h] of [[.21,1.23,.42],[.52,1.16,.31],[1.51,.832,1.99],[3,1.13,1],[5.4,.874,4.3],[8.32,1.2,1.432]]) {
@@ -192,7 +215,7 @@ function barrier() {
         float rim=1.-smoothstep(.0,.07,abs(d-.971));
         float pulse=pow(max(0.,cos(1.85*wave-time*2.3)),9.);
         float split=wave-(1.-fade)*55.;
-        float edge=1.-smoothstep(.0,2.4,abs(split));
+        float edge=(1.-step(.9999,fade))*(1.-smoothstep(.0,2.4,abs(split)));
         float alpha=(.047+hex*.105+rim*.55+pulse*.093+edge*.88)*smoothstep(-.2,.4,split);
         gl_FragColor=vec4(mix(vec3(.33,.79,1.),vec3(.98,.97,.9),edge),alpha*(1.-smoothstep(.97,1.,d)));
       }
@@ -227,6 +250,8 @@ export function extractor(metal: MeshStandardMaterial) {
   const gate = shutter(metal)
   const veil = barrier()
   const { cage, rod } = dynamo(metal)
+  const feeds = FEEDS.map(({ x, z }) => conduit(metal, x, z))
+  shell.add(...feeds.map(f => f.column))
   const well = new PointLight(0xff8234,36,9,1.7)
   well.position.set(0,2.83,HEART.z+1.81)
   const doorLamp = new PointLight(0xffbe77,57,15,1.55)
@@ -256,8 +281,12 @@ export function extractor(metal: MeshStandardMaterial) {
         node.casing.visible = systems[i] !== h.disabled
       }
       const alarm = h.phase === 'escape'
-      rod.material.color.setHex(alarm ? 0x3b2619 : 0xffab2b)
-      well.color.setHex(alarm ? 0xff3623 : 0xff9034)
+      feeds.forEach(({ tube }, i) => {
+        tube.visible = !h.openedBy && !h.feeds.includes(i)
+        tube.material.color.setRGB(2, .34 + .18 * Math.sin(5 * t), .022)
+      })
+      rod.material.color.setHex(alarm ? 0x3b2619 : h.openedBy ? 0xffab2b : 0x487daf)
+      well.color.setHex(alarm ? 0xff3623 : h.openedBy ? 0xff9034 : 0x6fb8ff)
       well.intensity = alarm ? 77+53*Math.sin(t*9) : 41 + 4*Math.cos(t*6)
       doorLamp.color.setHex(alarm ? 0xff341c : 0xffd290)
       doorLamp.intensity = alarm ? 100+76*Math.cos(t*9) : 54
