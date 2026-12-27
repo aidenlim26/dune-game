@@ -9,7 +9,7 @@ export type Action = 'idle' | 'guard' | 'attack' | 'slip' | 'roll' | 'burrow' | 
 export type Phase = 'none' | 'windup' | 'active' | 'recover'
 export const difficulties = ['recruit', 'veteran', 'master', 'legend'] as const
 export type Difficulty = typeof difficulties[number]
-export type Mode = 'battle' | 'duel' | 'gauntlet' | 'rush' | 'war' | 'objective' | 'training' | 'trial'
+export type Mode = 'raid' | 'battle' | 'duel' | 'gauntlet' | 'rush' | 'war' | 'objective' | 'training' | 'trial'
 export type Army = Exclude<Kind, 'rider'>
 export type Rank = 0 | 1 | 2
 export interface Actor {
@@ -133,7 +133,17 @@ export interface Support {
   enemy: number
   until: number
 }
+type RaidPoint = Pick<Actor, 'x' | 'z'>
+export type Raid = {
+  convoy: RaidPoint
+  riders: RaidPoint
+  relay: RaidPoint
+} & (
+  | { phase: 'ambush' | 'choice', choice: null }
+  | { phase: 'reinforcements' | 'captain', choice: 'riders' | 'relay' }
+)
 export interface Match {
+  readonly raid?: Raid
   readonly support?: Support
   callSupport?(enemy: number): 'sent' | 'invalid' | 'unavailable' | 'recovering'
   readonly lesson?: Lesson

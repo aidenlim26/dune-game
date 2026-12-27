@@ -1,13 +1,12 @@
 import type { CombatEvent, Difficulty, Input, Kind, Match, Mode } from '../shared.ts'
-import { RADIUS } from '../shared.ts'
 import { substeps } from './steps.ts'
 import { resolve, separate } from './contact.ts'
 import { Controller } from './controller.ts'
 import { Fighter } from './fighter.ts'
-import { heading, offset } from './geometry.ts'
-import { SKILL } from './moves.ts'
+import { heading, offset, spawnYaw } from './geometry.ts'
 import { Opponent } from './opponent.ts'
-import { createFront, Rush, type Front } from './rush.ts'
+import { createFront, fightFront, Rush, type Front } from './rush.ts'
+import { RaidMatch } from './raid.ts'
 import { Training } from './training.ts'
 import { War } from './war.ts'
 
@@ -41,20 +40,6 @@ function stream(seed: number) {
     state = (Math.imul(1664525, state) + 1013904223) >>> 0
     return state / 4294967296
   }
-}
-
-function spawnYaw(player: Fighter, formation: Formation) {
-  // Try the current view first. At the rim, rotate the whole formation just
-  // far enough to fit. Never spawn a fighter on top of the player.
-  for (let turn = 0; turn <= 24; ++turn) {
-    const yaw = player.yaw + Math.ceil(turn / 2) * Math.PI / 12 * (turn % 2 ? 1 : -1)
-    const fits = formation.every(([, right, forward]) => {
-      const delta = offset(right, forward, yaw)
-      return Math.hypot(player.x + delta.x, player.z + delta.z) < RADIUS - 0.6
-    })
-    if (fits) return yaw
-  }
-  return heading(-player.x, -player.z)
 }
 
 class Encounter implements Match {
@@ -108,7 +93,7 @@ class Encounter implements Match {
     this.actors.length = this.opponents.length = 0
     this.actors.push(this.player)
     const formation = this.formations[this.wave - 1]
-    const yaw = spawnYaw(this.player, formation)
+    const yaw = spawnYaw(this.player, formation.map(([, right, forward]) => [right, forward]))
     for (const [kind, right, forward] of formation) {
       const dir = offset(right, forward, yaw)
       const x = this.player.x + dir.x
@@ -124,45 +109,6 @@ class Encounter implements Match {
   private announce() {
     const lead = this.opponents[0].fighter
     this.emit({ type: 'wave', source: lead.id, x: lead.x, z: lead.z, yaw: lead.yaw })
-  }
-
-  private think(dt: number, front: Front) {
-    const { rider, opponents } = front
-    if (rider.hp <= 0) return
-    // Fighters may close, defend and flank together. Don't start another
-    // windup while a live edge can still hit, or pile onto a stunned rider.
-    // Only the fighter who earned a parry may cash it in during that recoil.
-    let open = this.time >= front.strikeAt
-    for (const enemy of opponents) {
-      enemy.observe(this.time, rider)
-      const f = enemy.fighter
-      if (f.phase === 'windup' || (f.phase === 'active' && !f.deflected &&
-          !f.contacted.has(rider.id))) open = false
-    }
-    let primary: Opponent | undefined
-    let best = Infinity
-    for (const enemy of opponents) {
-      if (rider.action === 'stagger') {
-        // A fresh tell can overlap the rider rising back to their feet.
-        // Even the shortest ordinary windup outlasts the last quarter of a break.
-        const brokenBind = rider.hitAttack === 'kick' && enemy.fighter.contacted.has(rider.id)
-        const counter = (rider.bladeClash || brokenBind) && enemy.fighter.riposte > 0
-        if (!counter && (rider.progress < 0.75 || enemy.fighter.riposte > 0)) continue
-      }
-      if (this.rush && rider.evading) continue
-      const score = enemy.priority(this.time)
-      if (score < best && !this.rush?.wouldOverlap(enemy.fighter, rider)) {
-        primary = enemy
-        best = score
-      }
-    }
-    for (const enemy of opponents) {
-      const strike = enemy.tick(dt, this.time, primary === enemy, open, this.actors)
-      if (strike) {
-        const spacing = this.difficulty === 'recruit' ? 1 : 0.68
-        front.strikeAt = this.time + SKILL[this.difficulty].gap * spacing
-      }
-    }
   }
 
   private outcome() {
@@ -205,7 +151,7 @@ class Encounter implements Match {
     if (live) {
       this.controller.tick(dt, input, this.player, this.actors)
       this.rush?.tick(dt, this.time, this.actors)
-      for (const front of this.fronts) this.think(dt, front)
+      for (const front of this.fronts) fightFront(dt, this.time, front, this.actors, this.rush)
     }
     for (const f of this.actors) f.integrate(dt)
     separate(this.actors)
@@ -223,6 +169,7 @@ class Encounter implements Match {
 }
 
 export function createMatch(mode: Mode, difficulty: Difficulty, seed = 17419, opponent: Enemy = 'guard'): Match {
+  if (mode === 'raid') return new RaidMatch(difficulty, stream(seed))
   if (mode === 'trial') return new Encounter([BATTLE[2]], 'legend', seed, true)
   if (mode === 'training') return new Training(opponent, difficulty)
   if (mode === 'war' || mode === 'objective') return new War(opponent, difficulty, stream(seed), mode === 'objective')
