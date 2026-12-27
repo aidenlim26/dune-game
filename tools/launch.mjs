@@ -30,7 +30,11 @@ function loadRelease(root) {
   }
   add(root, '')
   if (!files.has('/index.html')) throw new Error('Build the game with npm run build before launching.')
-  files.set('/', files.get('/index.html'))
+  // The standalone snapshot has no multiplayer server. Offer an explicit
+  // link to the hosted lobby, so a friend never receives a loopback invite.
+  const page = files.get('/index.html')
+  page.data = Buffer.from(page.data.toString().replace('<body ', '<body data-offline '))
+  files.set('/', page)
   return files
 }
 

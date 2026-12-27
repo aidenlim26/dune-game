@@ -18,7 +18,7 @@ export type Frame = {
 }
 export type Notice = Frame
   | { type: 'seat'; seat: Seat; code: string; token: string }
-  | { type: 'room'; players: number; ready: boolean[]; seconds: number; round: number; interrupted: boolean }
+  | { type: 'room'; players: number; ready: boolean[]; startsLeft: number; round: number; interrupted: boolean }
   | { type: 'error'; reason: 'missing' | 'full' | 'expired' | 'left' | 'invalid' | 'busy' | 'timeout' }
   | { type: 'pong'; stamp: number }
 

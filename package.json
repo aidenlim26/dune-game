@@ -22,6 +22,7 @@
     "test:v9": "node tools/qa/v9.mjs",
     "test:v10": "node tools/qa/v10.mjs",
     "test:v11": "node tools/qa/v11.mjs",
+    "test:v15": "node tools/qa/v15.mjs",
     "test:v14": "node tools/qa/v14.mjs",
     "test:v12": "node tools/qa/v12.mjs",
     "test:raid": "node tools/qa/raid.mjs"

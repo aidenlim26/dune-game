@@ -1,10 +1,14 @@
 # Windscar · The Salt Pass
 
-A single-player melee game on three worlds. Command a 50-strong assault on a desert fortress or lead eleven riders across an ash field, sunlit dunes or a flooded volcanic shore. Break the line with a curved blade, turn a parry into a counter or dive under the defenders. Windscar runs locally with Three.js, TypeScript and WebGL 2. After the first build, you can play offline.
+Fight a friend online in a private duel, or play solo on three worlds. Command a 50-strong assault on a desert fortress or lead eleven riders across an ash field, sunlit dunes or a flooded volcanic shore. Break the line with a curved blade, turn a parry into a counter or dive under the defenders. Windscar runs locally with Three.js, TypeScript and WebGL 2. After the first build, the solo game also works offline.
 
 ![Windscar main menu and the rider in the Salt Pass](media/Windscar.jpg)
 
-## [Play V14 online](https://windscar.vercel.app/)
+## [Play V15 online](https://windscar.vercel.app/)
+
+Open **[Online duel](https://windscar.vercel.app/#online)** and choose **Create room**. Send **Copy link** or the eight-character code to one friend. Keep the tab open. Once both players choose **Ready**, you have 90 seconds to win by blade or remaining health. Both players can choose **Rematch**. See [private room rules and hosting](docs/V15.md).
+
+![Two riders dueling in the Salt Pass](media/OnlineDuel.jpg)
 
 Choose **[Imperial assault](docs/V14.md)** to lead 50 Fremen against 50 Sardaukar. Two riders on different worms fire at the sentry automatically. A new yellow vent opens every four seconds. Aim and press **4** to call an extra shot, or left-click while riding. On foot you carry only a crysknife. Flank with **2**, break the royal guard and use **F** at the throne to capture the Emperor, or strike with your blade.
 
@@ -128,7 +132,7 @@ A basic cut takes 170 ms to reach the active phase, down from 235 ms. The whole 
 
 Veteran is the default. Guards can work around the player's sides. Ironclads brace, and the captain can feint or counter repeated attacks. Recruit gives more time to react. Master shortens the warning.
 
-Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3), [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4), [V4 and V5](https://github.com/aidenlim26/dune-game/compare/V4...V5), [V5 and V6](https://github.com/aidenlim26/dune-game/compare/V5...V6), [V6 and V7](https://github.com/aidenlim26/dune-game/compare/V6...V7), [V7 and V8](https://github.com/aidenlim26/dune-game/compare/V7...V8), [V8 and V9](https://github.com/aidenlim26/dune-game/compare/V8...V9), [V9.1 and V10](https://github.com/aidenlim26/dune-game/compare/V9.1...V10), [V10 and V11](https://github.com/aidenlim26/dune-game/compare/V10...V11), [V11 and V12](https://github.com/aidenlim26/dune-game/compare/V11...V12), [V12 and V13](https://github.com/aidenlim26/dune-game/compare/V12...V13) or [V13 and V14](https://github.com/aidenlim26/dune-game/compare/V13...V14).
+Each version on [main](https://github.com/aidenlim26/dune-game) integrates feature branches after local checks. Compare [V1 and V2](https://github.com/aidenlim26/dune-game/compare/V1...V2), [V2 and V3](https://github.com/aidenlim26/dune-game/compare/V2...V3), [V3 and V4](https://github.com/aidenlim26/dune-game/compare/V3...V4), [V4 and V5](https://github.com/aidenlim26/dune-game/compare/V4...V5), [V5 and V6](https://github.com/aidenlim26/dune-game/compare/V5...V6), [V6 and V7](https://github.com/aidenlim26/dune-game/compare/V6...V7), [V7 and V8](https://github.com/aidenlim26/dune-game/compare/V7...V8), [V8 and V9](https://github.com/aidenlim26/dune-game/compare/V8...V9), [V9.1 and V10](https://github.com/aidenlim26/dune-game/compare/V9.1...V10), [V10 and V11](https://github.com/aidenlim26/dune-game/compare/V10...V11), [V11 and V12](https://github.com/aidenlim26/dune-game/compare/V11...V12), [V12 and V13](https://github.com/aidenlim26/dune-game/compare/V12...V13), [V13 and V14](https://github.com/aidenlim26/dune-game/compare/V13...V14) or [V14 and V15](https://github.com/aidenlim26/dune-game/compare/V14...V15).
 
 ## Inside the build
 
@@ -155,6 +159,7 @@ npm run test:v10
 npm run test:v11
 npm run test:v12
 npm run test:v14
+npm run test:v15
 npm run test:raid
 node --import tsx tools/qa/arena.ts
 node tools/qa/worlds.mjs low

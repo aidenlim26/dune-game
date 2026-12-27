@@ -6,6 +6,7 @@ import type { CameraRig } from '../play/camera.ts'
 import type { Preferences } from '../play/preferences.ts'
 import type { Actor, CombatEvent, Match, Mode, Raid, Harvest } from '../shared.ts'
 import { companion, hostile, SAND_COOLDOWN, SAND_TRAVEL_TIME, trialPhase } from '../shared.ts'
+import { ROUND } from '../online/protocol.ts'
 import { FEEDS, GATE, HEART, intercept, PYLONS, RELOAD, RIDE_END, RUNOUT, SAFE, systems } from '../combat/basin.ts'
 import { MOVES } from '../combat/moves.ts'
 import { clamp, signedAngle, heading } from '../combat/geometry.ts'
@@ -24,6 +25,10 @@ function meter(el: HTMLElement, amount: number) {
 }
 
 function objective(match: Match, mode: Mode) {
+  if (match.online) {
+    const seconds = Math.ceil(Math.max(0, ROUND - match.time))
+    return 'You   ' + match.online.score + '   Friend     ·     ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+  }
   if (match.harvest) {
     switch (match.harvest.phase) {
       case 'ride': return match.harvest.disabled ? 'Shield down' : 'Break the shield'
@@ -58,6 +63,7 @@ function objective(match: Match, mode: Mode) {
 }
 
 function stageName(match: Match, mode: Mode) {
+  if (match.online) return 'Online duel  ·  Round ' + match.online.round
   if (match.harvest) return 'Harvester Run  ·  ' + match.wave + ' / 4'
   if (match.raid) return 'The Ambush  ·  ' + match.wave + ' / 4'
   if (mode === 'trial') return 'Last Blade  ·  Legend'
@@ -128,11 +134,13 @@ export class Hud {
 
   constructor(private prefs: Preferences) {}
 
-  reset(mode: Mode, army?: Duelist) {
+  reset(mode: Mode, army?: Duelist, online = false) {
+    node('duel-banner').hidden = true
+    node('objective').classList.toggle('versus', online)
     this.mode = mode
     this.assists.clear()
-    node('objective').classList.toggle('trial', mode === 'trial')
-    this.task.hidden = mode !== 'training' && mode !== 'objective' && mode !== 'trial' && mode !== 'raid' && mode !== 'harvest' && mode !== 'citadel'
+    node('objective').classList.toggle('trial', online || mode === 'trial')
+    this.task.hidden = !online && mode !== 'training' && mode !== 'objective' && mode !== 'trial' && mode !== 'raid' && mode !== 'harvest' && mode !== 'citadel'
     this.orders.hidden = mode !== 'citadel'
     this.terrain = army === 'heavy' ? 'Ash' : 'Sand'
     this.hidden = this.engaged = this.usedSand = false
@@ -341,6 +349,16 @@ export class Hud {
     if (c) return
     const champion = match.raid?.phase === 'captain' ? match.actors.find(a => a.kind === 'captain') : null
     if (match.raid) node('objective').classList.toggle('trial', !!champion)
+    if (match.online) {
+      const banner = node('duel-banner')
+      const { message, ping } = match.online
+      banner.hidden = !message
+      text(banner, message)
+      const rival = match.actors[1]
+      meter(this.progress, rival.hp / rival.maxHp)
+      text(this.cue, 'Friend  ·  ' + Math.ceil(rival.hp) + ' HP' + (ping ? '      /      ' + ping + ' ms' : ''))
+      if (message) return this.tip()
+    }
     if (this.mode === 'trial' || champion) {
       const foe = champion ?? match.actors[1]
       meter(this.progress, foe.hp / foe.maxHp)
@@ -616,7 +634,7 @@ export class Hud {
   }
 
   private enemy(a: Actor, match: Match, rig: CameraRig) {
-    if (a === match.player || a.hp <= 0 || a.kind === 'rider') return
+    if (a === match.player || a.hp <= 0 || !hostile(a)) return
     const dx = a.x - match.player.x
     const dz = a.z - match.player.z
     const range = Math.hypot(dx, dz)
@@ -671,7 +689,7 @@ export class Hud {
       c.textAlign = 'center'
       c.font = '600 ' + Math.round(15.5 * this.unit) + 'px "Barlow Semi Condensed", sans-serif'
       const name = marked ? 'Support target' :
-        war ? ['Soldier', 'Veteran', 'Champion'][a.rank ?? 0] : titles[a.kind]
+        war ? ['Soldier', 'Veteran', 'Champion'][a.rank ?? 0] : a.kind === 'rider' ? 'Friend' : titles[a.kind]
       if (marked) c.fillStyle = '#98ffec'
       c.fillText(name.toUpperCase(), anchor.x, y - 8 * this.unit)
       c.restore()

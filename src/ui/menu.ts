@@ -30,6 +30,7 @@ const briefings = {
 }
 
 const notes: Record<string, string> = {
+  online: 'Invite a friend to a private crysknife duel. No account required.',
   assault: 'Lead 50 Fremen against the Sardaukar. Take the imperial command post.',
   west: 'Ride with the west wing. Riders fire in pairs. Aim at yellow and left-click to call an extra shot.',
   ridge: 'Start on foot with your crysknife. Riders fire automatically. Aim at yellow and press 4 for an extra shot.',
@@ -52,6 +53,7 @@ const notes: Record<string, string> = {
 
 interface Handlers {
   run: (mode: Mode, opponent?: Duelist, spawn?: Spawn) => void
+  lobby: (open: boolean) => void
   watch: () => void
   resume: () => void
   menu: () => void
@@ -59,7 +61,7 @@ interface Handlers {
 }
 
 const formatTime = (seconds: number) => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
-const screens = ['loading', 'title', 'paused', 'assault', 'custom', 'armies', 'duel', 'settings', 'controls', 'result', 'replay'] as const
+const screens = ['loading', 'title', 'online', 'paused', 'assault', 'custom', 'armies', 'duel', 'settings', 'controls', 'result', 'replay'] as const
 
 export class Menu {
   readonly inspection = new Inspection()
@@ -186,6 +188,7 @@ export class Menu {
   }
 
   private closePanel() {
+    if (this.flow.screen === 'online') this.handlers.lobby(false)
     if (!this.flow.back()) return
     const focus = this.opener
     this.opener = null
@@ -202,10 +205,11 @@ export class Menu {
         this.opener = null
         this.handlers.run('citadel', 'guard', key)
         break
-      case 'assault': case 'custom': case 'settings': case 'controls': case 'duel': case 'armies':
+      case 'online': case 'assault': case 'custom': case 'settings': case 'controls': case 'duel': case 'armies':
         if (this.flow.open(key)) {
           this.opener = button
           this.show()
+          if (key === 'online') this.handlers.lobby(true)
         }
         break
       case 'harvest': case 'raid': case 'trial': case 'battle': case 'rush': case 'gauntlet':
@@ -261,6 +265,7 @@ export class Menu {
       else if (screen !== 'title') this.handlers.menu()
       return
     }
+    if (screen === 'online') return
     if (e.code === 'KeyM' && !e.repeat) { this.mute(); return }
     if (screen === 'title' || screen === 'armies' || screen === 'duel') {
       switch (e.code) {
@@ -271,7 +276,7 @@ export class Menu {
         case 'Home': this.inspection.recenter(); break
       }
     }
-    if ((screen === 'victory' || screen === 'defeat') && e.code === 'KeyR' && !e.repeat) {
+    if ((screen === 'victory' || screen === 'defeat' || screen === 'draw') && e.code === 'KeyR' && !e.repeat) {
       e.preventDefault()
       this.handlers.run(this.flow.mode)
       return
@@ -299,7 +304,7 @@ export class Menu {
   show(match?: Match, parries = 0, personal = 0) {
     this.inspection.reset()
     const screen: Screen = this.flow.screen
-    const result = screen === 'defeat' || screen === 'victory'
+    const result = screen === 'defeat' || screen === 'victory' || screen === 'draw'
     const visible = result ? 'result' : screen
     document.body.dataset.screen = screen
     for (const id of screens) node(id).hidden = id !== visible
@@ -327,10 +332,14 @@ export class Menu {
         const solo = this.flow.mode === 'trial' || this.flow.mode === 'duel' || match.lesson
         label += '  /  ' + destinations[site].world + '  /  ' + (solo ? titles[enemy] : armies[site])
       } else if (match.waves > 1) label += '  /  Wave ' + match.wave + ' of ' + match.waves
-      node('pause-wave').textContent = label
+      const net = match.online
+      if (net) label = 'Online duel  /  Round ' + net.round + '  /  You ' + net.score + ' Friend'
+      node('pause-title').textContent = net ? 'Live duel' : 'Paused'
+      node('paused').querySelector<HTMLButtonElement>('[data-do="restart"]')!.hidden = !!net
+      node('pause-wave').textContent = net ? 'Online duel   /   Play continues' : label
       if (result) {
         node('result-detail').textContent = label
-        node('result-heading').textContent = match.lesson ? 'Drills complete' : screen === 'victory' ? 'Victory' : 'Defeat'
+        node('result-heading').textContent = screen === 'draw' ? 'Draw' : match.lesson ? 'Drills complete' : screen === 'victory' ? 'Victory' : 'Defeat'
         const team = !!match.citadel || !!match.harvest || !!match.raid || this.flow.mode === 'rush' || this.flow.mode === 'war' || !!match.objective
         const route = match.raid?.choice
         const report = match.harvest && (screen === 'victory' ?
@@ -340,19 +349,20 @@ export class Menu {
         const assault = match.citadel && (match.citadel.resolution === 'captured' ? 'The Emperor is in custody.' :
           match.citadel.resolution === 'killed' ? 'The Emperor has fallen.' :
           match.citadel.brokenAt < 0 ? 'Evade sweeps while riders fire. Aim at yellow and press 4 for an extra shot.' : 'Press 1 to call your fighters together.')
-        const cause = assault || report || match.objective?.reason || match.lesson?.feedback ||
+        const cause = net?.closed || (net && (screen === 'draw' ? 'Equal health at time.' :
+          match.actors.every(a => a.hp > 0) ? 'Decided by health at time.' : 'Decided by the blade.')) || assault || report || match.objective?.reason || match.lesson?.feedback ||
           (route === 'riders' ? 'You freed the riders.' : route === 'relay' ? 'You silenced the relay.' : '')
         node('result-cause').hidden = !cause
         node('result-cause').textContent = cause
         document.querySelector<HTMLButtonElement>('[data-do="replay"]')!.hidden =
-          !!match.citadel || !!match.harvest || !!match.lesson || (!!match.objective && match.player.hp > 0)
+          !!net || !!match.citadel || !!match.harvest || !!match.lesson || (!!match.objective && match.player.hp > 0)
         node('stat-kills-label').textContent = match.lesson ? 'Drills' : team ? 'Team kills' : 'Defeated'
         node('own-score').hidden = !team
         node('stat-own').textContent = String(personal)
         node('stat-kills').textContent = match.lesson ? match.lesson.passed + ' / 3' : String(match.kills)
         node('stat-parries').textContent = String(parries)
         node('stat-time').textContent = formatTime(match.time)
-        node('retry').textContent = match.lesson ? 'Repeat drills' : screen === 'defeat' ? 'Try again' : 'Fight again'
+        node('retry').textContent = net?.closed ? 'New room' : net ? 'Rematch' : match.lesson ? 'Repeat drills' : screen === 'defeat' ? 'Try again' : 'Fight again'
       }
     }
     this.syncSettings()

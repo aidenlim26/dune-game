@@ -100,7 +100,7 @@ export interface Input {
   sight?: { x: number; y: number; z: number; yaw: number; pitch: number }
 }
 export type EventType = 'vent' | 'jet' | 'machine' | 'flame' | 'plate' | 'launch' | 'rupture' | 'shell' | 'feed' | 'sabotage' | 'miss' | 'windup' | 'swing' | 'hit' | 'parry' | 'block' | 'break' | 'death'
-  | 'roll' | 'burrow' | 'emerge' | 'wave' | 'victory' | 'defeat' | 'exhausted'
+  | 'roll' | 'burrow' | 'emerge' | 'wave' | 'victory' | 'defeat' | 'draw' | 'exhausted'
 export interface CombatEvent {
   type: EventType
   /** Attacker or actor responsible. Target is victim, even on a parry. */
@@ -169,6 +169,7 @@ export interface Harvest {
   remaining: number
 }
 export interface Match {
+  readonly online?: import('./online/match.ts').DuelInfo
   readonly citadel?: import('./command.ts').Citadel
   readonly harvest?: Harvest
   readonly raid?: Raid
@@ -183,7 +184,7 @@ export interface Match {
   /** One-based wave number. */
   wave: number
   waves: number
-  status: 'playing' | 'victory' | 'defeat'
+  status: 'playing' | 'victory' | 'defeat' | 'draw'
   kills: number
   /** Simulation time in current wave, negative during intermission if any. */
   waveTime: number

@@ -10,7 +10,9 @@ export interface Peer {
 }
 
 const GRACE = 10
+// Leave time for a full fight and a reconnect before the hosting deadline.
 const LIFETIME = 275
+const ROUND_BUDGET = ROUND + COUNTDOWN + FALL + GRACE
 const sides = [0, 1] as const
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
@@ -46,7 +48,7 @@ class Room {
   status(now: number) {
     this.nextNotice = now + 1
     this.broadcast({ type: 'room', players: this.seats.filter(p => p.peer).length,
-      ready: this.seats.map(p => p.ready), seconds: Math.ceil(this.expires - now),
+      ready: this.seats.map(p => p.ready), startsLeft: Math.max(0, Math.ceil(this.expires - now - ROUND_BUDGET)),
       round: this.round, interrupted: this.interrupted })
   }
 
@@ -86,7 +88,7 @@ class Room {
     if (msg.round !== this.round || !this.seats.every(p => p.peer)) return
     if (msg.type === 'ready') {
       if (this.round && this.duel.result === null) return
-      if (this.expires - now < ROUND + COUNTDOWN + FALL + GRACE) return 'expired'
+      if (now >= this.expires - ROUND_BUDGET) return 'expired'
       this.seats[i].ready = true
       if (this.seats.every(p => p.ready)) {
         this.round++
@@ -105,7 +107,7 @@ class Room {
   }
 
   expired(now: number): Reason | undefined {
-    if (now >= this.expires) return 'expired'
+    if (now >= this.expires || (!this.round && now >= this.expires - ROUND_BUDGET)) return 'expired'
     if (this.seats.some(p => p.absentUntil && p.absentUntil <= now)) return 'timeout'
   }
 
