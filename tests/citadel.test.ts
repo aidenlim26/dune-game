@@ -83,9 +83,9 @@ test('a miss ripples, the temporary target moves, and the camera ray breaks the 
   run(m, 1.3)
   assert.ok(c.impact && c.reload > 0)
   assert.equal(c.phase, 'tower')
-  run(m, 3.1)
+  run(m, 1.6)
   assert.equal(c.weak, null)
-  run(m, 3)
+  run(m, 1.2)
   assert.notDeepEqual(c.weak, start)
   assert.equal(c.shield,4)
   c.shield=1 // exercise the last plate on the newly exposed face

@@ -12,13 +12,14 @@ export const spawns = ['west', 'ridge', 'east'] as const
 export type Spawn = typeof spawns[number]
 export type Order = 'rally' | 'flank' | 'burner'
 
-// The sentry has to expose a fresh panel after a confirmed hit. A miss
-// simply rotates the vent. Damage, heat and remaining plates persist.
+// Openings are timed from the start of the assault. Even the longest
+// exposure leaves enough time for the last shot to land before the next.
+export const VENT_PERIOD = 4
 export const defences = {
-  recruit: { plates:3, window:4.2, cycle:71, salvo:5.1, warning:1.7 },
-  veteran: { plates:4, window:3.7, cycle:49, salvo:4.3, warning:1.5 },
-  master:  { plates:5, window:3.35,cycle:37, salvo:3.9, warning:1.35 },
-  legend:  { plates:5, window:3, cycle:37, salvo:3.45, warning:1.18 },
+  recruit: { plates:3, window:2.6, salvo:5.1, warning:1.7 },
+  veteran: { plates:4, window:2.4, salvo:4.3, warning:1.5 },
+  master:  { plates:5, window:2.2, salvo:3.9, warning:1.35 },
+  legend:  { plates:5, window:2,   salvo:3.45, warning:1.18 },
 } satisfies Record<Difficulty,object>
 
 // Hold back the two wings until the centre has committed. Reinforcements
@@ -28,7 +29,6 @@ export function mobilised(c: Citadel, file: number, t: number) {
   const stage = 1-c.shield/c.plates
   return t>=file*51 || (stage>=file/3 && t>=file*31)
 }
-export const VENT_BONUS = 2
 export const wardens = [80,84,88,92,96,97,98,99] as const
 export function guardDetail(actors: readonly Actor[]) {
   return wardens.filter(i => actors[i].hp > 0)
@@ -73,7 +73,6 @@ export interface Citadel {
   pulse: number
   readonly plates: number
   shield: number
-  recovering: boolean
   /** Last damage taken by the player, in simulation seconds. */
   woundedAt: number
   weak: Position | null

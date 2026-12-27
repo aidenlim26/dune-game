@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { guardDetail, weapons, VENT_BONUS, FRONT, REARM, THRONE, type Citadel } from '../command.ts'
+import { guardDetail, weapons, FRONT, REARM, THRONE, type Citadel } from '../command.ts'
 import { battlefield, warning } from './command-hud.ts'
 import { destinations } from '../campaign.ts'
 import type { CameraRig } from '../play/camera.ts'
@@ -224,8 +224,6 @@ export class Hud {
     }
     if (e.type === 'death' && own && !(match.citadel && e.target===100)) {
       this.personal++
-      if (match.citadel?.recovering && e.target!==undefined && e.target>=50 && e.target<80 && match.citadel.guns[e.target])
-        this.message('Gunner down  ·  Vent −'+VENT_BONUS+' s',1)
       this.hit = .26
       this.lastKill = true
     }
@@ -276,10 +274,7 @@ export class Hud {
         !c.launcher ? 'R to equip the launcher' : 'Hit the yellow vent'))
       if (riding && c.guns[0]) this.tip('LMB','Hold to fire   ·   R for breaker   ·   Space dismount')
       else if (riding) this.tip('W / S','Speed or reverse   ·   A / D steer   ·   Shift brake   ·   Space dismount')
-      else if (c.recovering && c.pulse>6 && c.guns[0])
-        this.tip('LMB','Hunt enemy gunners to expose the vent sooner')
       else if (c.guns[0]) this.tip('LMB','Hold to fire   ·   R for shield breaker')
-      else if (c.recovering) this.tip('4','Cover the advance while the vent cools')
       else this.tip('R',c.launcher ? 'Draw your knife' : 'Raise the shield breaker')
     } else if (c.phase==='breach' || p.z>FRONT) {
       text(this.mission,'Breach the hall')
