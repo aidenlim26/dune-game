@@ -172,6 +172,12 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
       mix.accent(0.2)
       break
     case 'wave':
+      if (match.raid?.phase === 'reinforcements') {
+        const { choice } = match.raid
+        const at = match.raid[choice]
+        if (choice === 'riders') mix.play('fabric', .73, 1.35, { at })
+        else mix.play('block', .76, .68, { at })
+      }
       mix.play('rush', 0.221, 0.47, { pan: -0.84, sweepTo: 0.56 })
       mix.play('clink', 0.237, pitch * 0.79, { ...from, delay: 0.157 })
       break

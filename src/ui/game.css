@@ -84,7 +84,7 @@ body:is([data-screen=controls],[data-screen=settings]) #shade {
   body[data-screen=title] #turntable:not(:hover) span { opacity: 0 }
   body[data-screen=title] #turntable span { bottom: 0 }
 }
-#title .menu button { height: clamp(36px, 5.85vh, 82px) }
+
 #armies h2 { font-size: clamp(33px, min(5.3vw, 8vh), 110px) }
 #army-note { width: min(40vw, 62vh); min-height: 3.6em; line-height: 1.47; text-wrap: pretty }
 :is(#armies, #duel) .menu { width: min(45vw, 69vh) }
@@ -148,6 +148,39 @@ h2 {
 .menu button:is(.chosen,:focus-visible)::after {
   opacity: 1; background: #ffe1a8; box-shadow: 0 0 0 .12em #392516, 0 0 0 .17em #f5c993;
   transform: translateY(-50%) rotate(45deg) scale(1.28);
+}
+#title .menu { width: min(40vw, 61vh) }
+#title .path {
+  --a: .42em;
+  display: flex; align-items: center; gap: .9em;
+  height: clamp(46px, 8.7vh, 112px); white-space: nowrap;
+}
+#title .path svg { width: 1.5em; fill: none; stroke: var(--gold); stroke-width: 1.65 }
+#title .path span {
+  margin-left: auto; font-size: .61em; font-weight: 500; letter-spacing: .16em;
+  color: #f4ce9d; text-shadow: 0 1px 6px #150f0b;
+}
+#title .menu button::after, #title .access button::before { display: none }
+#title .access {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: .6em; margin-top: 2.7vh; border-top: 1px solid #f2c78c52;
+}
+#title .access button {
+  padding: 0; font-size: clamp(13px, min(1.38vw, 1.95vh), 24px);
+  height: clamp(35px, 6.6vh, 72px); letter-spacing: .115em;
+}
+#title .access button:is(.chosen,:focus-visible) { text-decoration: underline; text-underline-offset: .42em }
+#mode-note { width: min(43vw, 65vh); min-height: 2.6em }
+#title .difficulty { margin-top: 1.6vh }
+@media (max-width: 810px) {
+  #title .menu, #mode-note { width: 81vw }
+  #title .path { font-size: clamp(16px, 4.6vw, 24px); gap: .6em }
+  #title .access button { font-size: clamp(11px, 3.25vw, 16px); letter-spacing: .08em }
+}
+@media (max-height: 560px) {
+  #title .menu, #mode-note { width: min(80vw, max(300px, 72vh)) }
+  #title .path { height: 10vh; font-size: 16px }
+  #title .access button { height: 8vh; font-size: 12px }
 }
 .mode-note { color: #e7dacc; margin-top: 2.05vh; font-size: clamp(15px,2.05vh,24px); letter-spacing: .02em; min-height: 1.35em }
 .difficulty {
@@ -312,7 +345,6 @@ h2 {
   .mode-note { max-width: 80vw }
 }
 @media (max-height: 560px) {
-  #title .menu button { height: 7.25vh; min-height: 24px }
   #army-note { width: 53vw }
   .formation { display: none }
   .side { justify-content: flex-start; padding-block: 5vh }

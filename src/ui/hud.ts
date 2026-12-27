@@ -2,8 +2,8 @@ import { Vector3 } from 'three'
 import { destinations } from '../campaign.ts'
 import type { CameraRig } from '../play/camera.ts'
 import type { Preferences } from '../play/preferences.ts'
-import type { Actor, CombatEvent, Match, Mode } from '../shared.ts'
-import { companion, hostile, SAND_COOLDOWN, trialPhase } from '../shared.ts'
+import type { Actor, CombatEvent, Match, Mode, Raid } from '../shared.ts'
+import { companion, hostile, SAND_COOLDOWN, SAND_TRAVEL_TIME, trialPhase } from '../shared.ts'
 import { MOVES } from '../combat/moves.ts'
 import { clamp, signedAngle, heading } from '../combat/geometry.ts'
 import { Assists } from './assists.ts'
@@ -21,6 +21,14 @@ function meter(el: HTMLElement, amount: number) {
 }
 
 function objective(match: Match, mode: Mode) {
+  if (match.raid) {
+    switch (match.raid.phase) {
+      case 'ambush': return 'Ambush the convoy'
+      case 'choice': return 'Choose one target'
+      case 'reinforcements': return match.raid.choice === 'riders' ? 'Fight beside the riders' : 'Finish the patrol'
+      case 'captain': return 'Defeat the captain'
+    }
+  }
   if (match.waveTime < 0) return 'Reinforcements approaching'
   if (match.objective?.eliminationOnly) return 'Defeat the remaining defenders'
   if (match.objective) return match.objective.zone.name
@@ -39,6 +47,7 @@ function objective(match: Match, mode: Mode) {
 }
 
 function stageName(match: Match, mode: Mode) {
+  if (match.raid) return 'The Ambush  ·  ' + match.wave + ' / 4'
   if (mode === 'trial') return 'Last Blade  ·  Legend'
   if (match.lesson) return 'Blade drills  ·  ' + match.lesson.stage + ' / 3'
   if (match.objective) {
@@ -69,6 +78,8 @@ export class Hud {
   private stamina = node('stamina')
   private hurt = node('hurt')
   private hp = node('hp')
+  private abilityName = node('ability-name')
+  private terrain = 'Sand'
   private ready = node('ready')
   private ability = node('ability')
   private charge = document.querySelector<SVGCircleElement>('#cool')!
@@ -103,8 +114,8 @@ export class Hud {
     this.mode = mode
     this.assists.clear()
     node('objective').classList.toggle('trial', mode === 'trial')
-    this.task.hidden = mode !== 'training' && mode !== 'objective' && mode !== 'trial'
-    text(node('ability-name'), army === 'heavy' ? 'Ash ambush' : 'Sand ambush')
+    this.task.hidden = mode !== 'training' && mode !== 'objective' && mode !== 'trial' && mode !== 'raid'
+    this.terrain = army === 'heavy' ? 'Ash' : 'Sand'
     this.hidden = this.engaged = this.usedSand = false
     this.messageTime = this.parries = this.personal = this.incoming = this.hit = 0
     this.hintKey = ''
@@ -130,7 +141,7 @@ export class Hud {
   onEvent(e: CombatEvent, match: Match) {
     const own = e.source === match.player.id
     const toPlayer = e.target === match.player.id
-    if (this.mode === 'war' || this.mode === 'objective' || this.mode === 'rush') {
+    if (match.raid || this.mode === 'war' || this.mode === 'objective' || this.mode === 'rush') {
       const assist = this.assists.record(e, match)
       if (assist) this.message(assist, 1.1)
     }
@@ -194,13 +205,17 @@ export class Hud {
     text(this.stage, stageName(match, this.mode))
     text(this.mission, objective(match, this.mode))
     const cooldown = p.sandCooldown
-    this.ability.classList.toggle('cooling', cooldown > 0)
-    const offset = Math.round(100 * cooldown / SAND_COOLDOWN)
+    const travel = p.sand?.phase === 'travel' ? p.sand : null
+    this.ability.classList.toggle('cooling', !travel && cooldown > 0)
+    text(this.abilityName, this.terrain + (travel ? ' travel' : ' ambush'))
+    const offset = Math.round(100 * (travel ? 1 - travel.remaining / SAND_TRAVEL_TIME : cooldown / SAND_COOLDOWN))
     this.charge.style.strokeDasharray = '100'
     this.charge.style.strokeDashoffset = String(offset)
-    text(this.ready, cooldown > 0 ? cooldown.toFixed(1) + ' s' : p.stamina < 18 ? 'Low stamina' : 'Ready')
-    if (this.mode === 'trial') {
-      const foe = match.actors[1]
+    text(this.ready, travel ? travel.remaining.toFixed(1) + ' s' : cooldown > 0 ? cooldown.toFixed(1) + ' s' : p.stamina < 18 ? 'Low stamina' : 'Ready')
+    const champion = match.raid?.phase === 'captain' ? match.actors.find(a => a.kind === 'captain') : null
+    if (match.raid) node('objective').classList.toggle('trial', !!champion)
+    if (this.mode === 'trial' || champion) {
+      const foe = champion ?? match.actors[1]
       meter(this.progress, foe.hp / foe.maxHp)
       const phase = trialPhase(foe)
       text(this.cue, phase === 1 ? 'I   ·   Long guard' : phase === 2 ? 'II   ·   Feints' : 'III   ·   Close pressure')
@@ -210,6 +225,21 @@ export class Hud {
       else if (foe.attack === 'kick' && foe.phase === 'windup') this.tip('A / D + C', 'Step clear of the kick')
       else if (near && foe.phase === 'windup') this.tip('B', 'Bind the incoming blade')
       else if (match.time < 4) this.tip('A / D + C', 'Step off the attack line')
+      else this.tip()
+    } else if (match.raid) {
+      const { phase, choice } = match.raid
+      const enemies = match.actors.filter(a => hostile(a) && a.hp > 0).length
+      const total = choice === 'relay' ? 2 : 4
+      meter(this.progress, phase === 'choice' ? 1 : 1 - enemies / total)
+      const count = enemies + (enemies === 1 ? ' defender left' : ' defenders left')
+      const tutorial = phase === 'ambush' && !this.engaged && this.prefs.hints && !travel && match.time < 6
+      const prefix = choice === 'riders' ? 'Riders freed  ·  ' : choice === 'relay' ? 'Relay down  ·  ' : ''
+      text(this.cue, phase === 'choice' ? 'Move close and strike with your blade.' : prefix + count + (tutorial ? '  ·  Left click to slash' : ''))
+      if (!this.prefs.hints) this.tip()
+      else if (phase === 'choice') this.tip('Left click', 'Cut the bonds or destroy the relay')
+      else if (p.riposte) this.tip('Left click', 'Riposte now')
+      else if (!this.usedSand && !this.engaged && match.time < 5) this.tip('Z', 'Tap to ambush or hold to steer')
+      else if (this.parries === 0 && match.waveTime < 8) this.tip('Right click', 'Parry as the blade falls')
       else this.tip()
     } else if (match.lesson) {
       const { stage, feedback, passed } = match.lesson
@@ -252,6 +282,7 @@ export class Hud {
     else if (this.mode === 'duel' && this.parries === 0 && match.time < 8) this.tip('Right click', 'Parry as the blade falls')
     else if (this.mode === 'battle' && match.wave === 3 && match.waveTime < 3.3) this.tip('F', 'Kick to break a raised guard')
     else this.tip()
+    if (travel && this.prefs.hints) this.tip('Release Z', 'Left click to strike · Space to roll')
   }
 
   private project(point: Vector3, rig: CameraRig): Point | null {
@@ -260,7 +291,63 @@ export class Hud {
     return { x: (.5 + point.x * .5) * this.width, y: (.5 - point.y * .5) * this.height }
   }
 
+  private routes(raid: Raid, p: Actor, rig: CameraRig) {
+    const c = this.ctx
+    const u = Math.min(this.unit, this.width / 386)
+    const edge = 98 * u
+    const marks = (['riders', 'relay'] as const).map(key => {
+      const target = raid[key]
+      const dx = target.x - p.x, dz = target.z - p.z
+      const turn = signedAngle(heading(dx, dz) - rig.yaw)
+      const point = this.project(aimPoint.set(target.x, 2.55, target.z), rig)
+      const x = point?.x ?? (turn < 0 ? this.width : 0)
+      const y = point?.y ?? this.height * .45
+      return {
+        key, turn, distance: Math.hypot(dx, dz), visible: !!point,
+        x: clamp(x, edge, this.width - edge), y: clamp(y, .31 * this.height, .67 * this.height),
+      }
+    })
+    const [a, b] = marks
+    if (Math.abs(a.x - b.x) < 192 * u && Math.abs(a.y - b.y) < 95 * u) {
+      const top = a.distance > b.distance ? a : b
+      const bottom = top === a ? b : a
+      top.y = Math.max(.32 * this.height, top.y - 53 * u)
+      bottom.y = top.y + 99 * u
+    }
+    for (const mark of marks) {
+      const rescue = mark.key === 'riders'
+      const color = rescue ? '#a9f2de' : '#ffcf82'
+      const name = rescue ? 'Free riders' : 'Cut relay'
+      const gain = rescue ? 'Gain two allies' : 'Face two fewer foes'
+      c.save()
+      c.translate(mark.x, mark.y)
+      c.scale(u, u)
+      c.fillStyle = '#170f0ae0'
+      c.fillRect(-92, -69, 184, 53)
+      c.fillStyle = color
+      c.fillRect(-92, -69, 184, 2)
+      c.textAlign = 'center'
+      c.font = '600 17px "Barlow Semi Condensed", sans-serif'
+      const range = mark.distance <= 1.65 ? 'Strike' : Math.ceil(mark.distance) + ' m'
+      c.fillText(name + '  ·  ' + range, 0, -46)
+      c.font = '500 15px "Barlow Semi Condensed", sans-serif'
+      c.fillStyle = '#fff4de'
+      c.fillText(gain, 0, -25)
+      if (!mark.visible) c.rotate(-mark.turn)
+      c.lineWidth = 3
+      c.strokeStyle = '#241809'
+      c.fillStyle = color
+      c.beginPath()
+      c.moveTo(0, -11); c.lineTo(8, 1); c.lineTo(0, mark.visible ? 12 : -2); c.lineTo(-8, 1)
+      c.closePath()
+      c.stroke()
+      c.fill()
+      c.restore()
+    }
+  }
+
   private waypoint(match: Match, rig: CameraRig) {
+    if (match.raid?.phase === 'choice') return this.routes(match.raid, match.player, rig)
     const goal = match.objective
     if (!goal || goal.eliminationOnly) return
     const p = match.player
@@ -330,7 +417,7 @@ export class Hud {
     if (war && !marked && !danger && (range > 2.6 || a.hp === a.maxHp)) return
     const center = this.project(aimPoint.set(a.x, rig.isFirst ? 1.3 : 1.49, a.z), rig)
     if (!center) {
-      if (!danger && range > 4.2) return
+      if (!danger && range > 4.2 && !match.raid) return
       const rel = signedAngle(heading(dx, dz) - rig.yaw)
       c.save()
       c.translate(this.width / 2, this.height / 2)

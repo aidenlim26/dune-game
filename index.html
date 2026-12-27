@@ -24,14 +24,23 @@
       <h1><img src="/title.svg" alt="Windscar"></h1>
     </div>
     <nav class="menu" aria-label="Main menu">
-      <button data-do="armies" id="begin">Army clash <span class="formation">12 v 12</span></button>
-      <button data-do="rush">Breakthrough <span class="formation">3 v 5</span></button>
-      <button data-do="battle">The Salt Pass <span class="formation">3 waves</span></button>
-      <button data-do="trial">Last Blade <span class="formation">1 v 1 · Legend</span></button>
-      <button data-do="duel">Practice duel</button>
-      <button data-do="gauntlet">Gauntlet</button>
-      <button data-do="controls">Controls</button>
-      <button data-do="settings">Settings</button>
+      <button class="path" data-do="raid" id="begin">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="26" cy="13" r="6"/><path d="M2 29 14 14l15 15M9 29l5-7 3 4m7-2 4-4 10 9M6 33h28"/></svg>
+        Play raid <span>The Ambush</span>
+      </button>
+      <button class="path" data-do="duel">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><path d="m6 5 6 2 17 20-2 2L7 11ZM23 32l9-9m-4 5 7 7M5 35l12-13m6-6 6-9 6-2-2 6-8 8M8 23l9 9M12 29l6-6"/></svg>
+        Duel <span>1 v 1</span>
+      </button>
+      <button class="path" data-do="armies">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 8h24M11 8v19l9 8 9-8V8m-14 2v15l5 4 5-4V10M20 2v6m0 7-3 5 3 5 3-5Z"/></svg>
+        Arena <span>12 v 12</span>
+      </button>
+      <div class="access">
+        <button data-do="custom">Custom games</button>
+        <button data-do="controls">Controls</button>
+        <button data-do="settings">Settings</button>
+      </div>
     </nav>
     <div class="mode-note" id="mode-note"></div>
     <div class="difficulty">
@@ -44,8 +53,20 @@
     </div>
   </main>
 
+  <section class="screen side" id="custom" hidden>
+    <div class="kicker">Custom games</div>
+    <h2>Encounters</h2>
+    <nav class="menu" aria-label="Choose an encounter">
+      <button data-do="battle">The Salt Pass <span class="formation">3 waves</span></button>
+      <button data-do="rush">Breakthrough <span class="formation">3 v 5</span></button>
+      <button data-do="gauntlet">Gauntlet <span class="formation">8 waves</span></button>
+    </nav>
+    <div class="mode-note" id="custom-note"></div>
+    <button class="back" data-do="back"><span aria-hidden="true">←</span> Back</button>
+  </section>
+
   <section class="screen side" id="armies" hidden>
-    <div class="kicker">Army clash &nbsp; / &nbsp; 12 v 12</div>
+    <div class="kicker">Arena &nbsp; / &nbsp; 12 v 12</div>
     <h2>Enemy army</h2>
     <div class="variants" role="group" aria-label="Battle type">
       <button data-do="war" aria-pressed="true">Quick clash</button>
@@ -61,7 +82,7 @@
   </section>
 
   <section class="screen side" id="duel" hidden>
-    <div class="kicker">Practice duel</div>
+    <div class="kicker">Duel</div>
     <h2>Opponent</h2>
     <div class="variants" role="group" aria-label="Practice type">
       <button data-do="spar" aria-pressed="true">Free duel</button>
@@ -71,6 +92,7 @@
       <button data-do="guard">Sentinel</button>
       <button data-do="heavy">Ironclad</button>
       <button data-do="captain">Blade captain</button>
+      <button data-do="trial">Last Blade <span class="planet">Legend</span></button>
     </nav>
     <div class="mode-note" id="opponent-note"></div>
     <button class="back" data-do="back"><span aria-hidden="true">←</span> Back</button>
@@ -139,8 +161,11 @@
           <div><dt>Quickstep</dt><dd>Direction + C</dd></div>
           <div><dt>Roll</dt><dd>Direction + Space</dd></div>
           <div><dt>Backstep roll</dt><dd>Space</dd></div>
-          <div><dt>Sand ambush</dt><dd>Z</dd></div>
-          <div><dt>Call a rider</dt><dd>G in Army clash</dd></div>
+          <div><dt>Sand ambush</dt><dd>Tap Z</dd></div>
+          <div><dt>Sand travel</dt><dd>Hold Z + steer</dd></div>
+          <div><dt>Surface quietly</dt><dd>Release Z</dd></div>
+          <div><dt>Rise slashing / rolling</dt><dd>Release + left / Space</dd></div>
+          <div><dt>Call a rider</dt><dd>G in Arena</dd></div>
         </dl>
         <h3>Camera</h3>
         <dl>

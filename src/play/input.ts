@@ -58,6 +58,7 @@ export class InputBuffer {
       slip: edge === 'slip', inside: edge === 'inside', bind: edge === 'bind',
       sweep: edge === 'sweep', reverse: edge === 'reverse', collar: edge === 'collar',
       thrust: edge === 'thrust', overhead: edge === 'overhead',
+      holdBurrow: keys.has('KeyZ'), holdEvade: keys.has('Space'),
       evade: edge === 'evade', burrow: edge === 'burrow', kick: edge === 'kick',
     }
   }

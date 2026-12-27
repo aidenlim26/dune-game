@@ -17,6 +17,7 @@ export interface ReplayClip {
 }
 
 class Frame implements Match {
+  raid?: Match['raid']
   player!: Actor
   actors: Actor[] = []
   events: CombatEvent[] = []
@@ -28,6 +29,7 @@ class Frame implements Match {
   status: Match['status'] = 'playing'
 
   copy(m: Match) {
+    this.raid = m.raid && { ...m.raid, convoy: { ...m.raid.convoy }, riders: { ...m.raid.riders }, relay: { ...m.raid.relay } }
     this.time = m.time
     this.wave = m.wave
     this.waves = m.waves

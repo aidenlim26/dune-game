@@ -9,7 +9,7 @@ export type Action = 'idle' | 'guard' | 'attack' | 'slip' | 'roll' | 'burrow' | 
 export type Phase = 'none' | 'windup' | 'active' | 'recover'
 export const difficulties = ['recruit', 'veteran', 'master', 'legend'] as const
 export type Difficulty = typeof difficulties[number]
-export type Mode = 'battle' | 'duel' | 'gauntlet' | 'rush' | 'war' | 'objective' | 'training' | 'trial'
+export type Mode = 'raid' | 'battle' | 'duel' | 'gauntlet' | 'rush' | 'war' | 'objective' | 'training' | 'trial'
 export type Army = Exclude<Kind, 'rider'>
 export type Rank = 0 | 1 | 2
 export interface Actor {
@@ -57,6 +57,9 @@ export interface Actor {
   sprinting: boolean
   /** Remaining seconds until ready. */
   sandCooldown: number
+  sand?: { phase: 'dive' }
+    | { phase: 'travel'; remaining: number }
+    | { phase: 'surface'; exit: 'quiet' | 'rise' | 'roll' }
   /** Interrupted release pose, retained through the deflection and rebound. */
   bladeClash?: { attack: Attack; phaseT: number; bound?: boolean }
   highGuard?: boolean
@@ -88,6 +91,8 @@ export interface Input {
   kick: boolean
   evade: boolean
   burrow: boolean
+  holdBurrow?: boolean
+  holdEvade?: boolean
 }
 export type EventType = 'windup' | 'swing' | 'hit' | 'parry' | 'block' | 'break' | 'death'
   | 'roll' | 'burrow' | 'emerge' | 'wave' | 'victory' | 'defeat' | 'exhausted'
@@ -133,7 +138,19 @@ export interface Support {
   enemy: number
   until: number
 }
+// Gradient of the land train's path in the horizontal plane (dz / dx).
+export const CONVOY_SLOPE = .24
+type RaidPoint = Pick<Actor, 'x' | 'z'>
+export type Raid = {
+  convoy: RaidPoint
+  riders: RaidPoint
+  relay: RaidPoint
+} & (
+  | { phase: 'ambush' | 'choice', choice: null }
+  | { phase: 'reinforcements' | 'captain', choice: 'riders' | 'relay' }
+)
 export interface Match {
+  readonly raid?: Raid
   readonly support?: Support
   callSupport?(enemy: number): 'sent' | 'invalid' | 'unavailable' | 'recovering'
   readonly lesson?: Lesson
@@ -156,6 +173,7 @@ export interface Match {
 export const STEP = 1 / 120
 export const RADIUS = 15
 export const SAND_COOLDOWN = 8
+export const SAND_TRAVEL_TIME = 1.6
 
 /** Every playable formation has one local rider, id 0. The other riders
  * fight alongside the player. Armor, position and array order don't decide sides. */

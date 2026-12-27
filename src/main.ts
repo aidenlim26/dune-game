@@ -184,8 +184,9 @@ async function boot() {
     menu.step(dt)
     if (flow.base === 'title') {
       const selecting = flow.screen === 'duel' || flow.screen === 'armies'
-      const kind = selecting
-        ? document.querySelector<HTMLButtonElement>('#' + flow.screen + ' .chosen')?.dataset.do as Kind ?? 'guard' : 'rider'
+      const selected = selecting
+        ? document.querySelector<HTMLButtonElement>('#' + flow.screen + ' .chosen')?.dataset.do ?? 'guard' : 'rider'
+      const kind = selected === 'trial' ? 'captain' : selected as Kind
       menu.inspection.advance(dt)
       stage.drawPortrait(dt, portrait, kind, flow.screen === 'armies', menu.inspection)
     } else if (flow.reviewing) {
@@ -258,7 +259,7 @@ async function boot() {
   if (diagnostics) {
     const sample = (a: Actor) => ({
       id: a.id, kind: a.kind, x: a.x, z: a.z, yaw: a.yaw, vx: a.vx, vz: a.vz,
-      hp: a.hp, stamina: a.stamina, action: a.action, attack: a.attack, progress: a.progress,
+      sand: a.sand && { ...a.sand }, hp: a.hp, stamina: a.stamina, action: a.action, attack: a.attack, progress: a.progress,
       inside: a.inside, binding: a.binding, highGuard: a.highGuard, phase: a.phase, phaseT: a.phaseT, cooldown: a.sandCooldown, riposte: a.riposte,
       rank: a.rank, drill: a.drill, level: a.level, maxHp: a.maxHp, maxStamina: a.maxStamina,
     })
@@ -267,6 +268,7 @@ async function boot() {
         screen: flow.screen, mode: flow.mode, view: prefs.view, replay: review.info,
         quality: prefs.quality, difficulty: flow.mode === 'trial' && flow.screen !== 'title' ? 'legend' : prefs.difficulty, muted: !prefs.volume,
         time: match.time, wave: match.wave, waveTime: match.waveTime, kills: match.kills, personal: hud.personal,
+        raid: match.raid && structuredClone(match.raid),
         objective: match.objective && { ...match.objective, zone: { ...match.objective.zone } },
         lesson: match.lesson && { ...match.lesson },
         support: match.support && { ...match.support },

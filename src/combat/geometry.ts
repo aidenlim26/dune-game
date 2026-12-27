@@ -1,3 +1,5 @@
+import { RADIUS, type Actor } from '../shared.ts'
+
 // Ground plane only. The renderer and the fixed-step simulation share the same
 // right-handed axes: -Z is forward and positive yaw turns toward -X.
 export const clamp = (x: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x))
@@ -23,6 +25,20 @@ export function offset(right: number, forward: number, yaw: number) {
   const c = Math.cos(yaw)
   const s = Math.sin(yaw)
   return { x: right * c - forward * s, z: -right * s - forward * c }
+}
+
+export function spawnYaw(player: Pick<Actor, 'x' | 'z' | 'yaw'>, formation: [number, number][]) {
+  // Try the current view first. At the rim, rotate the whole formation just
+  // far enough to fit. Never spawn a fighter on top of the player.
+  for (let turn = 0; turn <= 24; ++turn) {
+    const yaw = player.yaw + Math.ceil(turn / 2) * Math.PI / 12 * (turn % 2 ? 1 : -1)
+    const fits = formation.every(([right, forward]) => {
+      const delta = offset(right, forward, yaw)
+      return Math.hypot(player.x + delta.x, player.z + delta.z) < RADIUS - 0.6
+    })
+    if (fits) return yaw
+  }
+  return heading(-player.x, -player.z)
 }
 
 export function move(right: number, forward: number, yaw: number) {

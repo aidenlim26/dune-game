@@ -12,7 +12,7 @@ export const node = <T extends HTMLElement = HTMLElement>(id: string): T => {
 }
 
 export type Duelist = Exclude<Kind, 'rider'>
-export const modeName = { trial: 'Last Blade  /  Legend', battle: 'The Salt Pass', rush: 'Breakthrough', war: 'Army clash', objective: 'Objectives', training: 'Blade drills', gauntlet: 'Gauntlet', duel: 'Practice duel' } as const
+export const modeName = { raid: 'The Ambush', trial: 'Last Blade  /  Legend', battle: 'The Salt Pass', rush: 'Breakthrough', war: 'Army clash', objective: 'Objectives', training: 'Blade drills', gauntlet: 'Gauntlet', duel: 'Practice duel' } as const
 export const titles = { guard: 'Sentinel', heavy: 'Ironclad', captain: 'Blade captain' } as const
 export const armies = { guard: 'Ivory Legion', heavy: 'Ash Guard', captain: 'Vermilion Court' } as const
 const tactics = {
@@ -28,11 +28,13 @@ const briefings = {
 }
 
 const notes: Record<string, string> = {
+  raid: 'Ambush the convoy with two riders. Face the captain alone.',
+  custom: 'Return to the Salt Pass, Breakthrough or Gauntlet.',
   armies: 'Lead eleven riders in a quick clash or a battle for territory.',
   battle: 'Break through three waves and defeat the captain.',
   rush: 'Join two riders and take down five defenders.',
   trial: 'Duel the final captain on Legend. Both fighters have extra health.',
-  duel: 'Choose a free duel or practise three blade drills.',
+  duel: 'Challenge a duelist, train or face Last Blade on Legend.',
   gauntlet: 'Survive eight waves against eighteen soldiers.',
   controls: 'Review movement, blade work and camera controls.',
   settings: 'Adjust the camera, graphics, sound and effects.',
@@ -50,7 +52,7 @@ interface Handlers {
 }
 
 const formatTime = (seconds: number) => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
-const screens = ['loading', 'title', 'paused', 'armies', 'duel', 'settings', 'controls', 'result', 'replay'] as const
+const screens = ['loading', 'title', 'paused', 'custom', 'armies', 'duel', 'settings', 'controls', 'result', 'replay'] as const
 
 export class Menu {
   readonly inspection = new Inspection()
@@ -71,7 +73,7 @@ export class Menu {
     for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-do]')) {
       button.addEventListener('click', () => this.choose(button))
       if (!button.closest('.menu')) continue
-      if (button.closest('#armies, #duel')) {
+      if (button.closest('#armies, #duel') && button.dataset.do !== 'trial') {
         const label = document.createElement('span')
         label.className = 'planet'
         label.textContent = destinations[button.dataset.do as Duelist].world
@@ -158,8 +160,8 @@ export class Menu {
     const key = button.dataset.do!
     if (this.flow.screen === 'title') {
       node('mode-note').textContent = notes[key] ?? ''
-      node('difficulty-name').textContent = key === 'trial' ? 'Other modes' : 'Difficulty'
     }
+    if (this.flow.screen === 'custom') node('custom-note').textContent = notes[key] ?? ''
     if (this.flow.screen === 'duel') node('opponent-note').textContent = this.practiceMode === 'training'
       ? 'Practise a parry, a riposte and a feint. Each miss resets the exchange.' : notes[key] ?? ''
     if (this.flow.screen === 'armies') node('army-note').textContent =
@@ -184,13 +186,15 @@ export class Menu {
     if (this.flow.active || !this.loaded || button.closest('[hidden]')) return
     const key = button.dataset.do
     switch (key) {
-      case 'settings': case 'controls': case 'duel': case 'armies':
+      case 'custom': case 'settings': case 'controls': case 'duel': case 'armies':
         if (this.flow.open(key)) {
           this.opener = button
           this.show()
         }
         break
-      case 'trial': case 'battle': case 'rush': case 'gauntlet':
+      case 'raid': case 'trial': case 'battle': case 'rush': case 'gauntlet':
+        if (this.flow.inPanel) this.flow.back()
+        this.opener = null
         this.handlers.run(key)
         break
       case 'spar': case 'training': case 'war': case 'objective': {
@@ -199,7 +203,11 @@ export class Menu {
         for (const option of button.parentElement!.querySelectorAll('button')) {
           option.setAttribute('aria-pressed', String(option === button))
         }
-        const selected = node(this.flow.screen).querySelector<HTMLButtonElement>('.chosen')
+        const panel = node(this.flow.screen)
+        const trial = panel.querySelector<HTMLButtonElement>('[data-do="trial"]')
+        if (trial) trial.hidden = this.practiceMode === 'training'
+        const selected = panel.querySelector<HTMLButtonElement>('.chosen:not([hidden])') ??
+          panel.querySelector<HTMLButtonElement>('[data-do="captain"]')
         selected?.focus({ preventScroll: true })
         if (selected) this.select(selected)
         break
@@ -291,7 +299,10 @@ export class Menu {
       const enemy = match.actors.find(a => a.kind !== 'rider')?.kind
       let label = modeName[this.flow.mode]
       const site = enemy && enemy !== 'rider' ? opposition(this.flow.mode, enemy) : undefined
-      if (site && enemy && enemy !== 'rider') {
+      if (match.raid) {
+        const stages = ['Convoy', 'Crossroads', 'Reinforcements', 'Captain']
+        label += '  /  Arrakis  /  ' + stages[match.wave - 1]
+      } else if (site && enemy && enemy !== 'rider') {
         const solo = this.flow.mode === 'trial' || this.flow.mode === 'duel' || match.lesson
         label += '  /  ' + destinations[site].world + '  /  ' + (solo ? titles[enemy] : armies[site])
       } else if (match.waves > 1) label += '  /  Wave ' + match.wave + ' of ' + match.waves
@@ -299,8 +310,10 @@ export class Menu {
       if (result) {
         node('result-detail').textContent = label
         node('result-heading').textContent = match.lesson ? 'Drills complete' : screen === 'victory' ? 'Victory' : 'Defeat'
-        const team = this.flow.mode === 'rush' || this.flow.mode === 'war' || !!match.objective
-        const cause = match.objective?.reason || match.lesson?.feedback || ''
+        const team = !!match.raid || this.flow.mode === 'rush' || this.flow.mode === 'war' || !!match.objective
+        const route = match.raid?.choice
+        const cause = match.objective?.reason || match.lesson?.feedback ||
+          (route === 'riders' ? 'You freed the riders.' : route === 'relay' ? 'You silenced the relay.' : '')
         node('result-cause').hidden = !cause
         node('result-cause').textContent = cause
         document.querySelector<HTMLButtonElement>('[data-do="replay"]')!.hidden =

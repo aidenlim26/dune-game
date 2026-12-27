@@ -99,10 +99,15 @@ function path(spray: Spray, a: Actor, track: Track, now: number, dt: number, mat
   // A later dive can overlap both flank duels, even after the riders land.
   const style = buried ? diveStyle(a, match) : 'roll'
   const spacing = buried ? 0.237 : 0.274
+  // Cut the bank along actual motion, even while braking into a turn or
+  // sliding around the rim. Throw the outside crest higher on tight bends.
+  const steering = a.sand?.phase === 'travel'
+  const yaw = steering ? Math.atan2(-dx, -dz) : a.moveYaw
+  const turn = steering ? Math.sin(a.moveYaw - yaw) : undefined
   let d = spacing - track.carry
   for (; d <= length; d += spacing) {
     const f = d / length
-    spray.trail(track.x + f * dx, track.z + f * dz, a.moveYaw, now - dt * (1 - f), style)
+    spray.trail(track.x + f * dx, track.z + f * dz, yaw, now - dt * (1 - f), style, turn)
   }
   track.carry = spacing - (d - length)
 }
@@ -130,6 +135,13 @@ export function createSand(scene: Scene) {
     const at = now + Math.max(0, match.time - sampledAt)
     switch (e.type) {
       case 'wave':
+        if (match.raid?.phase === 'reinforcements') {
+          const target = match.raid[match.raid.choice]
+          spray.breach(target.x, target.z, match.player.yaw, at, true, 'lead')
+          for (const a of match.actors) {
+            if (a.kind === 'rider' && a !== match.player && a.hp > 0) spray.reinforcements(a, at)
+          }
+        }
         if (match.wave > 1) {
           for (const a of match.actors) {
             if (a.kind !== 'rider' && a.hp > 0 && a.action !== 'dead') spray.reinforcements(a, at)
@@ -171,6 +183,9 @@ export function createSand(scene: Scene) {
       now += dt
       ++frame
       camera.getWorldPosition(eye)
+      if (match.raid && match.time < 3 && Math.floor(now * 15) !== Math.floor((now - dt) * 15)) {
+        spray.tracks(match.raid.convoy.x, match.raid.convoy.z, now)
+      }
       for (const a of match.actors) {
         const track = trackFor(a)
         if (!track.joints) track.joints = findContacts(scene, a)
