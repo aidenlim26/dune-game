@@ -1,3 +1,4 @@
+import type { Spawn } from './command.ts'
 import { Timer } from 'three'
 import { opposition } from './campaign.ts'
 import { createMatch } from './combat/index.ts'
@@ -31,6 +32,7 @@ async function boot() {
   const tickLog: (CombatEvent & { at: number })[] = []
   const portrait = createMatch('duel', 'veteran').player
   let match = createMatch('battle', prefs.difficulty)
+  let start: Spawn = 'west'
   let opponent: Duelist = 'captain'
   let rollingTime = 0, rollingFrames = 0, fps = 0, frames = 0
   let redraw = true, lost = false
@@ -92,14 +94,15 @@ async function boot() {
     frameClock.reset()
   }
 
-  function run(mode: Mode, rival?: Duelist) {
+  function run(mode: Mode, rival?: Duelist, spawn?: Spawn) {
     if (lost || !flow.start(mode)) return
     if (rival) opponent = rival
-    match = createMatch(mode, prefs.difficulty, Math.floor(Math.random() * 0x100000000), opponent)
+    if (spawn) start = spawn
+    match = createMatch(mode, prefs.difficulty, Math.floor(Math.random() * 0x100000000), opponent, start)
     tape.reset(match)
     tickLog.length = 0
     clock.reset()
-    rig.reset()
+    rig.reset(match.citadel ? match.player : undefined)
     stage.reset()
     audio.reset()
     const army = opposition(mode, opponent)
@@ -153,7 +156,7 @@ async function boot() {
   function tick(step: number) {
     stage.frameBegin(match)
     const input = controls.buffer.consume(rig.aim())
-    if (match.harvest?.phase === 'ride' && (input.cut || input.sweep)) {
+    if ((match.harvest?.phase === 'ride' || match.citadel?.launcher) && (input.cut || input.sweep)) {
       const { position, rotation } = rig.camera
       input.sight = { x: position.x, y: position.y, z: position.z, yaw: rotation.y, pitch: rotation.x }
     }
@@ -163,7 +166,7 @@ async function boot() {
       rig.reset()
       stage.frameBegin(match)
     }
-    tape.record(match)
+    if (!match.citadel) tape.record(match)
     for (const e of match.events) {
       clock.impact(e, match.player.id)
       rig.onEvent(e, match.player.id)
@@ -272,12 +275,14 @@ async function boot() {
         screen: flow.screen, mode: flow.mode, view: prefs.view, replay: review.info,
         quality: prefs.quality, difficulty: flow.mode === 'trial' && flow.screen !== 'title' ? 'legend' : prefs.difficulty, muted: !prefs.volume,
         time: match.time, wave: match.wave, waveTime: match.waveTime, kills: match.kills, personal: hud.personal,
+        citadel: match.citadel && structuredClone(match.citadel),
         harvest: match.harvest && structuredClone(match.harvest),
         raid: match.raid && structuredClone(match.raid),
         objective: match.objective && { ...match.objective, zone: { ...match.objective.zone } },
         lesson: match.lesson && { ...match.lesson },
         support: match.support && { ...match.support },
-        player: sample(match.player), enemies: match.actors.filter(hostile).map(sample),
+        player: sample(match.player), enemies: match.actors.filter(a=>hostile(a) && (!match.citadel || a.id!==100)).map(sample),
+        sovereign: match.citadel && sample(match.actors[100]),
         allies: match.actors.filter(companion).map(sample),
         camera: { position: rig.camera.position.toArray(), fov: rig.camera.fov, pitch: rig.camera.rotation.x },
         inspection: { turn: menu.inspection.turn, zoom: menu.inspection.zoom, lift: menu.inspection.lift },

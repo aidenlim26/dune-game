@@ -136,20 +136,25 @@ export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: 
 
   // The worm carries the rider. Use the existing two-bone IK with planted
   // feet, compensating through the hips rather than walking at vehicle speed.
-  function ride(actor: Actor, dt: number, time: number, aim: number, recoil: number, landing: number) {
+  function ride(actor: Actor, dt: number, time: number, aim: number, recoil: number, landing: number, walking = false, reins = false) {
     const p = mounted ??= new Pose()
     const spring = Math.sin(time * 3.5 + offset)
-    const rest = { ...actor, vx: 0, vz: 0 }
+    const rest = walking ? actor : { ...actor, vx: 0, vz: 0 }
     gait.advance(rest, dt)
-    p.hips.y = .83 - .037 * spring - landing * .19
+    p.hips.y = walking ? .9 : .83 - .037 * spring - landing * .19
     p.torso.set(9 + spring * 2 + landing * 24 - 7 * recoil, 17, -actor.vx * .58)
     p.flinch.x = -aim * 38 + landing * 23
     p.knife.set(.246, 1.234 + .31 * aim - landing * .3, -.32 + recoil * .1)
     p.check.set(.105, 1.318 + .44 * aim - landing * .3, -.541 + recoil * .12)
+    if (reins) {
+      p.knife.set(.32, .81 + .08 * spring, -.39)
+      p.check.set(-.32, .81 + .08 * spring, -.39)
+      p.torso.y = 0
+    }
     animateBody(body, p, gait, rest)
     body.joint.weapon.scale.setScalar(.001)
-    articulate(body, p, time, 0)
-    fabric?.update(body, time + offset, dt, 8, actor.vx, 0, 0)
+    articulate(body, p, time, gait.run)
+    fabric?.update(body, time + offset, dt, walking ? gait.speed : 8, actor.vx, 0, 0)
     animated = true
   }
 
@@ -181,7 +186,7 @@ export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: 
   }
 
   return {
-    root, head: body.joint.head, viewModel, bladeBase: blade.base, bladeTip: blade.tip, viewBase: view?.base, viewTip: view?.tip,
+    root, head: body.joint.head, chest: body.joint.chest, viewModel, bladeBase: blade.base, bladeTip: blade.tip, viewBase: view?.base, viewTip: view?.tip,
     update, ride, setDistant, releasePatterns, dispose,
     kneel(dt: number, time: number) {
       kneel(body, time + offset * 4)

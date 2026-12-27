@@ -11,6 +11,7 @@ import { skyDome, blowingSand, drift, smoke } from './sky.ts'
 import { createLighting, type WorldQuality } from './keylight.ts'
 import { foundry } from './foundry.ts'
 import { tide } from './tide.ts'
+import { plateau } from './plateau.ts'
 import { rain } from './rain.ts'
 import { reflectedWorld } from './reflections.ts'
 
@@ -102,29 +103,33 @@ export function createWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   // Build the two other worlds only on first preview. Keep the renderer,
   // shadow camera and fighters alive. A menu change is one atomic switch
   // before the next draw, including the light reflected off the equipment.
-  const sites = new Map<Army | 'basin', { biome: Biome; reflection: THREE.Texture }>()
+  const sites = new Map<Army | 'basin' | 'citadel', { biome: Biome; reflection: THREE.Texture }>()
   let active: Biome | undefined
   let overcast = false
   let level: WorldQuality = 'high'
   let disposed = false
 
   let openBasin = false
-  function setArmy(kind: Army | 'basin' = 'guard') {
+  let inAssault = false
+  function setArmy(kind: Army | 'basin' | 'citadel' = 'guard') {
     if (disposed) return
     let site = sites.get(kind)
     if (!site) {
-      const biome = kind === 'basin' ? basin(p) : kind === 'guard' ? desert(p) : kind === 'heavy' ? foundry(p) : coast(p)
-      site = { biome, reflection: kind === 'guard' || kind === 'basin' ? probe : reflectedWorld(kind) }
+      const biome = kind === 'citadel' ? plateau(p) : kind === 'basin' ? basin(p) : kind === 'guard' ? desert(p) : kind === 'heavy' ? foundry(p) : coast(p)
+      site = { biome, reflection: kind === 'guard' || kind === 'citadel' || kind === 'basin' ? probe : reflectedWorld(kind) }
       sites.set(kind, site)
       world.add(biome.root)
     }
     if (active === site.biome) return
     if (active) active.root.visible = false
     active = site.biome
-    if (openBasin !== (kind === 'basin')) {
-      openBasin = !openBasin
+    if (openBasin !== (kind === 'basin') || inAssault !== (kind === 'citadel')) {
+      openBasin = kind === 'basin'
+      inAssault = kind === 'citadel'
       const light = sun.shadow.camera
-      Object.assign(light, openBasin
+      Object.assign(light, inAssault
+        ? { left: -53, right: 53, top: 39, bottom: -23, far: 285 }
+        : openBasin
         ? { left: -42, right: 42, top: 32, bottom: -17, far: 190 }
         : { left: -28, right: 24, top: 14, bottom: -8, far: 109 })
       light.updateProjectionMatrix()
@@ -185,7 +190,10 @@ export function createWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
       if (disposed) return
       const elapsed = dt > 0 && Number.isFinite(dt) ? dt : 0
       p.uniforms.t.value += elapsed
-      if (openBasin) {
+      if (inAssault) {
+        sun.target.position.set(focus.x, 0, focus.z)
+        sun.position.copy(SUN_DIR).multiplyScalar(150).add(sun.target.position)
+      } else if (openBasin) {
         sun.target.position.set(focus.x * .49, 0, focus.z * .46 - 6)
         sun.position.copy(SUN_DIR).multiplyScalar(107).add(sun.target.position)
       }

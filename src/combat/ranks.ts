@@ -1,0 +1,199 @@
+import { FRONT, GATE, mounted, PAD, REAR, THRONE, WIDTH, type Citadel } from '../command.ts'
+import { opposed } from '../shared.ts'
+import { resolve, separate } from './contact.ts'
+import type { Fighter, Notify } from './fighter.ts'
+import { clamp } from './geometry.ts'
+import { BODY_RADIUS, ROLE } from './moves.ts'
+import type { Order } from './orders.ts'
+import { Soldier } from './soldier.ts'
+import { HALL_ENTRY } from './sortie.ts'
+
+class Post {
+  readonly soldier: Soldier
+  readonly order: Order
+  readonly near: Fighter[] = []
+  readonly group: Fighter[] = []
+  readonly pace: number
+  readonly x: number
+  readonly z: number
+  next = 0
+  claims = 0
+  nextStrike = 0
+  constructor(readonly f: Fighter, random: () => number) {
+    this.x = f.x
+    this.z = f.z
+    this.pace = ROLE[f.kind].speed * (.86 + .14 * random())
+    this.soldier = new Soldier(f, random, f.id >= 90 || f.id % 3 === 0)
+    this.order = { x: f.x, z: f.z, target: null, speed: 0, mayAttack: false, advancing: true, flank: false, brace: f.id >= 80 }
+  }
+}
+
+function route(f: Fighter, c: Citadel, player: Fighter, order: Order) {
+  const flank = c.order === 'flank'
+  const file = (f.id * 13 % 19) - 9
+  const wing = Math.sign(f.x) || 1
+  // A player squad that jumps off behind the fortress must round both corners.
+  if (f.z <= REAR - BODY_RADIUS && Math.abs(f.x) < WIDTH + 2) {
+    order.x = wing * (WIDTH + 4)
+    order.z = REAR - 4
+  } else if (Math.abs(f.x) >= WIDTH && f.z < FRONT + 2) {
+    order.x = wing * (WIDTH + 4)
+    order.z = FRONT + 6
+  } else if (c.burner?.ids.includes(f.id) && c.burner.state !== 'failed' && c.brokenAt < 0) {
+    order.x = PAD.x + (f.id % 5 - 2) * .97
+    order.z = PAD.z + (f.id % 2)
+  } else if (c.brokenAt < 0) {
+    order.x = flank ? wing * (19 + file) : file * 1.65 + clamp(player.x * .3, -6, 6)
+    order.z = FRONT + 3 + (f.id % 4) * 1.5
+  } else if (f.z > HALL_ENTRY - 1) {
+    const lane = flank ? wing * (7 + file * .2) : file * .85
+    order.x = lane
+    order.z = Math.abs(f.x) > GATE - 1 ? FRONT + 2 : HALL_ENTRY - 3
+  } else {
+    const rally = !flank && player.z < HALL_ENTRY
+    order.x = flank ? wing*(11 + file*.5) : clamp((rally ? player.x : 0)+file*.92,-17,17)
+    order.z = rally ? clamp(player.z - 2 + (f.id%5), THRONE.z+1, HALL_ENTRY-2) :
+      THRONE.z + 6 + (f.id % 5) * 1.8
+  }
+}
+
+export class Ranks {
+  private readonly posts: Post[]
+  private readonly sorted: Fighter[] = []
+  private readonly roots = new Uint8Array(100)
+
+  constructor(private readonly actors: Fighter[], random: () => number) {
+    this.posts = actors.slice(0, 100).map(f => new Post(f, random))
+  }
+
+  private assign(post: Post, c: Citadel, now: number) {
+    const { f, order } = post
+    const rider = f.id < 50, inner = f.id >= 80, escort = f.id >= 96
+    const runner = c.brokenAt < 0 && c.burner?.ids.includes(f.id)
+    const old = order.target
+    if (old) this.posts[old.id].claims--
+    order.target = null
+    order.speed = post.pace
+    order.flank = c.order === 'flank' && rider
+    if (rider) route(f, c, this.actors[0], order)
+    else {
+      order.x = post.x
+      order.z = inner && !escort && c.brokenAt >= 0 ? post.z + 11 : post.z
+    }
+    post.next = now + .15 + .006 * (f.id % 7)
+    if (inner && c.brokenAt < 0) return
+
+    // On the breach the front pair in each squad pushes through the
+    // skirmish, stopping only for a sword directly in their way.
+    const rushing = rider && c.brokenAt >= 0 && f.id % 5 < 2 && f.z > FRONT
+    const range = runner ? 0 : rushing ? 2.25 : rider ? (order.flank ? 6 : 11) : inner ? 19 : 14
+    let best = Infinity
+    for (let i = rider ? 50 : 0, end = rider ? 100 : 50; range && i < end; i++) {
+      const enemy = this.actors[i]
+      if (!enemy.hp || enemy.submerged || mounted(c, i)) continue
+      const dx = enemy.x - f.x, dz = enemy.z - f.z
+      const d2 = dx * dx + dz * dz
+      if (d2 > range * range) continue
+      // No targeting across the front curtain or around the gate jambs.
+      if ((f.z < FRONT) !== (enemy.z < FRONT) &&
+          (c.brokenAt < 0 || Math.max(Math.abs(f.x), Math.abs(enemy.x)) > GATE)) continue
+      if (inner && enemy.z > FRONT - 1) continue
+      // Keep two pairs by the dais. The outer pair intercepts a runner,
+      // the inner pair stays close unless someone reaches the last steps.
+      if (escort && Math.hypot(enemy.x,enemy.z-THRONE.z) > (Math.abs(post.x)>2 ? 16 : 7)) continue
+      const score = Math.sqrt(d2) + this.posts[i].claims * 2.55 - (enemy === old ? 1.7 : 0)
+      if (score < best) {
+        best = score
+        order.target = enemy
+      }
+    }
+    if (order.target) {
+      this.posts[order.target.id].claims++
+      order.speed = ROLE[f.kind].speed
+    } else order.mayAttack = false
+  }
+
+  fallen(id: number) {
+    const { order } = this.posts[id]
+    if (order.target) this.posts[order.target.id].claims--
+    order.target = null
+  }
+
+  tick(dt: number, c: Citadel, now: number, f: Fighter) {
+    const post = this.posts[f.id], order = post.order
+    if (post.next <= now || order.target?.hp === 0) this.assign(post, c, now)
+    const target = order.target
+    if (target) {
+      order.mayAttack = this.posts[target.id].nextStrike <= now || f.riposte > 0
+      const dx = f.x - target.x, dz = f.z - target.z
+      const d = Math.hypot(dx, dz)
+      const gap = (order.mayAttack ? 1.13 : 2.55) / Math.max(d, .01)
+      order.x = target.x + dx * gap
+      order.z = target.z + dz * gap
+      const bracing = order.brace && target.sprinting && d < 8
+      if (bracing && d > 2.85) {
+        // Close the lane laterally without turning to chase a point
+        // behind the line. The blade must stay facing the runner.
+        order.x = target.x + clamp(.34*target.vx,-1.1,1.1)
+        order.z = f.z
+      } else if (target.id === 0 && d > 2.85) {
+        const lead = Math.min(.65, d / 12)
+        order.x += target.vx * lead
+        order.z += target.vz * lead
+      }
+      order.advancing = !bracing && d > 3.15
+    } else order.advancing = true
+    const before = f.sequence
+    post.soldier.tick(dt, now, post.near, order)
+    if (target && f.sequence !== before) {
+      this.posts[target.id].nextStrike = now + (target.id === 0 ? .67 : .29)
+    }
+  }
+
+  private root(id: number) {
+    while (this.roots[id] !== id) id = this.roots[id]
+    return id
+  }
+
+  // Sweep on X, then join only interacting pairs. A cleave or clash crossing
+  // several duels still uses one shared release and the usual contact order.
+  contact(dt: number, ground: Fighter[], emit: Notify) {
+    const sorted = this.sorted
+    sorted.length = 0
+    for (const f of ground) {
+      if (!f.hp) continue
+      sorted.push(f)
+      const post = this.posts[f.id]
+      post.near.length = post.group.length = 0
+      this.roots[f.id] = f.id
+    }
+    sorted.sort((a, b) => a.x - b.x)
+    for (let i = 0; i < sorted.length; i++) {
+      const a = sorted[i]
+      for (let j = i + 1; j < sorted.length; j++) {
+        const b = sorted[j]
+        const dx = b.x - a.x, dz = b.z - a.z
+        if (dx > 3.7) break
+        const d2 = dx * dx + dz * dz
+        if (d2 > 3.7 ** 2) continue
+        this.posts[a.id].near.push(b)
+        this.posts[b.id].near.push(a)
+        if (d2 <= (2 * BODY_RADIUS + .04) ** 2 || ((a.attack || b.attack) && opposed(a,b))) {
+          this.roots[this.root(b.id)] = this.root(a.id)
+        }
+      }
+    }
+    for (const f of ground) if (f.hp) this.posts[this.root(f.id)].group.push(f)
+    // Resolve body motion before measuring velocity. Contact stores that
+    // velocity on a lethal strike so a fallen fighter keeps the last stride.
+    for (const f of sorted) {
+      const group = this.posts[f.id].group
+      if (group.length > 1) separate(group)
+    }
+    for (const f of ground) f.measure(dt)
+    for (const f of sorted) {
+      const group = this.posts[f.id].group
+      if (group.length && group.some(member => member.attack)) resolve(group, emit)
+    }
+  }
+}

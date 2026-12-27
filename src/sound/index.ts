@@ -1,3 +1,4 @@
+import { mounted } from '../command.ts'
 import { companion, type Actor, type Army, type CombatEvent, type Match } from '../shared.ts'
 import { MOVES } from '../combat/moves.ts'
 import { stroke } from './blade.ts'
@@ -332,7 +333,18 @@ export function createSound(): CombatSound {
       // Keep boot phase aligned with animation even if mute is toggled mid-stride.
       if (match.status !== 'playing' || !(dt > 0) || !Number.isFinite(dt)) return
       const step = Math.min(dt, 0.1)
+      const c = match.citadel
+      const burst = c?.burst
+      if (burst && match.time >= burst.fires && match.time < burst.ends) {
+        const t = match.time - burst.fires
+        if (Math.floor(t * 12) > Math.floor((t - step) * 12)) {
+          const pan = (t - .4) * .94
+          mix.play('block', .18, .55 + t*.31, {pan})
+          mix.play('erupt', .18, 1.56, {pan, delay: .028})
+        }
+      }
       for (const a of match.actors) {
+        if (c && (mounted(c,a.id) || (a.x-p.x)**2 + (a.z-p.z)**2 > 225)) continue
         let state = gait.get(a)
         if (!state) {
           state = new Footfalls()

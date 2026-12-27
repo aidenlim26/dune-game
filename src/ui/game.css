@@ -393,3 +393,50 @@ body[data-screen=replay] #shade { opacity: 0 }
   .replay-actions { gap: .8em }
   .replay-actions span { display: none }
 }
+
+/* The survey follows keyboard focus as well as mouse selection. */
+#assault {
+  background: radial-gradient(ellipse at 75% 45%, #412e1cdb, #16110cf5 79%);
+}
+#assault h2 { font-size: clamp(24px, min(4vw, 7vh), 96px); margin-bottom: 2.3vh }
+.field-order { color: var(--paper); font: 500 clamp(15px,2.38vh,32px)/1.4 var(--body); margin: 0 0 5vh }
+#assault .menu { margin-top: 1.8vh }
+#assault .mode-note { width: min(35vw, 54vh) }
+#route-map {
+  position: absolute; width: min(54vw, 97vh); height: auto; right: 1.2vw; top: 50%;
+  transform: translateY(-50%); pointer-events: none;
+  mask-image: radial-gradient(ellipse, black 52%, transparent 74%);
+}
+@media (max-aspect-ratio: 6/5) {
+  #route-map { display: none }
+  #assault .mode-note, #assault .menu { width: 82vw }
+  #assault h2 { font-size: clamp(24px, 6.9vw, 54px) }
+}
+@media (max-height: 550px) {
+  #assault .menu button, #custom .menu button { height: 8vh; min-height: 29px }
+  #assault .field-order { margin-bottom: 2vh }
+  #assault .back, #custom .back { margin-top: 1.8vh }
+}
+
+#orders {
+  position: absolute; bottom: 5.4vh; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 1.35em; font-size: .88em; font-weight: 600;
+  padding: .65em 2.75em; color: #fff7e6; letter-spacing: .09em; text-transform: uppercase;
+  white-space: nowrap; background: linear-gradient(90deg,transparent,#1b150ec9 12% 88%,transparent);
+}
+#orders b { font-weight: 600 }
+#orders .ordered { color: #ffdd96 }
+#orders kbd {
+  display: inline-block; font: 600 1em var(--body); margin-right: .28em; padding: .04em .37em;
+  border: 1px solid #ffedc288; text-align: center;
+}
+#orders .ordered kbd { background: #ffdf9c; color: #291c13; text-shadow: none }
+@media (max-width: 970px), (max-aspect-ratio: 4/3) {
+  #orders { bottom: 12.8vh; font-size: clamp(10px,1.8vw,15px); gap: .85em }
+  #orders:not([hidden]) + #hint { bottom: 20vh }
+}
+
+.assault-keys { margin: -1vh 0 2vh; font-size: .96em; line-height: 1.6; max-width: min(90vw, 114vh) }
+.assault-keys summary { color: var(--gold); font-weight: 600; letter-spacing: .11em; text-transform: uppercase; cursor: pointer }
+.assault-keys p { margin: .2em 0 }
+.assault-keys b { color: var(--gold) }

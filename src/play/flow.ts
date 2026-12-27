@@ -2,7 +2,7 @@ import type { Match, Mode } from '../shared.ts'
 
 type Outcome = Exclude<Match['status'], 'playing'>
 export type Page = 'title' | 'playing' | 'paused' | 'closing' | 'replay' | Outcome
-export type Panel = 'settings' | 'controls' | 'duel' | 'armies' | 'custom'
+export type Panel = 'assault' | 'settings' | 'controls' | 'duel' | 'armies' | 'custom'
 export type Screen = Page | Panel
 
 /** Only the playing page owns combat inputs. A terminal hit is irreversible:
@@ -67,7 +67,8 @@ export class Flow {
   settle(dt: number) {
     if (!this.settling || !this.result) return false
     this.closing += dt
-    if (this.closing < (this.mode === 'harvest' && this.result === 'victory' ? 3.65 : 1.32)) return false
+    const end = this.result !== 'victory' ? 1.32 : this.mode === 'harvest' ? 3.65 : this.mode === 'citadel' ? 2.12 : 1.32
+    if (this.closing < end) return false
     this.page = this.result
     return true
   }

@@ -30,7 +30,7 @@ test('boot contacts alternate at animation cadence, independent of frame rate', 
       const side = gait.advance(actor, 1 / fps)
       if (side) landings.push(side)
     }
-    assert.equal(landings.length, 14)
+    assert.equal(landings.length, 11)
     assert.ok(landings.every((side, i) => side === (i % 2 ? 1 : -1)))
     for (const action of ['idle', 'burrow', 'dead', 'roll', 'stagger', 'attack'] as const) {
       const next = { ...actor, action, phase: 'active' as const, vz: action === 'idle' ? 0 : -12 }

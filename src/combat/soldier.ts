@@ -200,7 +200,12 @@ export class Soldier {
       // windup and the entire release open to a sidestep.
       if (target && target === this.target && f.attack) {
         const winding = f.phase === 'windup' && f.phaseT < 0.65
-        if (winding || f.phase === 'recover') f.yaw = steer(f.yaw, aim, dt * 3.6)
+        if (winding || f.phase === 'recover') {
+          const lead = order.brace && winding && f.attack==='thrust' && target.sprinting
+            ? Math.min(.25, f.releaseIn+.04) : 0
+          const point = lead ? heading(x+lead*target.vx,z+lead*target.vz) : aim
+          f.yaw = steer(f.yaw, point, dt * 3.6)
+        }
         if (winding && !target.evading && d > 0.01) {
           // Keep weight moving into a long windup, then plant for the lunge.
           const move = MOVES[f.attack]
@@ -231,6 +236,18 @@ export class Soldier {
     if (!waiting && target && angle < 0.34 && !target.evading &&
         target.action !== 'burrow' && target.action !== 'roll') {
       if (this.dive(now, actors, target, d, aim)) return
+      if (order.brace && target.sprinting && d>2.65 && !f.riposte && f.stamina>=MOVES.thrust.cost) {
+        // Telegraph an early thrust into the runner's path. Predict on
+        // visible velocity alone. The regular blade sweep still has to hit.
+        const horizon = f.windup('thrust') + MOVES.thrust.active*.45
+        const cross = (x*target.vz-z*target.vx)/d
+        const closing = -(x*target.vx+z*target.vz)/d
+        const gap = d-closing*horizon
+        if (closing>4 && Math.abs(cross*horizon)<.85 && gap<=MOVES.thrust.reach+MOVES.thrust.lunge) {
+          this.plan = 'thrust'
+          if (this.strike(now,target,gap,aim)) return
+        }
+      }
       if (d < 2.65 && this.strike(now, target, d, aim)) return
     }
 
