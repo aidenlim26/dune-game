@@ -72,13 +72,18 @@ export class BladeReads {
     // exploit that decision. Legend also learns other repeated lines.
     const short = player.attack === 'reverse' && player.phase === 'recover' &&
       player.phaseT >= .37 && distance < 1.98
-    const learned = this.repeats > 0 && (legend || player.attack === 'reverse') &&
+    const repeatedCut = f.rank !== undefined && f.kind !== 'captain' &&
+      this.repeats >= 2 && this.lastLine === 'cut' &&
+      distance < 2.1 && !player.counter
+    const brace = repeatedCut && player.phase === 'recover' && player.phaseT >= .3
+    const learned = this.repeats > 0 && (legend || player.attack === 'reverse' || repeatedCut) &&
       player.phase === 'windup' && player.attack !== 'kick' && player.attack !== 'rise'
-    if (!short && !learned) return 0
+    if (!short && !learned && !brace) return 0
     this.prepared = this.seen
     const chance = this.repeats > 0 ? (legend ? .95 : expert ? .82 : .59) :
       (legend ? .72 : expert ? .50 : .31)
-    if (this.random() >= chance) return 0
+    const anticipation = repeatedCut && !legend ? .46 + .09 * (f.rank ?? 0) : chance
+    if (this.random() >= anticipation) return 0
     if (short && f.kind === 'captain' && f.stamina >= ROLL_COST + 18 && this.random() < .27) {
       f.roll(angle + (this.random() < .5 ? -1 : 1) * 1.87)
       return .36
@@ -86,7 +91,7 @@ export class BladeReads {
     if (player.attack === 'overhead') f.coverHigh(player, true)
     // An early cover is a block until the expected second stroke arrives.
     // Changing the cadence or the line avoids the narrow parry window.
-    else f.guard(true, true, short ? .245 : 0)
-    return short ? .42 : Math.max(0, player.releaseIn) + .18
+    else f.guard(true, true, brace ? .2 : short ? .245 : 0)
+    return short || brace ? .42 : Math.max(0, player.releaseIn) + .18
   }
 }
