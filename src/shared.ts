@@ -94,7 +94,7 @@ export interface Input {
   holdBurrow?: boolean
   holdEvade?: boolean
   order?: import('./command.ts').Order
-  equip?: import('./command.ts').Weapon
+  signal?: boolean
   sight?: { x: number; y: number; z: number; yaw: number; pitch: number }
 }
 export type EventType = 'vent' | 'jet' | 'machine' | 'flame' | 'plate' | 'launch' | 'rupture' | 'shell' | 'feed' | 'sabotage' | 'miss' | 'windup' | 'swing' | 'hit' | 'parry' | 'block' | 'break' | 'death'

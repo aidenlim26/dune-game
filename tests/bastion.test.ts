@@ -3,6 +3,7 @@ import test from 'node:test'
 import { PerspectiveCamera, Scene } from 'three'
 import { createMatch } from '../src/combat/index.ts'
 import { dune, RADIUS, TOWER } from '../src/command.ts'
+import { InputBuffer } from '../src/play/input.ts'
 import { plateauGeometry } from '../src/world/plateau.ts'
 import { createBastion } from '../src/play/bastion.ts'
 
@@ -56,4 +57,22 @@ test('only impacts reveal the veil, the sentry drops with the gate, and restart 
   assert.equal(visible('Imperial command base'), true)
   kit.dispose()
   assert.equal(scene.children.length, 0)
+})
+
+test('a volley displays each independent shot and clears all missiles on impact',()=>{
+  const m=createMatch('citadel','veteran',17,'guard','west')
+  const scene=new Scene(), kit=createBastion(scene), cam=new PerspectiveCamera()
+  const draw=()=>{
+    kit.draw(m,cam,0,false)
+    return scene.getObjectsByProperty('name','Squad breaker').filter(o=>o.visible)
+  }
+  const idle=new InputBuffer().consume(0)
+  assert.equal(draw().length,0)
+  for (let i=0;i<5;i++) m.step(.25,idle)
+  const pair=draw()
+  assert.equal(pair.length,2)
+  assert.ok(pair[0].position.distanceTo(pair[1].position)>3)
+  for (let i=0;i<5;i++) m.step(.25,idle)
+  assert.equal(draw().length,0)
+  kit.dispose()
 })

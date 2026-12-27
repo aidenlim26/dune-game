@@ -84,7 +84,7 @@ test('a seed selects the exposed face of the sentry and tactical orders steer ot
 test('a guard can read a charge before the player enters blade range, but a sidestep can evade it', () => {
   function charge(sidestep: boolean) {
     const m = createMatch('citadel','veteran',51,'guard','ridge')
-    Object.assign(m.citadel!,{brokenAt:0, launcher:false, phase:'hall'})
+    Object.assign(m.citadel!,{brokenAt:0, phase:'hall'})
     Object.assign(m.player,{x:-1.04,z:-58})
     const input = new InputBuffer().consume(0)
     let gap = 0, hit = false, step = false, slipped = false

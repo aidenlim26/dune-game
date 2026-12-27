@@ -55,7 +55,8 @@ test('three approaches put 50 riders in ten persistent squads opposite 30 + 20 g
     assert.ok(c.mounts.filter(w => w.landedAt >= 0).length >= 4)
     assert.ok(c.mounts.some(w => w.landedAt < 0))
     assert.ok(start.every((f, i) => f === m.actors[i]))
-    assert.ok(m.actors.slice(5,50).some(f => f.z < 5))
+    assert.ok(m.actors.slice(5,50).some(f => f.z < 9 && !mounted(c,f.id)),
+      'the first dismounted squad must reach the front rank')
   }
 })
 
@@ -79,46 +80,43 @@ test('a miss ripples, the temporary target moves, and the camera ray breaks the 
   miss.yaw += Math.PI
   assert.equal(aimed(miss, start), false)
   m.step(STEP, { ...idle, cut: true, sight: miss })
-  assert.equal(c.rocket?.hit, null)
+  assert.equal(c.rockets[0].hit, false)
   run(m, 1.3)
-  assert.ok(c.impact && c.reload > 0)
+  assert.ok(c.impact && c.called)
   assert.equal(c.phase, 'tower')
   run(m, 1.6)
   assert.equal(c.weak, null)
   run(m, 1.2)
   assert.notDeepEqual(c.weak, start)
-  assert.equal(c.shield,4)
+  assert.equal(c.shield,2) // two independent riders connected despite the miss
   c.shield=1 // exercise the last plate on the newly exposed face
   const aim = sight(m)
   const weak = m.citadel.weak!
   assert.ok(Math.hypot(weak.x - TOWER.x, weak.y - TOWER.y, weak.z - TOWER.z) <= 5)
   assert.ok(aimed(aim, weak))
   m.step(STEP, { ...idle, sweep: true, sight: aim })
-  assert.equal(c.rocket?.hit, 'guns')
+  assert.equal(c.rockets[0].hit, true)
   assert.equal(c.brokenAt, -1)
   run(m, 1.4)
   assert.equal(c.phase, 'breach')
   assert.equal(c.burst, null)
-  assert.equal(c.launcher, false)
+  assert.equal(c.rockets.length,0)
 })
 
-test('the shield and walls stop a foot assault, while weapon changes and the launcher still work on foot', () => {
+test('the shield and walls stop a foot assault, while calls and knife attacks work on foot', () => {
   const m = match('ridge'), p = m.player
   Object.assign(p, { x: 0, z: FRONT + 1 })
   run(m, .5, { forward: 1, sprint: true, holdBurrow: true, burrow: true })
   assert.ok(p.z >= FRONT + BODY_RADIUS)
   run(m, .8)
-  m.step(.1, { ...idle, collar: true })
-  assert.equal(m.citadel.launcher, false)
-  m.step(STEP, { ...idle, cut: true })
-  assert.equal(p.attack, 'cut')
-  assert.equal(m.citadel.rocket, null)
-  run(m, .75)
-  m.step(.1, { ...idle, collar: true })
-  assert.equal(m.citadel.launcher, true)
-  m.citadel.shield=1
   m.step(STEP, { ...idle, cut: true, sight: sight(m) })
-  run(m, .7)
+  assert.equal(p.attack, 'cut')
+  assert.ok(m.citadel.rockets.every(r=>!r.called))
+  run(m,4.1-m.time)
+  m.citadel.shield=1
+  m.step(STEP, { ...idle, signal: true, sight: sight(m) })
+  assert.ok(m.citadel.rockets[0].source>0)
+  run(m, 1.4)
   assert.ok(m.citadel.brokenAt > 0)
   for (const [x,z,yaw] of [[GATE+2,FRONT+1,0], [WIDTH+1,-33,Math.PI/2],
     [0,REAR-1,Math.PI], [HALL-1,-50,-Math.PI/2]]) {
@@ -135,14 +133,22 @@ test('tower warning precedes a damaging sweep, dodging works, and defeat fires o
     run(m, 2.25)
     assert.ok(c.burst && c.burst.fires > m.time)
     assert.equal(m.player.hp, m.player.maxHp)
-    run(m, 2, { forward: Number(dodge), sprint: true })
-    assert.equal(m.player.hp === m.player.maxHp, dodge)
-    if (dodge) continue
-    let defeats = 0
-    for (let i = 0; i < 55 / STEP; i++) {
+    // The riders can now destroy the tower before another sweep lands.
+    // A wounded player on the stripe must still fall exactly once.
+    if (dodge) {
+      run(m, 2, { forward:1, sprint:true })
+      assert.equal(m.player.hp,m.player.maxHp)
+      continue
+    }
+    m.player.hp=1
+    c.woundedAt=m.time
+    let defeats = 0, shells = 0
+    for (let i = 0; i < 5 / STEP; i++) {
       m.step(STEP, idle)
       defeats += m.events.filter(e => e.type === 'defeat').length
+      shells += m.events.filter(e => e.type==='shell' && e.target===0).length
     }
+    assert.equal(shells,1)
     assert.equal(defeats, 1)
     assert.equal(c.resolution, 'fallen')
     assert.equal(m.status, 'defeat')
@@ -167,34 +173,34 @@ test('rally and flank change routes, and failure of the chosen five leaves the s
   assert.ok(a.citadel.burner!.ids.every(id => !squad.ids.includes(id)))
 })
 
-test('a stone burner can weaken the sentry once but only a precision hit takes the final plate', () => {
+test('a stone burner weakens sweeps without taking a plate alongside the mounted salvos', () => {
   const m = match(), c = m.citadel
   m.step(STEP, { ...idle, order: 'burner' })
-  let arming = false, impact = 0, fighting = 0, planted = 0
-  for (let i = 0; i < 17 / STEP; i++) {
+  let arming=false, planted=0, strikes=0
+  for (let i=0; i<17/STEP && c.brokenAt<0; i++) {
     m.step(STEP,{...idle,sprint:true})
-    if (c.burner?.state === 'arming') {
-      arming = true
-      assert.ok(c.burner.ids.some(id => Math.hypot(m.actors[id].x - PAD.x, m.actors[id].z - PAD.z) < 3))
+    if (c.burner?.state==='arming') {
+      arming=true
+      assert.ok(c.burner.ids.some(id=>Math.hypot(m.actors[id].x-PAD.x,m.actors[id].z-PAD.z)<3))
     }
     for (const e of m.events) {
-      if (e.type === 'rupture') impact++
-      if (e.type === 'sabotage') planted++
-      if (e.type === 'hit' && e.source > 0 && e.target) fighting++
+      if (e.type==='sabotage') planted++
+      if (e.type==='plate'||e.type==='rupture') {
+        assert.equal(c.guns[e.source]?.kind,'machine')
+        strikes++
+      }
     }
+    assert.equal(c.shield,c.plates-strikes)
   }
   assert.ok(arming)
-  assert.equal(c.burner?.state,'fired')
-  assert.equal(impact,0)
   assert.equal(planted,1)
-  assert.equal(c.shield,4)
-  assert.ok(fighting > 0)
-  assert.equal(m.status, 'playing')
+  assert.equal(c.burner?.state,'fired')
+  assert.equal(c.phase,'breach')
 })
 
 test('allies cannot finish the ruler or force the player through him', () => {
   const m = match('ridge')
-  Object.assign(m.citadel,{brokenAt:1,phase:'hall',launcher:false,shield:0})
+  Object.assign(m.citadel,{brokenAt:1,phase:'hall',shield:0})
   assert.equal(m.actors[100].hp, 1)
   Object.assign(m.player, { x: THRONE.x, z: THRONE.z + 2, yaw: 0 })
   // The rear guard can now push the player to either side of the throne.
@@ -215,7 +221,7 @@ for (const finish of ['captured', 'killed'] as const) {
   test('an undefended throne accepts one final action — ruler ' + finish, () => {
     const m = match('ridge', 'recruit')
     for (const f of m.actors.slice(50,100)) f.die()
-    Object.assign(m.citadel,{brokenAt:1,phase:'hall',launcher:false,shield:0})
+    Object.assign(m.citadel,{brokenAt:1,phase:'hall',shield:0})
     Object.assign(m.player,{x:0,z:THRONE.z+6})
     const c = m.citadel, p = m.player
     let victories = 0
