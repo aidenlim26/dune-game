@@ -1,4 +1,4 @@
-import { BACK, defences, guardDetail, HALL, PAD, THRONE, VENT_BONUS, type Citadel, type Spawn } from '../command.ts'
+import { BACK, defences, guardDetail, HALL, PAD, THRONE, type Citadel, type Spawn } from '../command.ts'
 import type { CombatEvent, Difficulty, Input, Match, Rank } from '../shared.ts'
 import { Controller } from './controller.ts'
 import { Fireteam, loadout } from './fireteam.ts'
@@ -34,10 +34,6 @@ export class CitadelMatch implements Match {
     if (event.type === 'death' && event.target !== undefined && event.target < 100) {
       this.ranks.fallen(event.target)
       if (event.target >= 50) this.kills++
-      const c=this.citadel
-      if (c.recovering && event.source===0 && event.target>=50 && event.target<80 && c.guns[event.target]) {
-        c.pulse = Math.max(0,c.pulse-VENT_BONUS)
-      }
     }
   }
   private readonly controller = new Controller(this.emit)
@@ -46,7 +42,7 @@ export class CitadelMatch implements Match {
   constructor(difficulty: Difficulty, random: () => number, spawn: Spawn = 'west') {
     this.citadel = {
       spawn, mounts: deploy(spawn), order: 'rally', phase: 'tower', pulse: defences[difficulty].window,
-      plates: defences[difficulty].plates, shield: defences[difficulty].plates, recovering: false, woundedAt: -20, weak: null, reload: 0,
+      plates: defences[difficulty].plates, shield: defences[difficulty].plates, woundedAt: -20, weak: null, reload: 0,
       launcher: true, guns:loadout(), tracers:[], rocket: null, impact: null, brokenAt: -1, burst: null, burner: null, resolution: null,
     }
     const skill = SKILL[difficulty]

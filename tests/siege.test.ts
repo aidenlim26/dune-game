@@ -59,23 +59,44 @@ test('the reserve squads move independently before committing to the fighting',(
   assert.ok(m.actors.slice(5,50).some(f=>!mounted(m.citadel,f.id)))
 })
 
-test('a rocket launched before the vent closes scores once on arrival and stays scored through the next cycle',()=>{
+test('each sentry opens every four seconds after a hit, a miss and an ignored vent',()=>{
+  for (const level of ['recruit','veteran','master','legend'] as const) {
+    const m=create(level), c=m.citadel
+    const openings=[0], original=c.plates
+    let last=c.weak, wasOpen=true
+    for (let n=0;n<12/STEP;n++) {
+      const shot=n===0 || n===Math.round(4.2/STEP)
+      if (shot) assert.ok(c.weak,level+' should expose the sentry at '+m.time)
+      const sight=shot ? aim(m) : undefined
+      if (sight && n) sight.yaw+=1
+      m.step(STEP,{...idle,cut:shot,sight})
+      if (c.weak && !wasOpen) {
+        assert.notDeepEqual(c.weak,last)
+        last=c.weak
+        openings.push(Math.round(m.time/STEP)*STEP)
+      }
+      wasOpen=!!c.weak
+    }
+    assert.deepEqual(openings,[0,4,8,12],level)
+    assert.equal(c.shield,original-1)
+  }
+})
+
+test('a last-instant launch scores once on arrival without delaying the next opening',()=>{
   const m=create('master'), c=m.citadel
-  c.pulse=.05
+  run(m,c.pulse-2*STEP)
   m.step(STEP,{...idle,cut:true,sight:aim(m)})
   run(m,.22)
   assert.ok(c.rocket?.hit)
-  assert.equal(c.shield,5)
-  run(m,.75)
-  assert.equal(c.shield,4)
-  assert.ok(c.recovering)
   assert.equal(c.weak,null)
-  c.pulse=.015
-  m.step(.04,idle)
+  assert.equal(c.shield,5)
+  run(m,.8)
+  assert.equal(c.shield,4)
+  assert.equal(c.weak,null)
+  run(m,4-m.time)
   assert.equal(m.events.filter(e=>e.type==='vent').length,1)
   assert.ok(c.weak)
   assert.equal(c.shield,4)
-  assert.equal(c.recovering,false)
 })
 test('stillsuit recovery requires time out of fire and cannot restore a fallen commander',()=>{
   const m=create(),c=m.citadel

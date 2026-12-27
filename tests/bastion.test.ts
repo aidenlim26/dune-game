@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PerspectiveCamera, Scene } from 'three'
 import { createMatch } from '../src/combat/index.ts'
-import { type Citadel, dune, RADIUS, TOWER } from '../src/command.ts'
+import { dune, RADIUS, TOWER } from '../src/command.ts'
 import { plateauGeometry } from '../src/world/plateau.ts'
 import { createBastion } from '../src/play/bastion.ts'
 
@@ -30,12 +30,9 @@ test('the plateau follows the raid terrain and clears the sightline from each ap
 test('only impacts reveal the veil, the sentry drops with the gate, and restart restores the approach', () => {
   const scene = new Scene(), camera = new PerspectiveCamera()
   const kit = createBastion(scene)
-  const citadel: Citadel & { launcher: boolean } = {
-    phase: 'tower', spawn: 'west', order: 'rally', mounts: [], launcher: true, guns: [], tracers: [],
-    plates: 4, shield: 4, recovering: false, woundedAt: -10, pulse: 2, weak: TOWER, reload: 0, rocket: null, impact: null, brokenAt: -1,
-    burst: null, burner: null, resolution: null,
-  }
-  const m = Object.assign(createMatch('battle','recruit'), { citadel })
+  const m = createMatch('citadel','recruit')
+  const citadel = m.citadel!
+  citadel.weak = TOWER
   const visible = (name: string) => scene.getObjectByName(name)?.visible
   function frame(t: number, veil: boolean, gate: boolean, target: boolean) {
     m.time = t

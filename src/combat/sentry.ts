@@ -1,4 +1,4 @@
-import { BREAKER_RADIUS, defences, dune, mounted, PAD, REARM, TOWER, type Citadel } from '../command.ts'
+import { BREAKER_RADIUS, defences, dune, mounted, PAD, REARM, TOWER, VENT_PERIOD, type Citadel } from '../command.ts'
 import type { Input, Position } from '../shared.ts'
 import type { Fighter, Notify } from './fighter.ts'
 import { clamp, heading } from './geometry.ts'
@@ -43,15 +43,16 @@ function launch(p: Fighter, c: Citadel, input: Input, now: number) {
 }
 
 export class Sentry {
-  private pulse = 0
+  private nextVent = VENT_PERIOD
+  private face = 0
   private nextBurst = 2
   private volley = 0
   private readonly struck = new Set<number>()
 
   constructor(private readonly c: Citadel & { launcher: boolean }, private readonly actors: Fighter[],
     private readonly emit: Notify, private readonly random: () => number) {
-    this.pulse = Math.floor(random()*4)
-    c.weak = beacon(actors[0], this.pulse)
+    this.face = Math.floor(random()*4)
+    c.weak = beacon(actors[0], this.face)
   }
 
   private sweep(now: number) {
@@ -125,21 +126,17 @@ export class Sentry {
     const { c, actors } = this
     const p = actors[0]
     c.reload = Math.max(0, c.reload - dt)
-    const tuning = defences[p.difficulty]
-    // No empty field to wait on after a rout.
-    const cleared = c.recovering && !actors.some(f => f.id>=50 && f.id<80 && f.hp)
-    c.pulse = Math.max(0, Math.min(c.pulse,cleared ? 8 : Infinity) - dt)
-    if (!c.pulse && !c.rocket?.hit) {
-      if (c.weak) c.weak = null
-      else {
-        c.recovering = false
-        this.pulse = (this.pulse + 1 + Math.floor(this.random()*3)) % 4
-        c.weak = beacon(p, this.pulse)
-        this.emit({ type:'vent',source:-1, ...c.weak, yaw:p.yaw })
-      }
-      c.pulse = c.weak ? tuning.window : 3.4
+    // An impact closes only the current vent. The clock keeps running
+    // through misses, late projectiles, sabotage and changes in the ranks.
+    if (now + 1e-8 >= this.nextVent) {
+      this.nextVent += VENT_PERIOD
+      this.face = (this.face + 1 + Math.floor(this.random()*3)) % 4
+      c.weak = beacon(p, this.face)
+      this.emit({ type:'vent',source:-1, ...c.weak, yaw:p.yaw })
     }
-    if (available && c.launcher && !c.rocket && !c.reload && (input.cut || input.sweep)) {
+    const close = this.nextVent - VENT_PERIOD + defences[p.difficulty].window
+    if (now + 1e-8 >= close) c.weak = null
+    if (available && c.weak && c.launcher && !c.rocket && !c.reload && (input.cut || input.sweep)) {
       launch(p, c, input, now)
       this.emit({ type: 'launch', source: 0, ...c.rocket!.start, yaw: input.yaw })
     }
@@ -156,13 +153,11 @@ export class Sentry {
       c.shield--
       c.weak = null
       if (c.shield) {
-        c.pulse = tuning.cycle
-        c.recovering = true
         this.emit({ type: 'plate', source: 0, ...rocket.end, yaw: p.yaw })
       }
     }
+    c.pulse = (c.weak ? close : this.nextVent) - now
     if (c.shield === 0) {
-      c.recovering = false
       c.phase = 'breach'
       c.brokenAt = now
       c.launcher = false
