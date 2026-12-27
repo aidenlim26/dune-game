@@ -1,4 +1,4 @@
-import { FRONT, GATE, mounted, PAD, REAR, THRONE, WIDTH, type Citadel } from '../command.ts'
+import { FRONT, GATE, mobilised, mounted, PAD, REAR, THRONE, WIDTH, type Citadel } from '../command.ts'
 import { opposed } from '../shared.ts'
 import { resolve, separate } from './contact.ts'
 import type { Fighter, Notify } from './fighter.ts'
@@ -79,6 +79,12 @@ export class Ranks {
     else {
       order.x = post.x
       order.z = inner && !escort && c.brokenAt >= 0 ? post.z + 11 : post.z
+      if (f.id>=60 && !inner && mobilised(c,f.id<70?1:2,now+24)) {
+        const flank = f.id<70 ? -1 : 1
+        // Cut across the approach before turning in towards the assault.
+        order.x = flank*(Math.abs(f.x)>39 ? 25 : 6+(f.id%5)*2.2)
+        order.z = c.brokenAt>=0 ? FRONT+2 : 14+(f.id%5)*2.4
+      }
     }
     post.next = now + .15 + .006 * (f.id % 7)
     if (inner && c.brokenAt < 0) return

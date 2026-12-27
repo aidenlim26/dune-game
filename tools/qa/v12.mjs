@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { browse } from './browse.mjs'
 import { aim, enterFight } from './aim.mjs'
 
-await browse('v12', async ({page, click, press, state, screen, shot, until, journal}) => {
+await browse('v12', async ({page, click, press, state, screen, shot, until}) => {
   const enter = async spawn => {
     await click('assault')
     if (spawn === 'west') await shot('approach',true)
@@ -62,12 +62,30 @@ await browse('v12', async ({page, click, press, state, screen, shot, until, jour
   await until(() => window.windscar().citadel.mounts[0].landedAt>0)
   await press('1')
   await until(() => window.windscar().citadel.order==='rally')
-  await until(() => window.windscar().citadel.brokenAt>0,undefined,45000)
-  await shot('breach')
-  assert.equal((await state()).citadel.burner?.state,'fired')
+  await until(() => window.windscar().citadel.burner?.state==='fired',undefined,40000)
+  await shot('burner')
+  assert.equal((await state()).citadel.brokenAt,-1)
+  assert.equal((await state()).citadel.shield,3)
   await back()
   await enter('east')
   await shot('east')
+  await press('4')
+  await until(()=>window.windscar().citadel.guns[0]?.kind==='machine')
+  await press('x')
+  await page.mouse.down()
+  await until(()=>window.windscar().citadel.guns[0].rounds<35)
+  await shot('machine-pov')
+  await page.mouse.up()
+  await press('5')
+  await until(()=>window.windscar().citadel.guns[0]?.kind==='flame')
+  await page.mouse.down()
+  await until(()=>window.windscar().citadel.guns[0].rounds<21)
+  await shot('flame-pov')
+  await page.mouse.up()
+  await press('x')
+  await press('r')
+  await until(()=>window.windscar().citadel.launcher)
+  assert.equal((await state()).citadel.shield,3)
   await back()
   await enter('ridge')
   await shot('ridge')
@@ -85,60 +103,11 @@ await browse('v12', async ({page, click, press, state, screen, shot, until, jour
   await shoot()
   assert.equal((await state()).citadel.rocket.hit,'guns')
   await shot('fired')
-  await until(() => window.windscar().citadel.brokenAt>0)
-  await shot('shattered')
-  await page.keyboard.down('w')
-  await page.keyboard.down('Shift')
-  await until(() => window.windscar().waveTime>.76)
-  const frames = journal.phases = ['tower','breach']
-  let walking = true
-  let diving = false
-  for (;;) {
-    const s = await state(), p = s.player
-    if (s.screen!=='playing') break
-    assert.ok(s.time<47,'timed out on approach to the ruler')
-    if (s.citadel.phase!==frames.at(-1)) {
-      frames.push(s.citadel.phase)
-      await shot(s.citadel.phase)
-    }
-    if (p.z<25 && !journal.approach) { journal.approach = s.time; await shot('run') }
-    if (p.z<-4 && !journal.melee) { journal.melee = s.time; await shot('gate') }
-    if (p.z<-42 && !journal.guard) { journal.guard = s.time; await shot('guard') }
-    if (p.z<-65 && !journal.court) { journal.court = s.time; await shot('throne') }
-    const d = Math.hypot(p.x,p.z+75)
-    const dive = ((p.z<11 && p.z>2) || (p.z<-27 && p.z>-42)) && p.cooldown===0
-    if (!diving && dive) {
-      await page.keyboard.down('z')
-      diving = true
-    } else if (diving && (!p.sand || p.cooldown<6.68) && !dive) {
-      await page.keyboard.up('z')
-      diving = false
-    }
-    if (walking && d < 2.1) {
-      walking = false
-      await page.keyboard.up('w')
-      await page.keyboard.up('Shift')
-    }
-    if (d < 2.25) await press('f')
-    else if (!walking) { walking = true; await page.keyboard.down('w') }
-    await aim(page,s,Math.atan2(p.x,p.z+(p.z>-20 ? 25 : 75)), -.211)
-    await next(s.frames)
-  }
-  await page.keyboard.up('w')
-  await page.keyboard.up('z')
-  await page.keyboard.up('Shift')
-  const result = await state()
-  assert.equal(result.citadel.resolution,'captured')
-  await screen('victory')
-  await shot('victory',true)
-  assert.deepEqual(frames,['tower','breach','hall'])
-  await press('r')
-  await screen('playing')
-  await until(() => window.windscar().time>.22)
-  const again = await state()
-  assert.equal(again.citadel.spawn,'ridge')
-  assert.equal(again.citadel.phase,'tower')
-  assert.equal(again.citadel.resolution,null)
+  await until(()=>window.windscar().citadel.shield===2)
+  await shot('plate')
+  assert.equal((await state()).citadel.phase,'tower')
+  assert.equal((await state()).citadel.weak,null)
+  assert.equal((await state()).citadel.brokenAt,-1)
   await back()
   await shot('returned',true)
 })

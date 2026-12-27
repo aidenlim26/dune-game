@@ -1,4 +1,4 @@
-import { BACK, FRONT, GATE, HALL, PAD, RADIUS, REAR, THRONE, WIDTH, type Citadel, type Mount, type Spawn } from '../command.ts'
+import { BACK, FRONT, GATE, HALL, mobilised, PAD, RADIUS, REAR, THRONE, WIDTH, type Citadel, type Mount, type Spawn } from '../command.ts'
 import type { Input } from '../shared.ts'
 import type { Fighter } from './fighter.ts'
 import { clamp, heading, steer } from './geometry.ts'
@@ -92,8 +92,7 @@ export function ride(c: Citadel, m: Mount, input: Input, dt: number, time: numbe
   // each breach or after a long engagement, even if the leader misses.
   const file = (m.id - 1) % 3
   const carrier = c.burner?.ids[0] === m.id * 5 && c.burner.state === 'moving'
-  const reserve = m.id>0 && !carrier && c.brokenAt<0 &&
-    time < file * 39 && c.plates-c.shield < file
+  const reserve = m.id>0 && !carrier && !mobilised(c,file,time)
   let target = carrier ? { x: PAD.x, z: PAD.z + 4 } : approach(m.id,c.order==='flank')
   if (reserve) {
     const side = m.id<4 ? -1 : m.id>6 ? 1 : 0

@@ -94,9 +94,10 @@ export interface Input {
   holdBurrow?: boolean
   holdEvade?: boolean
   order?: import('./command.ts').Order
+  equip?: import('./command.ts').Weapon
   sight?: { x: number; y: number; z: number; yaw: number; pitch: number }
 }
-export type EventType = 'plate' | 'launch' | 'rupture' | 'shell' | 'feed' | 'sabotage' | 'miss' | 'windup' | 'swing' | 'hit' | 'parry' | 'block' | 'break' | 'death'
+export type EventType = 'jet' | 'machine' | 'flame' | 'plate' | 'launch' | 'rupture' | 'shell' | 'feed' | 'sabotage' | 'miss' | 'windup' | 'swing' | 'hit' | 'parry' | 'block' | 'break' | 'death'
   | 'roll' | 'burrow' | 'emerge' | 'wave' | 'victory' | 'defeat' | 'exhausted'
 export interface CombatEvent {
   type: EventType

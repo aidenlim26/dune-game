@@ -242,9 +242,11 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
         const seat = actor.id%5 ? -.12 : 0
         return floor + rise * (dune(mount.x,mount.z)-floor+crest(mount,match.time)+seat)
       }
+      const gun = c?.guns[actor.id]
+      const holding = gun?.raised && actor.action==='idle' && (!rise || actor===player)
       if (c && !near.has(actor.id)) {
         const floor = high(actor.x,actor.z)
-        column!.add(actor, floor, rise>0)
+        column!.add(actor, floor, rise>0,!!holding)
         if (!rise && actor.action !== 'burrow') contact.shade(actor.x, actor.z, floor, !actor.hp)
         const f = actors.get(actor.id)
         if (f) {
@@ -282,13 +284,14 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
       f.skin.material = pov ? shadowOnly : f.cloth
       const h = match.harvest
       const mounted = h && actor.kind === 'rider' && (h.phase === 'ride' || match.time - h.landedAt < .59)
-      const aiming = actor === player && c?.launcher && pose.action === 'idle'
+      const aiming = holding || (actor === player && c?.launcher && pose.action === 'idle')
       if (view.viewModel) view.viewModel.visible = pov && !mounted && !aiming && !rise
       if (c && (rise || aiming)) {
         const lead = actor === player
-        const kick = aiming ? Math.max(0, 1 - (REARM-c.reload)/.32)**2 : 0
+        const kick = holding ? .45*Math.max(0,1-(match.time-gun.fired)/.11)**2 :
+          aiming ? Math.max(0, 1 - (REARM-c.reload)/.32)**2 : 0
         if (lead) origin.rotation.y = cam.rotation.y
-        view.ride(pose, elapsed, match.time, aiming ? cam.rotation.x : 0, kick,
+        view.ride(pose, elapsed, match.time, aiming ? lead ? cam.rotation.x : gun?.pitch ?? 0 : 0, kick,
           Math.sin(rise*Math.PI), !rise, !aiming)
         origin.updateMatrixWorld()
         if (!rise) contact.add(view,origin.position.y)
@@ -315,7 +318,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
 
     if (c) {
       column!.flush()
-      expedition!.draw(match,rider,cam,rig.isFirst,elapsed,outro)
+      expedition!.draw(match,rider,cam,rig.isFirst,elapsed,outro,settings.reducedFlash)
       bastion.draw(match,cam,outro,settings.reducedFlash)
     }
     // Leave bodies where they landed while the next formation enters the pass.

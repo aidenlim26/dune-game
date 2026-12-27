@@ -7,6 +7,7 @@ import { signedAngle, smooth } from '../combat/geometry.ts'
 import { createFighter } from '../fighters/index.ts'
 import type { Actor, Match } from '../shared.ts'
 import { sequence } from '../world/field.ts'
+import { arsenal } from './arsenal.ts'
 import { crest, saddle } from './approach.ts'
 import { Assembly, weatheredMetal } from './caravan.ts'
 import { retireBuffers } from './retire.ts'
@@ -88,6 +89,7 @@ function wakes() {
 export function createExpedition(scene: Scene) {
   const root = new Group(), metal = weatheredMetal()
   const tube = launcher(metal), skin = carapace(), dust = wakes(), stamp = new Object3D()
+  const armory=arsenal(root,metal,dust.material.map!)
   const kit = new Assembly()
   kit.drum(0x3d2b22,0,0,0,.152,.55)
   for (let i=0;i<6;i++) kit.drum(i%2 ? 0xb1894f : 0xf8ba4c,0,.1*i-.25,0,.158,.037)
@@ -108,7 +110,7 @@ export function createExpedition(scene: Scene) {
   root.add(tube,pack,dust,emperor.root)
   scene.add(root)
 
-  function draw(match: Match, p: Actor, cam: PerspectiveCamera, pov: boolean, dt: number, outro: number) {
+  function draw(match: Match, p: Actor, cam: PerspectiveCamera, pov: boolean, dt: number, outro: number, reduced=false) {
     const c = match.citadel!
     const time = match.time
     root.visible = true
@@ -155,6 +157,7 @@ export function createExpedition(scene: Scene) {
       }
     }
     if (dust.count) dust.instanceMatrix.needsUpdate = true
+    armory(match,p,cam,pov,reduced)
     tube.visible = !!c.launcher && p.hp>0 && p.action==='idle'
     if (tube.visible) {
       const yaw = cam.rotation.y, pitch = cam.rotation.x

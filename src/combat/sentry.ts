@@ -128,7 +128,7 @@ export class Sentry {
     const tuning = defences[p.difficulty]
     // No empty field to wait on after a rout.
     const cleared = c.recovering && !actors.some(f => f.id>=50 && f.id<80 && f.hp)
-    c.pulse = Math.max(0, c.pulse - dt * (cleared ? 6 : 1))
+    c.pulse = Math.max(0, c.pulse - dt * (cleared ? 1.55 : 1))
     if (!c.pulse && !c.rocket?.hit) {
       if (c.weak) c.weak = null
       else {
