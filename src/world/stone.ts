@@ -89,7 +89,7 @@ class Outcrops {
   }
 }
 
-function cliffMaterial(p: Palette) {
+function cliffMaterial(p: Palette, plateau = false) {
   return new THREE.ShaderMaterial({
     name: 'Wind-eroded sandstone',
     uniforms: p.uniforms,
@@ -150,7 +150,12 @@ function cliffMaterial(p: Palette) {
         vec3 colour = (sky+sunbeam*(1.-.82*penumbra)) * stone * vec3(1.59,1.21,.98)*tint;
         float sand = smoothstep(.27,.93,n.y-.65*(streak.g-.5));
         colour = mix(colour,vec3(.32,.175,.077)*(sky+sunbeam*(1.-penumbra)),sand*.41);
-        gl_FragColor = vec4(dustHaze(colour,pos),1.);
+        vec3 distant = dustHaze(colour,pos);
+        ${plateau ? `
+          float visibility = smoothstep(-6.,47.,pos.y);
+          distant = mix(vec3(.829,.629,.457), mix(colour,distant,.81), visibility);
+        ` : ''}
+        gl_FragColor = vec4(distant,1.);
         ${output}
       }
     `,
@@ -185,6 +190,23 @@ export function canStage(x: number, z: number, margin = 1.5) {
     if (Math.hypot(x-bx,z-bz) < 1.2 * r + margin) return false
   }
   return true
+}
+
+export function plateauRim(p: Palette) {
+  const rocks = new Outcrops(1203)
+  const random = sequence(980)
+  for (let i = 0; i < 46; i++) {
+    const angle = i * Math.PI / 23
+    const r = 228 + random()*74
+    const h = 43 + random()*73
+    rocks.add(Math.cos(angle)*r, Math.sin(angle)*r, 17+random()*21, 14+random()*13, h, angle, 20, 12)
+  }
+  for (let i=0; i<54; ++i) {
+    const angle = i * Math.PI/27
+    const r = 246+random()*42
+    rocks.add(Math.cos(angle)*r,Math.sin(angle)*r,33+random()*26,24+random()*16,52+random()*28,angle,16,8)
+  }
+  return new THREE.Mesh(rocks.geometry(), cliffMaterial(p,true))
 }
 
 export function basinRim(p: Palette) {
