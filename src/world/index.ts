@@ -3,7 +3,8 @@ import type { Army } from '../shared.ts'
 import type { Biome } from './biome.ts'
 import { lightField } from './horizon.ts'
 import { citadel, flags } from './keep.ts'
-import { escarpments, scree } from './stone.ts'
+import { basinRim, escarpments, scree } from './stone.ts'
+import { BASIN } from '../combat/basin.ts'
 import { SUN_DIR, groundGeometry } from './field.ts'
 import { palette, groundMaterial, type Palette } from './materials.ts'
 import { skyDome, blowingSand, drift, smoke } from './sky.ts'
@@ -39,6 +40,27 @@ function desert(p: Palette): Biome {
       grains.visible = quality !== 'low'
       veils.geometry.setDrawRange(0, quality === 'low' ? 26 * 6 : Infinity)
     },
+  }
+}
+
+function basin(p: Palette): Biome {
+  const root = new THREE.Group()
+  root.name = 'The extraction basin'
+  const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1)
+  blank.needsUpdate = true
+  const local = { ...p, uniforms: { ...p.uniforms, lightingMap: { value: blank } } }
+  const ground = new THREE.Mesh(groundGeometry(BASIN), groundMaterial(local))
+  ground.receiveShadow = true
+  const grains = blowingSand(local), veils = drift(local)
+  root.add(basinRim(local), ground, skyDome(local), grains, veils)
+  return {
+    root, sun: 0xffdfba, sunPower: 5.15, sky: 0xd9e7ff, bounce: 0xfac08b, skyPower: .93,
+    fog: 0xeac19a, density: .0068, env: .6, exposure: 1,
+    update(_dt, camera) {
+      grains.position.set(camera.position.x, 0, camera.position.z)
+    },
+    setQuality(q) { grains.visible = q !== 'low' },
+    dispose() { blank.dispose() },
   }
 }
 
@@ -80,24 +102,35 @@ export function createWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   // Build the two other worlds only on first preview. Keep the renderer,
   // shadow camera and fighters alive. A menu change is one atomic switch
   // before the next draw, including the light reflected off the equipment.
-  const sites = new Map<Army, { biome: Biome; reflection: THREE.Texture }>()
+  const sites = new Map<Army | 'basin', { biome: Biome; reflection: THREE.Texture }>()
   let active: Biome | undefined
   let overcast = false
   let level: WorldQuality = 'high'
   let disposed = false
 
-  function setArmy(kind: Army = 'guard') {
+  let openBasin = false
+  function setArmy(kind: Army | 'basin' = 'guard') {
     if (disposed) return
     let site = sites.get(kind)
     if (!site) {
-      const biome = kind === 'guard' ? desert(p) : kind === 'heavy' ? foundry(p) : coast(p)
-      site = { biome, reflection: kind === 'guard' ? probe : reflectedWorld(kind) }
+      const biome = kind === 'basin' ? basin(p) : kind === 'guard' ? desert(p) : kind === 'heavy' ? foundry(p) : coast(p)
+      site = { biome, reflection: kind === 'guard' || kind === 'basin' ? probe : reflectedWorld(kind) }
       sites.set(kind, site)
       world.add(biome.root)
     }
     if (active === site.biome) return
     if (active) active.root.visible = false
     active = site.biome
+    if (openBasin !== (kind === 'basin')) {
+      openBasin = !openBasin
+      const light = sun.shadow.camera
+      Object.assign(light, openBasin
+        ? { left: -42, right: 42, top: 32, bottom: -17, far: 190 }
+        : { left: -28, right: 24, top: 14, bottom: -8, far: 109 })
+      light.updateProjectionMatrix()
+      sun.target.position.set(0, 0, 0)
+      sun.position.copy(SUN_DIR).multiplyScalar(64)
+    }
     overcast = kind === 'captain'
     lighting.setQuality(level, overcast)
     active.root.visible = true
@@ -148,10 +181,14 @@ export function createWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   setQuality('high')
   return {
     ready: p.ready,
-    update(dt: number, camera: THREE.Camera, _focus: THREE.Vector3) {
+    update(dt: number, camera: THREE.Camera, focus: THREE.Vector3) {
       if (disposed) return
       const elapsed = dt > 0 && Number.isFinite(dt) ? dt : 0
       p.uniforms.t.value += elapsed
+      if (openBasin) {
+        sun.target.position.set(focus.x * .49, 0, focus.z * .46 - 6)
+        sun.position.copy(SUN_DIR).multiplyScalar(107).add(sun.target.position)
+      }
       active?.update(elapsed, camera)
       if (level === 'high') active?.reflect?.(renderer, scene, camera)
     },

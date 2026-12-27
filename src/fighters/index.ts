@@ -4,7 +4,7 @@ import type { FallSeeds } from '../play/seed-pose'
 import { arms } from './arms'
 import { bladeEnd, bladeStart } from './weapon'
 import { kneel } from './captive.ts'
-import { Choreography } from './choreography'
+import { Choreography, Pose } from './choreography'
 import { drape, DrapeMotion } from './drape'
 import { articulate } from './digits'
 import { headgear } from './headgear'
@@ -92,11 +92,13 @@ export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: 
   const fabric = kind === 'rider' || kind === 'heavy' ? new DrapeMotion(kind) : null
   // Offset the gusts and blinks only. Combat timing stays on the actor clock.
   const offset = (ally ?? 0) * 0.31
+  let mounted: Pose | undefined
   let disposed = false
   let animated = false
   let fall: Fall | undefined
 
   function update(actor: Actor, dt: number, time: number, seeds?: FallSeeds, climate?: Army) {
+    if (mounted) body.joint.weapon.scale.setScalar(1)
     fabric?.setWeather(climate, actor.yaw)
     if (actor.action === 'dead' && !animated) animated = seeds?.restore(actor, body) ?? false
     if (actor.action === 'dead' && animated) {
@@ -132,6 +134,25 @@ export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: 
     }
   }
 
+  // The worm carries the rider. Use the existing two-bone IK with planted
+  // feet, compensating through the hips rather than walking at vehicle speed.
+  function ride(actor: Actor, dt: number, time: number, aim: number, recoil: number, landing: number) {
+    const p = mounted ??= new Pose()
+    const spring = Math.sin(time * 3.5 + offset)
+    const rest = { ...actor, vx: 0, vz: 0 }
+    gait.advance(rest, dt)
+    p.hips.y = .83 - .037 * spring - landing * .19
+    p.torso.set(9 + spring * 2 + landing * 24 - 7 * recoil, 17, -actor.vx * .58)
+    p.flinch.x = -aim * 38 + landing * 23
+    p.knife.set(.246, 1.234 + .31 * aim - landing * .3, -.32 + recoil * .1)
+    p.check.set(.105, 1.318 + .44 * aim - landing * .3, -.541 + recoil * .12)
+    animateBody(body, p, gait, rest)
+    body.joint.weapon.scale.setScalar(.001)
+    articulate(body, p, time, 0)
+    fabric?.update(body, time + offset, dt, 8, actor.vx, 0, 0)
+    animated = true
+  }
+
   function setDistant(value: boolean) {
     if (value && !assets.distant) assets.distant = distantPattern(assets.geometry)
     body.mesh.geometry = value && assets.distant ? assets.distant : assets.geometry
@@ -161,7 +182,7 @@ export function createFighter(kind: Kind, options: { portrait?: boolean; ally?: 
 
   return {
     root, head: body.joint.head, viewModel, bladeBase: blade.base, bladeTip: blade.tip, viewBase: view?.base, viewTip: view?.tip,
-    update, setDistant, releasePatterns, dispose,
+    update, ride, setDistant, releasePatterns, dispose,
     kneel(dt: number, time: number) {
       kneel(body, time + offset * 4)
       fabric?.update(body, time + offset, dt, 0, 0, 0, .65)

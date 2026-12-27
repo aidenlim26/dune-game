@@ -13,6 +13,8 @@ import { createFighter } from '../fighters/index.ts'
 import { wetSuit } from '../fighters/surface.ts'
 import { destinations } from '../campaign.ts'
 import type { FighterView } from '../fighters/index.ts'
+import { createSiege } from './siege.ts'
+import { rideHeight, RELOAD, wingPosition } from '../combat/basin.ts'
 import { createConvoy } from './convoy.ts'
 import { createStandard } from './standard.ts'
 import { createGrounding } from './grounding.ts'
@@ -55,6 +57,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
   const contact = createGrounding(scene)
   const standard = createStandard(scene)
   const convoy = createConvoy(scene)
+  const siege = createSiege(scene)
   const shadowOnly = new MeshBasicMaterial({ colorWrite: false, depthWrite: false })
   const actors = new Map<number, Figure>()
   const seeds = new FallSeeds()
@@ -116,6 +119,8 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     visiblePortrait = null
     standard.hide()
     convoy.hide()
+    siege.reset()
+    world.setArmy(destination)
     field.setVisible(false)
     sand.reset()
     impacts.reset()
@@ -183,7 +188,8 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     }
     battleTime += elapsed
     // The practice grounds stay empty so a duel always reads as one-on-one.
-    field.setVisible(!match.raid && (!destination || match.player.rank !== undefined))
+    if (match.harvest) world.setArmy('basin')
+    field.setVisible(!match.harvest && !match.raid && (!destination || match.player.rank !== undefined))
     contact.begin()
     const cam = rig.camera
     const player = match.player
@@ -210,7 +216,19 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
         }
       }
       f.skin.material = pov ? shadowOnly : f.cloth
-      if (view.viewModel) view.viewModel.visible = pov
+      const h = match.harvest
+      const mounted = h && actor.kind === 'rider' && (h.phase === 'ride' || match.time - h.landedAt < .59)
+      if (view.viewModel) view.viewModel.visible = pov && !mounted
+      if (mounted) {
+        const lead = actor === player
+        const u = h.phase === 'ride' ? 0 : (match.time - h.landedAt) / .59
+        origin.position.y = lead ? rideHeight(match.time, h.landedAt) :
+          wingPosition(rider, match.time, actor.id === 1 ? -1 : 1).height * (1 - MathUtils.smoothstep(u, 0, 1))
+        const recoil = lead ? Math.max(0, 1 - (RELOAD - h.reload) / .32) ** 2 : 0
+        view.ride(pose, elapsed, match.time, lead ? cam.rotation.x : 0, recoil, Math.sin(Math.PI * u))
+        origin.updateMatrixWorld()
+        continue
+      }
       view.update(pose, elapsed, battleTime, seeds, destination)
       origin.updateMatrixWorld()
       if (pov) view.viewModel?.updateMatrixWorld()
@@ -240,6 +258,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     field.update(elapsed, cam, match.wave)
     standard.update(match, battleTime)
     convoy.update(match, elapsed, cam)
+    siege.draw(match, cam, rig.isFirst && !director, outro, settings.reducedFlash)
     sand.update(elapsed, match, cam)
     impacts.update(elapsed, cam)
     film.render(scene, cam, real, focalDepth)
@@ -253,6 +272,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     }
     impacts.event(e, match)
     sand.event(e, match)
+    siege.event(e, match)
   }
 
   function release() {
@@ -273,6 +293,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     shadowOnly.dispose()
     standard.dispose()
     convoy.dispose()
+    siege.dispose()
     field.dispose()
     contact.dispose()
     sand.dispose()

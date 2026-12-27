@@ -12,7 +12,7 @@ export const node = <T extends HTMLElement = HTMLElement>(id: string): T => {
 }
 
 export type Duelist = Exclude<Kind, 'rider'>
-export const modeName = { raid: 'The Ambush', trial: 'Last Blade  /  Legend', battle: 'The Salt Pass', rush: 'Breakthrough', war: 'Army clash', objective: 'Objectives', training: 'Blade drills', gauntlet: 'Gauntlet', duel: 'Practice duel' } as const
+export const modeName = { harvest: 'Harvester Run', raid: 'The Ambush', trial: 'Last Blade  /  Legend', battle: 'The Salt Pass', rush: 'Breakthrough', war: 'Army clash', objective: 'Objectives', training: 'Blade drills', gauntlet: 'Gauntlet', duel: 'Practice duel' } as const
 export const titles = { guard: 'Sentinel', heavy: 'Ironclad', captain: 'Blade captain' } as const
 export const armies = { guard: 'Ivory Legion', heavy: 'Ash Guard', captain: 'Vermilion Court' } as const
 const tactics = {
@@ -28,8 +28,9 @@ const briefings = {
 }
 
 const notes: Record<string, string> = {
+  harvest: 'Ride a sandworm, break the shield and sabotage the spice harvester.',
   raid: 'Ambush the convoy with two riders. Face the captain alone.',
-  custom: 'Return to the Salt Pass, Breakthrough or Gauntlet.',
+  custom: 'Choose the convoy raid, Salt Pass, Breakthrough or Gauntlet.',
   armies: 'Lead eleven riders in a quick clash or a battle for territory.',
   battle: 'Break through three waves and defeat the captain.',
   rush: 'Join two riders and take down five defenders.',
@@ -192,7 +193,7 @@ export class Menu {
           this.show()
         }
         break
-      case 'raid': case 'trial': case 'battle': case 'rush': case 'gauntlet':
+      case 'harvest': case 'raid': case 'trial': case 'battle': case 'rush': case 'gauntlet':
         if (this.flow.inPanel) this.flow.back()
         this.opener = null
         this.handlers.run(key)
@@ -299,7 +300,9 @@ export class Menu {
       const enemy = match.actors.find(a => a.kind !== 'rider')?.kind
       let label = modeName[this.flow.mode]
       const site = enemy && enemy !== 'rider' ? opposition(this.flow.mode, enemy) : undefined
-      if (match.raid) {
+      if (match.harvest) {
+        label += '  /  Arrakis  /  ' + ['Ride', 'Breach', 'Engine bay', 'Escape'][match.wave - 1]
+      } else if (match.raid) {
         const stages = ['Convoy', 'Crossroads', 'Reinforcements', 'Captain']
         label += '  /  Arrakis  /  ' + stages[match.wave - 1]
       } else if (site && enemy && enemy !== 'rider') {
@@ -310,14 +313,18 @@ export class Menu {
       if (result) {
         node('result-detail').textContent = label
         node('result-heading').textContent = match.lesson ? 'Drills complete' : screen === 'victory' ? 'Victory' : 'Defeat'
-        const team = !!match.raid || this.flow.mode === 'rush' || this.flow.mode === 'war' || !!match.objective
+        const team = !!match.harvest || !!match.raid || this.flow.mode === 'rush' || this.flow.mode === 'war' || !!match.objective
         const route = match.raid?.choice
-        const cause = match.objective?.reason || match.lesson?.feedback ||
+        const report = match.harvest && (screen === 'victory' ?
+          'Harvester destroyed. You escaped with ' + match.harvest.remaining.toFixed(1) + ' s to spare.' :
+          !match.harvest.remaining ? 'Caught in the blast. Use Z to escape through the gate.' :
+          match.harvest.disabled === 'barracks' ? 'Hit the right emitter to silence the guns.' : 'Hit the left emitter to face fewer guards.')
+        const cause = report || match.objective?.reason || match.lesson?.feedback ||
           (route === 'riders' ? 'You freed the riders.' : route === 'relay' ? 'You silenced the relay.' : '')
         node('result-cause').hidden = !cause
         node('result-cause').textContent = cause
         document.querySelector<HTMLButtonElement>('[data-do="replay"]')!.hidden =
-          !!match.lesson || (!!match.objective && match.player.hp > 0)
+          !!match.harvest || !!match.lesson || (!!match.objective && match.player.hp > 0)
         node('stat-kills-label').textContent = match.lesson ? 'Drills' : team ? 'Team kills' : 'Defeated'
         node('own-score').hidden = !team
         node('stat-own').textContent = String(personal)

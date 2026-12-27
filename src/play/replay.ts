@@ -17,6 +17,7 @@ export interface ReplayClip {
 }
 
 class Frame implements Match {
+  harvest?: Match['harvest']
   raid?: Match['raid']
   player!: Actor
   actors: Actor[] = []
@@ -29,6 +30,10 @@ class Frame implements Match {
   status: Match['status'] = 'playing'
 
   copy(m: Match) {
+    const h = m.harvest
+    this.harvest = h && { ...h, feeds: [...h.feeds], strike: h.strike && { ...h.strike }, rocket: h.rocket && {
+      ...h.rocket, start: { ...h.rocket.start }, end: { ...h.rocket.end },
+    } }
     this.raid = m.raid && { ...m.raid, convoy: { ...m.raid.convoy }, riders: { ...m.raid.riders }, relay: { ...m.raid.relay } }
     this.time = m.time
     this.wave = m.wave

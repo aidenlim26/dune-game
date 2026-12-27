@@ -312,6 +312,22 @@ export class Spray {
     }
   }
 
+  harvest(t: number, collapse: boolean) {
+    for (const side of [-1, 1]) {
+      const x = side * (collapse ? 4 + this.random() * 19 : 11.87 + this.signed() * 1.95)
+      this.cloud(x, -14.82, t, side * (1.1 + this.random()), collapse ? 6 : 2.3,
+        collapse ? 5 : 1.7, collapse ? 4.5 : 1.45, .39, 2.12, 1.11)
+    }
+  }
+
+  wake(x: number, z: number, t: number, span: number) {
+    for (const side of [-1, 1]) {
+      const drift = this.random()
+      this.cloud(x + side * span, z - 2 + drift * 4, t, side * (2.4 + drift * 3),
+        2.9 + this.random() * 3.4, 4, 1.85 + drift, .48, 1.67, 1.2)
+    }
+  }
+
   tracks(x: number, z: number, t: number) {
     for (const side of [-1, 1]) {
       for (const back of [1.66, 9.34]) {

@@ -171,6 +171,23 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
       mix.play('rush', 0.385, 0.59, { pan: 0.68, sweepTo: -0.73, local: army })
       mix.accent(0.2)
       break
+    case 'launch':
+      mix.play('erupt', .59, 1.35)
+      mix.play('rush', .66, .81, { pan: .31, sweepTo: -.16 })
+      mix.play('pulse', .43, .91)
+      break
+    case 'miss':
+      mix.play('fall', .31, .66)
+      break
+    case 'rupture':
+    case 'shell':
+    case 'feed':
+    case 'sabotage':
+      mix.play('block', .55, e.type === 'sabotage' ? 1.15 : .65)
+      mix.play('pulse', .66, .61)
+      mix.play('erupt', .72, .65, { delay: .06 })
+      mix.accent(.32)
+      break
     case 'wave':
       if (match.raid?.phase === 'reinforcements') {
         const { choice } = match.raid
@@ -182,10 +199,20 @@ function combat(mix: Mixer, e: CombatEvent, match: Match) {
       mix.play('clink', 0.237, pitch * 0.79, { ...from, delay: 0.157 })
       break
     case 'victory':
+      if (match.harvest) {
+        for (const delay of [.08, .56, 1.17, 1.9]) {
+          mix.play('pulse', .64, .51 + delay * .13, { delay })
+          mix.play('erupt', .56, .7 - delay * .11, { delay: delay + .07 })
+        }
+      }
       mix.play('rush', 0.3, 0.474, { pan: 0.51, sweepTo: -0.42, delay: 0.137 })
       mix.play('clink', 0.228, 0.888, { pan: 0.22, delay: 0.66 })
       break
     case 'defeat':
+      if (match.harvest?.remaining === 0) {
+        mix.play('pulse', .62, .59)
+        mix.play('erupt', .65, .63, { delay: .06 })
+      }
       mix.play('rush', 0.417, 0.43)
       mix.accent(0.12)
       break

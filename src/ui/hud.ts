@@ -2,8 +2,9 @@ import { Vector3 } from 'three'
 import { destinations } from '../campaign.ts'
 import type { CameraRig } from '../play/camera.ts'
 import type { Preferences } from '../play/preferences.ts'
-import type { Actor, CombatEvent, Match, Mode, Raid } from '../shared.ts'
+import type { Actor, CombatEvent, Match, Mode, Raid, Harvest } from '../shared.ts'
 import { companion, hostile, SAND_COOLDOWN, SAND_TRAVEL_TIME, trialPhase } from '../shared.ts'
+import { FEEDS, GATE, HEART, intercept, PYLONS, RELOAD, RIDE_END, RUNOUT, SAFE, systems } from '../combat/basin.ts'
 import { MOVES } from '../combat/moves.ts'
 import { clamp, signedAngle, heading } from '../combat/geometry.ts'
 import { Assists } from './assists.ts'
@@ -21,6 +22,14 @@ function meter(el: HTMLElement, amount: number) {
 }
 
 function objective(match: Match, mode: Mode) {
+  if (match.harvest) {
+    switch (match.harvest.phase) {
+      case 'ride': return match.harvest.disabled ? 'Shield down' : 'Break the shield'
+      case 'breach': return 'Enter the harvester'
+      case 'engine': return match.harvest.openedBy ? 'Slash the reactor' : 'Expose the reactor'
+      case 'escape': return 'Escape   ·   ' + match.harvest.remaining.toFixed(1) + ' s'
+    }
+  }
   if (match.raid) {
     switch (match.raid.phase) {
       case 'ambush': return 'Ambush the convoy'
@@ -47,6 +56,7 @@ function objective(match: Match, mode: Mode) {
 }
 
 function stageName(match: Match, mode: Mode) {
+  if (match.harvest) return 'Harvester Run  ·  ' + match.wave + ' / 4'
   if (match.raid) return 'The Ambush  ·  ' + match.wave + ' / 4'
   if (mode === 'trial') return 'Last Blade  ·  Legend'
   if (match.lesson) return 'Blade drills  ·  ' + match.lesson.stage + ' / 3'
@@ -78,6 +88,7 @@ export class Hud {
   private stamina = node('stamina')
   private hurt = node('hurt')
   private hp = node('hp')
+  private abilityKey = node('ability-key')
   private abilityName = node('ability-name')
   private terrain = 'Sand'
   private ready = node('ready')
@@ -114,7 +125,7 @@ export class Hud {
     this.mode = mode
     this.assists.clear()
     node('objective').classList.toggle('trial', mode === 'trial')
-    this.task.hidden = mode !== 'training' && mode !== 'objective' && mode !== 'trial' && mode !== 'raid'
+    this.task.hidden = mode !== 'training' && mode !== 'objective' && mode !== 'trial' && mode !== 'raid' && mode !== 'harvest'
     this.terrain = army === 'heavy' ? 'Ash' : 'Sand'
     this.hidden = this.engaged = this.usedSand = false
     this.messageTime = this.parries = this.personal = this.incoming = this.hit = 0
@@ -141,7 +152,11 @@ export class Hud {
   onEvent(e: CombatEvent, match: Match) {
     const own = e.source === match.player.id
     const toPlayer = e.target === match.player.id
-    if (match.raid || this.mode === 'war' || this.mode === 'objective' || this.mode === 'rush') {
+    if (e.type === 'miss') this.message('Miss  ·  Reloading', .8)
+    if (e.type === 'rupture') this.message(match.harvest?.disabled === 'guns' ? 'Artillery offline' : 'Barracks sealed', 1)
+    if (e.type === 'feed') this.message(match.harvest?.openedBy ? 'Core exposed' : 'Power feed severed', .8)
+    if (e.type === 'sabotage') this.message('Reactor critical', 1)
+    if (match.harvest || match.raid || this.mode === 'war' || this.mode === 'objective' || this.mode === 'rush') {
       const assist = this.assists.record(e, match)
       if (assist) this.message(assist, 1.1)
     }
@@ -183,6 +198,7 @@ export class Hud {
   }
 
   private tip(key = '', label = '') {
+    if (!this.prefs.hints && this.mode === 'harvest') key = label = ''
     if (this.hintKey === key + label) return
     this.hintKey = key + label
     if (!label) {
@@ -204,6 +220,18 @@ export class Hud {
     text(this.hp, String(Math.ceil(p.hp)))
     text(this.stage, stageName(match, this.mode))
     text(this.mission, objective(match, this.mode))
+    const h = match.harvest
+    const mounted = h?.phase === 'ride'
+    text(this.abilityKey, mounted ? 'LMB' : 'Z')
+    this.abilityKey.classList.toggle('mouse-key', mounted)
+    if (mounted) {
+      this.ability.classList.toggle('cooling', h.reload > 0 && !h.disabled)
+      text(this.abilityName, 'Shield breaker')
+      this.charge.style.strokeDasharray = '100'
+      this.charge.style.strokeDashoffset = String(h.disabled ? 0 : 100 * h.reload / RELOAD)
+      text(this.ready, h.disabled ? 'Hit' : h.reload > 0 ? h.reload.toFixed(1) + ' s' : 'Ready')
+      return this.raidCue(h, p)
+    }
     const cooldown = p.sandCooldown
     const travel = p.sand?.phase === 'travel' ? p.sand : null
     this.ability.classList.toggle('cooling', !travel && cooldown > 0)
@@ -212,6 +240,7 @@ export class Hud {
     this.charge.style.strokeDasharray = '100'
     this.charge.style.strokeDashoffset = String(offset)
     text(this.ready, travel ? travel.remaining.toFixed(1) + ' s' : cooldown > 0 ? cooldown.toFixed(1) + ' s' : p.stamina < 18 ? 'Low stamina' : 'Ready')
+    if (h) return this.raidCue(h, p)
     const champion = match.raid?.phase === 'captain' ? match.actors.find(a => a.kind === 'captain') : null
     if (match.raid) node('objective').classList.toggle('trial', !!champion)
     if (this.mode === 'trial' || champion) {
@@ -285,6 +314,33 @@ export class Hud {
     if (travel && this.prefs.hints) this.tip('Release Z', 'Left click to strike · Space to roll')
   }
 
+  private raidCue(h: Harvest, p: Actor) {
+    switch (h.phase) {
+      case 'ride':
+        meter(this.progress, (46 - p.z) / (46 - RIDE_END))
+        text(this.cue, h.disabled ? 'Dismount ahead' : 'Aim at either amber ring  ·  A / D to steer')
+        return h.disabled ? this.tip('A / D', 'Steer toward the gate') : this.tip('Left click', 'Fire shield breaker')
+      case 'breach':
+        meter(this.progress, (RIDE_END - p.z) / (RIDE_END - GATE))
+        text(this.cue, h.strike ? 'Incoming shell  ·  Clear the blast radius' :
+          h.disabled === 'guns' ? 'Artillery offline  ·  Five guards' : 'Barracks sealed  ·  Dodge the shells')
+        return h.strike ? this.tip('Space', 'Roll clear') : this.tip('Hold Z', 'Dive under the line')
+      case 'engine':
+        if (!h.openedBy) {
+          meter(this.progress, h.feeds.length / FEEDS.length)
+          text(this.cue, 'Cut both feeds (' + h.feeds.length + '/2) or defeat the captain')
+          return this.tip('Left click', 'Cut the amber tubes')
+        }
+        meter(this.progress, (GATE - p.z) / (GATE - HEART.z))
+        text(this.cue, 'Strike the glowing core with your blade')
+        return this.tip('Left click', 'Slash at close range')
+      case 'escape':
+        meter(this.progress, h.remaining / RUNOUT)
+        text(this.cue, 'Back through the gate  ·  ' + Math.ceil(Math.max(0, SAFE - p.z)) + ' m to safety')
+        return this.tip('Hold Z', 'Cross the blast line')
+    }
+  }
+
   private project(point: Vector3, rig: CameraRig): Point | null {
     point.project(rig.camera)
     if (point.z < -1 || point.z >= 1 || Math.abs(point.x) > .96 || point.y < -.96 || point.y > .96) return null
@@ -346,7 +402,65 @@ export class Hud {
     }
   }
 
+  private harvestPath(h: Harvest, p: Actor, rig: CameraRig) {
+    const c = this.ctx
+    const u = Math.min(this.unit, this.width / 370)
+    const cam = rig.camera
+    const firing = h.phase === 'ride' && !h.disabled
+    const { position, rotation } = cam
+    const hit = firing ? intercept({ x: position.x, y: position.y, z: position.z, yaw: rotation.y, pitch: rotation.x }).hit : null
+    const point = (x: number, y: number, z: number, name: string, aligned = false) => {
+      const screen = this.project(aimPoint.set(x, y, z), rig)
+      const turn = signedAngle(heading(x - p.x, z - p.z) - rig.yaw)
+      const distance = Math.hypot(x - p.x, z - p.z)
+      const radius = this.height * cam.projectionMatrix.elements[5] * 1.53 / Math.max(1, Math.hypot(x-position.x, y-position.y, z-position.z))
+      const pad = 81 * u
+      const mx = clamp(screen?.x ?? (turn < 0 ? this.width : 0), pad, this.width - pad)
+      const my = clamp((screen?.y ?? this.height * .5) - (firing && screen ? radius : 0), this.height * .23, this.height * .71)
+      c.save()
+      c.translate(mx, my)
+      c.scale(u, u)
+      const color = aligned ? '#bcffdf' : '#ffda8d'
+      c.font = '600 16px "Barlow Semi Condensed", sans-serif'
+      c.textAlign = 'center'
+      const label = firing ? name : name + '  ·  ' + Math.ceil(distance) + ' m'
+      const w = c.measureText(label).width + 27
+      c.fillStyle = '#18120ee0'
+      c.fillRect(-w / 2, -42, w, 28)
+      c.fillStyle = color
+      c.fillRect(-w / 2, -42, w, 1.7)
+      c.fillText(label, 0, -22)
+      if (!screen) c.rotate(-turn)
+      c.strokeStyle = '#322013'
+      c.lineWidth = 2.4
+      c.beginPath()
+      c.moveTo(0, screen ? 3 : -9)
+      c.lineTo(7, screen ? -7 : 4)
+      c.lineTo(-7, screen ? -7 : 4)
+      c.closePath()
+      c.stroke()
+      c.fill()
+      c.restore()
+    }
+    if (firing) {
+      for (const key of systems) {
+        const { x, y, z } = PYLONS[key]
+        point(x, y, z, key === 'guns' ? 'Silence artillery' : 'Fewer guards', key === hit)
+      }
+    } else if (h.phase === 'escape') {
+      if (p.z < GATE - 1) point(0, 4.6, GATE, 'Exit')
+      else point(clamp(p.x, -7, 7), 2.9, SAFE, 'Safety')
+    } else if (h.phase === 'engine') {
+      if (!h.openedBy) {
+        for (const [i, f] of FEEDS.entries()) {
+          if (!h.feeds.includes(i)) point(f.x, 2.62, f.z, 'Power feed')
+        }
+      } else if (Math.hypot(p.x, p.z - HEART.z) > 3.6) point(0, 3.4, HEART.z, 'Reactor')
+    } else if (p.z > GATE + 2) point(0, 5.7, GATE, 'Gate')
+  }
+
   private waypoint(match: Match, rig: CameraRig) {
+    if (match.harvest) return this.harvestPath(match.harvest, match.player, rig)
     if (match.raid?.phase === 'choice') return this.routes(match.raid, match.player, rig)
     const goal = match.objective
     if (!goal || goal.eliminationOnly) return
@@ -575,6 +689,7 @@ export class Hud {
     this.ctx.clearRect(0, 0, this.width, this.height)
     for (const actor of match.actors) {
       if (companion(actor)) {
+        if (match.harvest && (match.harvest.phase === 'ride' || match.time - match.harvest.landedAt < .59)) continue
         const runner = match.support?.ally === actor.id || match.objective?.squad.includes(actor.id)
         if (runner || (this.mode !== 'war' && !match.objective) ||
             Math.hypot(actor.x - match.player.x, actor.z - match.player.z) < 6) this.ally(actor, rig, runner)
