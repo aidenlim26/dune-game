@@ -1,0 +1,85 @@
+import type { Harvest, Input, Pylon } from '../shared.ts'
+import type { Fighter } from './fighter.ts'
+import { clamp, smooth } from './geometry.ts'
+import { BODY_RADIUS } from './moves.ts'
+
+export const BASIN = 60
+export const GATE = -16
+export const BAY = 7.8
+export const BACK = -34
+export const SAFE = -4
+export const HEART = { x: 0, z: -30, radius: 1.12 }
+export const RUNOUT = 14
+export const BLAST = 3.8
+export const RELOAD = 1.44
+export const RIDE_END = 8
+export const PYLONS = {
+  barracks: { x: -13, y: 8.5, z: -12.5 },
+  guns: { x: 13, y: 8.5, z: -12.5 },
+} as const
+export const systems: Pylon[] = ['barracks', 'guns']
+export const AIM_RADIUS = 3.05
+export const walls = [
+  { left: -26, right: -BAY, back: -42, front: GATE },
+  { left: BAY, right: 26, back: -42, front: GATE },
+  { left: -BAY, right: BAY, back: -42, front: BACK },
+]
+
+export function confine(f: Fighter) {
+  const r = Math.hypot(f.x, f.z)
+  if (r > BASIN - BODY_RADIUS) {
+    const scale = (BASIN - BODY_RADIUS) / r
+    f.x *= scale
+    f.z *= scale
+  }
+  for (const wall of walls) {
+    const l = wall.left - BODY_RADIUS, r = wall.right + BODY_RADIUS
+    const b = wall.back - BODY_RADIUS, t = wall.front + BODY_RADIUS
+    if (f.x <= l || f.x >= r || f.z <= b || f.z >= t) continue
+    const d = Math.min(f.x - l, r - f.x, f.z - b, t - f.z)
+    if (d === t - f.z) f.z = t
+    else if (d === f.z - b) f.z = b
+    else f.x = d === f.x - l ? l : r
+  }
+  const dx = f.x - HEART.x, dz = f.z - HEART.z
+  const gap = Math.hypot(dx, dz)
+  if (gap < HEART.radius + BODY_RADIUS) {
+    f.x = HEART.x + (gap ? dx / gap : 0) * (HEART.radius + BODY_RADIUS)
+    f.z = HEART.z + (gap ? dz / gap : 1) * (HEART.radius + BODY_RADIUS)
+  }
+}
+
+// The lens follows the same vertical hulls that constrain feet, rolls and dives.
+export function cameraClearance(x: number, z: number, dx: number, dz: number) {
+  let fraction = 1
+  for (const w of [...walls, { left: -1.08, right: 1.08, back: HEART.z - 1.08, front: HEART.z + 1.08 }]) {
+    const ax = (w.left - .12 - x) / (dx || 1e-8), bx = (w.right + .12 - x) / (dx || 1e-8)
+    const az = (w.back - .12 - z) / (dz || 1e-8), bz = (w.front + .12 - z) / (dz || 1e-8)
+    const near = Math.max(Math.min(ax, bx), Math.min(az, bz))
+    const far = Math.min(Math.max(ax, bx), Math.max(az, bz))
+    if (near >= 0 && near < far) fraction = Math.min(fraction, near)
+  }
+  return fraction
+}
+
+export function rideHeight(time: number, landedAt: number) {
+  const bank = 2.86 + .31 * Math.sin(time * 3.5) + .12 * Math.sin(time * 5.8)
+  return bank * (landedAt < 0 ? 1 : 1 - smooth((time - landedAt) / .59))
+}
+
+export function shot(player: { x: number; z: number }, input: Input, time: number) {
+  const height = rideHeight(time, -1)
+  const lens = input.sight ?? { x: player.x, y: height + 1.5, z: player.z, yaw: input.yaw, pitch: .08 }
+  const side = Math.sin(lens.yaw), front = Math.cos(lens.yaw)
+  const range = clamp((lens.z - PYLONS.guns.z) / Math.max(.05, front), 0, 85)
+  const start = { x: player.x + .25 * front - side, y: height + 1.52, z: player.z - .25 * side - front }
+  const end = { x: lens.x - side * range, y: lens.y + Math.tan(lens.pitch) * range, z: lens.z - front * range }
+  const hit = systems.find(key => {
+    const p = PYLONS[key]
+    return Math.hypot(end.x - p.x, end.y - p.y, end.z - p.z) <= AIM_RADIUS
+  }) ?? null
+  const duration = clamp(Math.hypot(end.x - start.x, end.z - start.z) / 78, .29, .98)
+  return { start, end, fired: time, duration, hit }
+}
+
+export const gateOpen = (h: Harvest, time: number) => h.disabled ? smooth((time - h.brokenAt) / 1.41) : 0
