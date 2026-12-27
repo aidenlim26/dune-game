@@ -24,7 +24,7 @@ class Post {
     this.z = f.z
     this.pace = ROLE[f.kind].speed * (.86 + .14 * random())
     this.soldier = new Soldier(f, random, f.id >= 90 || f.id % 3 === 0)
-    this.order = { x: f.x, z: f.z, target: null, speed: 0, mayAttack: false, advancing: true, flank: false }
+    this.order = { x: f.x, z: f.z, target: null, speed: 0, mayAttack: false, advancing: true, flank: false, brace: f.id >= 80 }
   }
 }
 
@@ -50,8 +50,10 @@ function route(f: Fighter, c: Citadel, player: Fighter, order: Order) {
     order.x = lane
     order.z = Math.abs(f.x) > GATE - 1 ? FRONT + 2 : HALL_ENTRY - 3
   } else {
-    order.x = file * 1.8
-    order.z = THRONE.z + 6 + (f.id % 5) * 1.8
+    const rally = !flank && player.z < HALL_ENTRY
+    order.x = flank ? wing*(11 + file*.5) : clamp((rally ? player.x : 0)+file*.92,-17,17)
+    order.z = rally ? clamp(player.z - 2 + (f.id%5), THRONE.z+1, HALL_ENTRY-2) :
+      THRONE.z + 6 + (f.id % 5) * 1.8
   }
 }
 
@@ -66,7 +68,7 @@ export class Ranks {
 
   private assign(post: Post, c: Citadel, now: number) {
     const { f, order } = post
-    const rider = f.id < 50, inner = f.id >= 80
+    const rider = f.id < 50, inner = f.id >= 80, escort = f.id >= 96
     const runner = c.brokenAt < 0 && c.burner?.ids.includes(f.id)
     const old = order.target
     if (old) this.posts[old.id].claims--
@@ -76,7 +78,7 @@ export class Ranks {
     if (rider) route(f, c, this.actors[0], order)
     else {
       order.x = post.x
-      order.z = inner && c.brokenAt >= 0 ? post.z + 11 : post.z
+      order.z = inner && !escort && c.brokenAt >= 0 ? post.z + 11 : post.z
     }
     post.next = now + .15 + .006 * (f.id % 7)
     if (inner && c.brokenAt < 0) return
@@ -96,6 +98,9 @@ export class Ranks {
       if ((f.z < FRONT) !== (enemy.z < FRONT) &&
           (c.brokenAt < 0 || Math.max(Math.abs(f.x), Math.abs(enemy.x)) > GATE)) continue
       if (inner && enemy.z > FRONT - 1) continue
+      // Keep two pairs by the dais. The outer pair intercepts a runner,
+      // the inner pair stays close unless someone reaches the last steps.
+      if (escort && Math.hypot(enemy.x,enemy.z-THRONE.z) > (Math.abs(post.x)>2 ? 16 : 7)) continue
       const score = Math.sqrt(d2) + this.posts[i].claims * 2.55 - (enemy === old ? 1.7 : 0)
       if (score < best) {
         best = score
@@ -125,12 +130,18 @@ export class Ranks {
       const gap = (order.mayAttack ? 1.13 : 2.55) / Math.max(d, .01)
       order.x = target.x + dx * gap
       order.z = target.z + dz * gap
-      if (target.id === 0 && d > 2.85) {
+      const bracing = order.brace && target.sprinting && d < 8
+      if (bracing && d > 2.85) {
+        // Close the lane laterally without turning to chase a point
+        // behind the line. The blade must stay facing the runner.
+        order.x = target.x + clamp(.34*target.vx,-1.1,1.1)
+        order.z = f.z
+      } else if (target.id === 0 && d > 2.85) {
         const lead = Math.min(.65, d / 12)
         order.x += target.vx * lead
         order.z += target.vz * lead
       }
-      order.advancing = d > 3.15
+      order.advancing = !bracing && d > 3.15
     } else order.advancing = true
     const before = f.sequence
     post.soldier.tick(dt, now, post.near, order)

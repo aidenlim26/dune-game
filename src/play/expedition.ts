@@ -117,7 +117,14 @@ export function createExpedition(scene: Scene) {
       const kit = mounts[m.id], { body, ropes } = kit
       const elapsed = m.landedAt < 0 ? 0 : time - m.landedAt
       const sink = m.landedAt === 0 ? 1 : smooth(elapsed/.86)
-      body.group.visible = sink < 1
+      const s = Math.sin(m.yaw), co = Math.cos(m.yaw)
+      const dx = cam.position.x-m.x, dz = cam.position.z-m.z
+      const along = dx*s+dz*co, across = dx*co-dz*s
+      // On a cross-country detour the camera can end up inside a passing
+      // mount. Cull its shell while the lens is under that section of hide.
+      const under = m.id!==0 && along > -6 && along < 24 && Math.abs(across)<4.16 &&
+        cam.position.y<dune(cam.position.x,cam.position.z)+3.86-sink*6.8
+      body.group.visible = sink < 1 && !under
       for (let i=0;i<5;i++) {
         const a = match.actors[m.id*5+i], line = ropes[i]
         line.visible = a.id !== 0 && m.landedAt < 0
@@ -126,7 +133,6 @@ export function createExpedition(scene: Scene) {
         line.rotation.y = m.yaw
       }
       if (!body.group.visible) continue
-      const s = Math.sin(m.yaw), co = Math.cos(m.yaw)
       const ground = dune(m.x,m.z)
       const turn = !kit.active || dt < .0001 ? 0 : signedAngle(m.yaw-kit.yaw)/dt
       kit.turn += (turn-kit.turn)*(1-Math.exp(-dt*5))

@@ -46,9 +46,11 @@ export class CitadelMatch implements Match {
       const rider = id < 50, inner = id >= 80
       const kind = rider ? 'rider' : 'guard'
       const rank: Rank = id % 5 === 0 ? 2 : inner || id % 3 === 0 ? 1 : 0
-      const column = id % 10 - 4.5
-      const x = column * (inner ? 1.79 : 5.65)
-      const z = inner ? -44 - Math.floor((id - 80) / 10) * 4 : 1 - Math.floor((id - 50) / 10) * 5.5
+      const escort = id >= 96
+      const x = escort ? [-2.65, -1.04, 1.04, 2.65][id-96] :
+        inner ? (id%8 - 3.5)*1.92 : (id%10 - 4.5)*5.65
+      const z = escort ? THRONE.z + (Math.abs(x)>2 ? 7.4 : 3.45) :
+        inner ? -44 - Math.floor((id - 80) / 8) * 4 : 1 - Math.floor((id - 50) / 10) * 5.5
       const hp = !id ? 195 : Math.round((rider ? 51 : inner ? 105 : 87) * (1 + .14 * rank) * skill.hp)
       const damage = rider ? .36 * skill.damage : inner ? .41 : .33
       const force = !id ? 1 : damage * (1 + .07 * rank) / ROLE[kind].damage
@@ -62,7 +64,7 @@ export class CitadelMatch implements Match {
     // resolve, even while the player's allies are swinging by the throne.
     this.actors.push(new Fighter(100, 'guard', THRONE.x, THRONE.z, Math.PI, difficulty, this.emit, undefined, 1, this.constrain))
     this.ranks = new Ranks(this.actors, random)
-    this.sentry = new Sentry(this.citadel, this.actors, this.emit)
+    this.sentry = new Sentry(this.citadel, this.actors, this.emit,random)
   }
 
   private command(order: NonNullable<Input['order']>) {
@@ -81,7 +83,6 @@ export class CitadelMatch implements Match {
       if (cost < best) {
         best = cost
         c.burner = { ids: team.map(f => f.id), progress: 0, state: 'moving' }
-        c.order = 'burner'
       }
     }
   }

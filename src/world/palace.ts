@@ -222,7 +222,7 @@ function lightShafts() {
       void main(){
         float width=abs(coord.x-.5);
         float a=pow(1.-smoothstep(.035,.5,width),1.6)*coord.y*coord.y;
-        gl_FragColor=vec4(1.,.62,.23,.21*a);
+        gl_FragColor=vec4(1.,.62,.23,.32*a);
       }`,
   })
   return new T.Mesh(geo, mat)
@@ -245,7 +245,7 @@ function stoneFloor(metal: T.MeshStandardMaterial) {
       float source=pow(max(0.,cos((floorUV.y+.8)*.17)),7.);
       float glint=pow(max(0.,cos((floorUV.x-floorUV.y*.49)*.75)),28.);
       float mirror=exp(-.115*abs(floorUV.x))*exp(-.064*abs(floorUV.y-22.));
-      outgoingLight=gap*(outgoingLight*(.128+.28*edge)+vec3(.43,.281,.157)*(shaft*edge*.37+mirror+source*glint*.59));
+      outgoingLight=gap*(outgoingLight*(.128+.28*edge)+vec3(.43,.281,.157)*(shaft*edge*.37+mirror*.74+source*glint*.59));
       #include <opaque_fragment>`)
   }
   const geo=new T.PlaneGeometry(HALL*2,56)

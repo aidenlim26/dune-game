@@ -435,3 +435,8 @@ body[data-screen=replay] #shade { opacity: 0 }
   #orders { bottom: 12.8vh; font-size: clamp(10px,1.8vw,15px); gap: .85em }
   #orders:not([hidden]) + #hint { bottom: 20vh }
 }
+
+.assault-keys { margin: -1vh 0 2vh; font-size: .96em; line-height: 1.6; max-width: min(90vw, 114vh) }
+.assault-keys summary { color: var(--gold); font-weight: 600; letter-spacing: .11em; text-transform: uppercase; cursor: pointer }
+.assault-keys p { margin: .2em 0 }
+.assault-keys b { color: var(--gold) }

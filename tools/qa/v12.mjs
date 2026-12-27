@@ -13,7 +13,10 @@ await browse('v12', async ({page, click, press, state, screen, shot, until, jour
     assert.equal(await page.textContent('#ability-name'),'Shield breaker')
     assert.equal(s.citadel.spawn, spawn)
     assert.equal(s.allies.length,49)
-    assert.equal(s.enemies.filter(a => a.id !== 100).length,50)
+    assert.equal(s.enemies.length,50)
+    assert.equal(s.sovereign.hp,1)
+    assert.ok(s.enemies.every(a=>a.kind==='guard'))
+    assert.equal(s.enemies.filter(a=>a.z< -28).length,20)
     assert.equal(s.citadel.brokenAt,-1)
     assert.equal(s.citadel.burner,null)
   }

@@ -36,8 +36,17 @@ function map(g: Ink, m: Match, c: Citadel, cam: PerspectiveCamera, w: number, h:
   g.beginPath(); g.rect(2,2,162,142); g.clip()
   g.translate(83,73)
   const inside = c.phase==='hall' && p.z < FRONT
-  const zoom = inside ? 2.35 : Math.min(1.12,62 / Math.max(53,Math.abs(p.z+50)*.5,Math.abs(p.x)*.53))
-  const mx = inside ? 0 : p.x/2, mz = inside ? -56 : (p.z-50)*.5
+  // Fit the whole approach first, then close in as the wings land.
+  let leftEdge=-WIDTH, rightEdge=WIDTH, front=FRONT+34
+  for (const a of m.actors) {
+    if (!a.hp || a.id>=50) continue
+    leftEdge=Math.min(leftEdge,a.x)
+    rightEdge=Math.max(rightEdge,a.x)
+    front=Math.max(front,a.z)
+  }
+  const rear = Math.min(REAR, p.z)
+  const zoom = inside ? 2.12 : Math.min(150/(rightEdge-leftEdge),126/(front-rear))
+  const mx = inside ? 0 : (leftEdge+rightEdge)/2, mz = inside ? -56 : (front+rear)/2
   const X = (x: number) => zoom*(x-mx), Z = (z: number) => zoom*(z-mz)
   g.fillStyle = '#e6d8ae12'
   for (let k=-200;k<201;k+=20) {
@@ -94,7 +103,7 @@ export function battlefield(g: Ink, m: Match, c: Citadel, cam: PerspectiveCamera
       : { x:0, y:6, z:FRONT-4 }
   const {x,y,z} = target
   const d = Math.hypot(p.x-x,p.z-z)
-  if (c.resolution || (!tower && d<3.4)) return
+  if (c.resolution || (!tower && (d<3.4 || m.time-c.brokenAt<1.05))) return
   const {position,rotation} = cam
   const on = c.weak && c.launcher && aimed({x:position.x,y:position.y,z:position.z,yaw:rotation.y,pitch:rotation.x}, c.weak)
   const u = Math.min(unit,w/435)

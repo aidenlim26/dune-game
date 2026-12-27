@@ -223,6 +223,12 @@ export class Fighter implements Actor {
     this.regenDelay = Math.max(this.regenDelay, delay)
   }
 
+  windup(attack: Attack) {
+    const base = MOVES[attack].windup
+    return this.kind === 'rider' ? base :
+      (Math.max(.22,base) + ROLE[this.kind].tell) * SKILL[this.difficulty].tell
+  }
+
   /** A click commits on press, changing into a heavy only if held continuously. */
   strike(request: Attack, options: StrikeOptions = {}) {
     const backswing = request === 'cut' && this.combo > 0 && this.nextBackcut
@@ -234,9 +240,7 @@ export class Fighter implements Actor {
     const forwardSpeed = -Math.sin(this.yaw) * this.vx - Math.cos(this.yaw) * this.vz
     const drive = request === 'thrust' && options.sprint === true && this.action === 'idle' &&
       !quick && forwardSpeed > 4.8 && this.stamina >= data.cost + 6
-    const tell = this.kind === 'rider' ? data.windup :
-      (Math.max(0.22, data.windup) + ROLE[this.kind].tell) * SKILL[this.difficulty].tell +
-      (options.additionalWarning ?? 0)
+    const tell = this.windup(attack) + (this.kind==='rider' ? 0 : options.additionalWarning ?? 0)
     this.preparation = (inside ? .178 : tell) * (quick ? 0.62 : chain ? 0.87 : 1)
     this.charging = options.holdCut === true && !quick && request === 'cut'
     // Chaining shortens the windup. A held follow-up must still be able to
