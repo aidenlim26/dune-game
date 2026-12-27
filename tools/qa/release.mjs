@@ -16,6 +16,7 @@ try {
     await page.locator('#pref-sharpness').fill('83')
     assert.equal(await page.locator('#value-sharpness').textContent(), '83%')
     await click('back')
+    await click('custom')
     await click('battle')
     await screen('playing')
     await until(() => document.pointerLockElement && document.querySelector('#mission').textContent)

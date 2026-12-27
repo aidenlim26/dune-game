@@ -101,6 +101,7 @@ await browse('worlds-' + quality, async ({ page, click, press, until, state, scr
     await click('title')
     await expect(names.guard)
   }
+  await click('custom')
   await click('rush')
   await screen('playing')
   await expect(names.guard)

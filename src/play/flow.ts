@@ -2,7 +2,7 @@ import type { Match, Mode } from '../shared.ts'
 
 type Outcome = Exclude<Match['status'], 'playing'>
 export type Page = 'title' | 'playing' | 'paused' | 'closing' | 'replay' | Outcome
-export type Panel = 'settings' | 'controls' | 'duel' | 'armies'
+export type Panel = 'settings' | 'controls' | 'duel' | 'armies' | 'custom'
 export type Screen = Page | Panel
 
 /** Only the playing page owns combat inputs. A terminal hit is irreversible:

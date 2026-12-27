@@ -25,6 +25,7 @@ await browse('recovery', async ({ press, click, page, shot, state, until, screen
     })
     await until(() => document.getElementById('notice').textContent === 'Graphics restored')
   }
+  await click('custom')
   await click('battle')
   await until(() => window.windscar().time > .2)
   await press('z')
@@ -56,6 +57,7 @@ await browse('recovery', async ({ press, click, page, shot, state, until, screen
   await screen('title')
   await shot('title', true)
   glErrors.push(await status())
+  await click('custom')
   await click('battle')
   await until(() => window.windscar().time > .5)
   await press('x')

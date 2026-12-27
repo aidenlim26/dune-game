@@ -5,8 +5,9 @@ import { browse } from './browse.mjs'
 // Veteran fight must still be dangerous with the companions doing their best.
 await browse('rush', async ({ page, click, press, state, shot, until, screen }) => {
   const start = () => until(() => window.windscar().lockedPointer && window.windscar().time > .10)
+  await click('custom')
   await press('ArrowDown')
-  assert.equal(await page.locator('#title button:focus').getAttribute('data-do'), 'rush')
+  assert.equal(await page.locator('#custom button:focus').getAttribute('data-do'), 'rush')
   await shot('menu', true)
   await press('Enter')
   await start()
