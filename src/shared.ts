@@ -9,7 +9,7 @@ export type Action = 'idle' | 'guard' | 'attack' | 'slip' | 'roll' | 'burrow' | 
 export type Phase = 'none' | 'windup' | 'active' | 'recover'
 export const difficulties = ['recruit', 'veteran', 'master', 'legend'] as const
 export type Difficulty = typeof difficulties[number]
-export type Mode = 'harvest' | 'raid' | 'battle' | 'duel' | 'gauntlet' | 'rush' | 'war' | 'objective' | 'training' | 'trial'
+export type Mode = 'citadel' | 'harvest' | 'raid' | 'battle' | 'duel' | 'gauntlet' | 'rush' | 'war' | 'objective' | 'training' | 'trial'
 export type Army = Exclude<Kind, 'rider'>
 export type Rank = 0 | 1 | 2
 export interface Actor {
@@ -93,6 +93,7 @@ export interface Input {
   burrow: boolean
   holdBurrow?: boolean
   holdEvade?: boolean
+  order?: import('./command.ts').Order
   sight?: { x: number; y: number; z: number; yaw: number; pitch: number }
 }
 export type EventType = 'launch' | 'rupture' | 'shell' | 'feed' | 'sabotage' | 'miss' | 'windup' | 'swing' | 'hit' | 'parry' | 'block' | 'break' | 'death'
@@ -165,6 +166,7 @@ export interface Harvest {
   remaining: number
 }
 export interface Match {
+  readonly citadel?: import('./command.ts').Citadel
   readonly harvest?: Harvest
   readonly raid?: Raid
   readonly support?: Support
