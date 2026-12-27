@@ -137,3 +137,13 @@ test('upgrade rejects a different web origin, accepts same origin, and drops inv
   const [code] = await once(ws, 'close')
   assert.equal(code, 1007)
 })
+
+test('an unstarted invitation expires before it could promise a truncated round', () => {
+  const { r, a, b } = create()
+  const lifetime = a.last('room').startsLeft
+  assert.ok(lifetime > 120 && lifetime < 180)
+  r.pump(lifetime)
+  assert.equal(a.last('error').reason, 'expired')
+  assert.equal(b.last('error').reason, 'expired')
+  assert.equal(r.size, 0)
+})

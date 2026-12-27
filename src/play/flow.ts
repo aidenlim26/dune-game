@@ -2,7 +2,7 @@ import type { Match, Mode } from '../shared.ts'
 
 type Outcome = Exclude<Match['status'], 'playing'>
 export type Page = 'title' | 'playing' | 'paused' | 'closing' | 'replay' | Outcome
-export type Panel = 'assault' | 'settings' | 'controls' | 'duel' | 'armies' | 'custom'
+export type Panel = 'online' | 'assault' | 'settings' | 'controls' | 'duel' | 'armies' | 'custom'
 export type Screen = Page | Panel
 
 /** Only the playing page owns combat inputs. A terminal hit is irreversible:
@@ -83,6 +83,13 @@ export class Flow {
     if (!this.reviewing || !this.result) return false
     this.page = this.result
     return true
+  }
+
+  /** Losing a room can interrupt any screen, including a settings panel or an outro. */
+  disconnected() {
+    this.panel = this.result = null
+    this.page = 'title'
+    this.closing = 0
   }
 
   title() {

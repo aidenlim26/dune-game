@@ -13,6 +13,8 @@ import { Menu, node } from './ui/menu.ts'
 import type { Duelist } from './ui/menu.ts'
 import { ReplayBuffer } from './play/replay.ts'
 import { Review } from './ui/review.ts'
+import { Lobby } from './ui/lobby.ts'
+import type { RemoteMatch } from './online/match.ts'
 import { Hud } from './ui/hud.ts'
 import { companion, hostile, STEP } from './shared.ts'
 import type { Actor, CombatEvent, Kind, Mode } from './shared.ts'
@@ -39,6 +41,7 @@ async function boot() {
   const diagnostics = import.meta.env.DEV && new URLSearchParams(location.search).has('inspect')
   const menu = new Menu(flow, prefs, {
     run, resume, watch, menu: toTitle,
+    lobby: open => open ? lobby.open() : lobby.leave(),
     changed(key) {
       if (key === 'volume') audio.setVolume(prefs.volume / 100)
       if (key === 'quality' || key === 'reducedFlash' || key === 'blood' || key === 'sharpness') {
@@ -48,6 +51,19 @@ async function boot() {
       if (key === 'quality') resize()
       if (key === 'fps') node('fps').hidden = !prefs.fps
     },
+  })
+  const lobby = new Lobby(duel => {
+    flow.back()
+    run('duel', 'guard', undefined, duel)
+  }, reason => {
+    if (flow.outcome && match.online) {
+      match.online.closed = reason
+      menu.show(match, hud.parries, hud.personal)
+      return
+    }
+    flow.disconnected()
+    toTitle()
+    menu.notice(reason, 5)
   })
   const review = new Review(tape, stage, audio, endReview, () => menu.mute())
   const controls = bindControls(canvas, {
@@ -94,21 +110,26 @@ async function boot() {
     frameClock.reset()
   }
 
-  function run(mode: Mode, rival?: Duelist, spawn?: Spawn) {
+  function run(mode: Mode, rival?: Duelist, spawn?: Spawn, duel?: RemoteMatch) {
+    if (!duel && match.online && flow.outcome) {
+      if (lobby.connected && !match.online.closed) return lobby.fight()
+      toTitle()
+      return node('invite').click()
+    }
     if (lost || !flow.start(mode)) return
     if (rival) opponent = rival
     if (spawn) start = spawn
-    match = createMatch(mode, prefs.difficulty, Math.floor(Math.random() * 0x100000000), opponent, start)
+    match = duel ?? createMatch(mode, prefs.difficulty, Math.floor(Math.random() * 0x100000000), opponent, start)
     tape.reset(match)
     tickLog.length = 0
     clock.reset()
-    rig.reset(match.citadel ? match.player : undefined)
+    rig.reset(match.citadel ? match.player : undefined, duel?.player.yaw)
     stage.reset()
     audio.reset()
     const army = opposition(mode, opponent)
     stage.setArmy(army)
     audio.setArmy(army)
-    hud.reset(mode, army)
+    hud.reset(mode, army, !!duel)
     node('fps').hidden = !prefs.fps
     begin()
   }
@@ -137,6 +158,7 @@ async function boot() {
 
   function pause() {
     if (!flow.pause()) return
+    if (match.online) lobby.release()
     controls.release()
     audio.setActive(false)
     menu.show(match)
@@ -145,6 +167,7 @@ async function boot() {
 
   function toTitle() {
     if (!flow.title()) return
+    lobby.leave()
     controls.release()
     audio.setActive(false)
     stage.reset()
@@ -167,9 +190,9 @@ async function boot() {
       rig.reset()
       stage.frameBegin(match)
     }
-    if (!match.citadel) tape.record(match)
+    if (!match.citadel && !match.online) tape.record(match)
     for (const e of match.events) {
-      clock.impact(e, match.player.id)
+      if (!match.online) clock.impact(e, match.player.id)
       rig.onEvent(e, match.player.id)
       hud.onEvent(e, match)
       stage.event(e, match)
@@ -256,6 +279,7 @@ async function boot() {
   window.addEventListener('resize', resize)
   window.addEventListener('pagehide', e => {
     if (e.persisted) return pause()
+    lobby.leave()
     stage.loop(null)
     controls.dispose()
     audio.dispose()
@@ -273,6 +297,7 @@ async function boot() {
     })
     Object.defineProperty(window, 'windscar', {
       value: () => ({
+        online: match.online && { ...match.online },
         screen: flow.screen, mode: flow.mode, view: prefs.view, replay: review.info,
         quality: prefs.quality, difficulty: flow.mode === 'trial' && flow.screen !== 'title' ? 'legend' : prefs.difficulty, muted: !prefs.volume,
         time: match.time, wave: match.wave, waveTime: match.waveTime, kills: match.kills, personal: hud.personal,
@@ -302,6 +327,7 @@ async function boot() {
   stage.reset()
   stage.drawPortrait(0, portrait, 'rider')
   menu.ready()
+  if (location.hash === '#online' || location.hash.startsWith('#duel=')) node('invite').click()
   frameClock.reset()
   stage.loop(frame)
 }

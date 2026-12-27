@@ -41,7 +41,7 @@ button svg { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linejo
 }
 body:is([data-screen=playing],[data-screen=closing]) #shade { opacity: 0 }
 body:is([data-screen=playing],[data-screen=closing]) #view { cursor: none }
-body:is([data-screen=paused],[data-screen=victory],[data-screen=defeat]) #shade {
+body:is([data-screen=paused],[data-screen=victory],[data-screen=defeat],[data-screen=draw]) #shade {
   background: linear-gradient(90deg, rgb(18 13 10 / .95), rgb(20 12 10 / .22) 90%);
 }
 body:is([data-screen=controls],[data-screen=settings]) #shade {
@@ -440,3 +440,63 @@ body[data-screen=replay] #shade { opacity: 0 }
 .assault-keys summary { color: var(--gold); font-weight: 600; letter-spacing: .11em; text-transform: uppercase; cursor: pointer }
 .assault-keys p { margin: .2em 0 }
 .assault-keys b { color: var(--gold) }
+
+/* Private duels use the same turntable light, type and gold accents as the pass. */
+#title .path { height: clamp(42px, 7.35vh, 100px) }
+#title .nameplate { margin-bottom: 4.7vh }
+#title .access { margin-top: 1.9vh }
+#online h2 { margin-bottom: 2.4vh; font-size: clamp(29px,min(6vw,8vh),98px) }
+.lobby { width: min(38vw, 53vh, 600px); font-size: clamp(16px,2.16vh,28px); line-height: 1.46 }
+.lobby p { color: #f4e4d0; text-wrap: pretty }
+.lobby button, #play-live, #join label { letter-spacing: .14em; font-weight: 600; text-transform: uppercase; font-size: .84em }
+.lobby button { display: flex; justify-content: center; align-items: center; gap: .6em; color: var(--gold); padding: .84em 1.3em }
+.lobby button:enabled:hover { background-color: #f6cd9d21 }
+.lobby .duel-action {
+  display: flex; justify-content: space-between; width: 100%; margin-top: 3.4vh;
+  padding: .82em 1.15em; font-size: .99em; background: var(--gold); color: #2a1b0e;
+}
+#play-live { font-size: .81em; text-decoration: none }
+#invite-time { color: #fbd7a9; font-size: .8em; padding-top: .6em; font-variant-numeric: tabular-nums }
+.lobby .duel-action span { font: 1.24em/1 system-ui }
+.lobby .duel-action:enabled:hover { background: var(--paper); color: #2a1b0e }
+#join { margin-top: 3.3vh }
+#join label { display: block; color: var(--gold); margin-bottom: .68em }
+#join div { display: flex }
+.lobby input {
+  cursor: text; color: var(--paper); border: 1px solid #f1c58b75; background: #1d140d82;
+  font-size: 1.1em; padding: .6em .84em; letter-spacing: .13em; min-width: 0; width: 100%; text-transform: uppercase;
+}
+#code::placeholder { color: #f8ebd2a3; font-size: .84em }
+#submit-code { border: 1px solid #f1c58b75; border-left: 0; padding-inline: 2.2em }
+.invite-row { display: flex; align-items: center; justify-content: space-between; border-block: 1px solid #f1c58b66; padding: 1em 0; margin-top: 2.65vh }
+.invite-row .kicker { font-size: .7em; letter-spacing: .2em }
+#room-code { display: block; margin-top: .15em; font: 600 1.64em/1.2 var(--body); letter-spacing: .15em; user-select: all }
+#copy-invite { padding: 1em .4em; font-size: .75em }
+#copy-invite svg { width: 1.3em }
+#invite-link { text-transform: none; font-size: .78em; letter-spacing: normal }
+#room-state { margin-top: 2.4vh; min-height: 2.95em; font-size: .94em; color: #ffdbab }
+#online .back { margin-top: 1.6vh }
+#duel-banner {
+  position: absolute; top: 25%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 95vw;
+  font: 400 clamp(19px,3vh,42px) var(--display); color: var(--paper); text-align: center;
+  background: linear-gradient(90deg,transparent,#24150acc 19%,#24150acc 81%,transparent);
+  padding: .44em 2.7em; text-transform: uppercase; letter-spacing: .11em;
+}
+#objective.versus .task-track::after { display: none }
+#objective.versus { font-variant-numeric: tabular-nums }
+#objective.versus #task-cue { font-size: .94em; color: #ffe5b9 }
+@media (max-width: 810px) {
+  .lobby { width: min(83vw,440px) }
+  #online h2 { font-size: 8.6vw }
+  body[data-screen=online] #shade { background: linear-gradient(90deg,#140c08f0,#20130db0) }
+}
+@media (max-height: 560px) {
+  #title .nameplate { width: 54vh; margin-bottom: 2vh }
+  #title .path { height: 8.4vh }
+  #title .access { margin-top: .8vh }
+  #online h2 { font-size: 7.2vh }
+  .lobby { width: min(76vw,390px); font-size: 14px }
+  .lobby .duel-action, .invite-row, #join, #room-state { margin-top: 1.4vh }
+  .invite-row { padding: .48em 0 }
+  #room-state { min-height: 1.55em }
+}
