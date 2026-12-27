@@ -14,7 +14,7 @@ import { wetSuit } from '../fighters/surface.ts'
 import { destinations } from '../campaign.ts'
 import type { FighterView } from '../fighters/index.ts'
 import { createSiege } from './siege.ts'
-import { rideHeight, RELOAD } from '../combat/basin.ts'
+import { rideHeight, RELOAD, wingPosition } from '../combat/basin.ts'
 import { createConvoy } from './convoy.ts'
 import { createStandard } from './standard.ts'
 import { createGrounding } from './grounding.ts'
@@ -217,13 +217,15 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
       }
       f.skin.material = pov ? shadowOnly : f.cloth
       const h = match.harvest
-      const mounted = h && actor === player && (h.phase === 'ride' || match.time - h.landedAt < .59)
+      const mounted = h && actor.kind === 'rider' && (h.phase === 'ride' || match.time - h.landedAt < .59)
       if (view.viewModel) view.viewModel.visible = pov && !mounted
       if (mounted) {
-        origin.position.y = rideHeight(match.time, h.landedAt)
-        const recoil = Math.max(0, 1 - (RELOAD - h.reload) / .32) ** 2
-        view.ride(pose, elapsed, match.time, cam.rotation.x, recoil,
-          h.phase === 'ride' ? 0 : Math.sin(Math.PI * (match.time - h.landedAt) / .59))
+        const lead = actor === player
+        const u = h.phase === 'ride' ? 0 : (match.time - h.landedAt) / .59
+        origin.position.y = lead ? rideHeight(match.time, h.landedAt) :
+          wingPosition(rider, match.time, actor.id === 1 ? -1 : 1).height * (1 - MathUtils.smoothstep(u, 0, 1))
+        const recoil = lead ? Math.max(0, 1 - (RELOAD - h.reload) / .32) ** 2 : 0
+        view.ride(pose, elapsed, match.time, lead ? cam.rotation.x : 0, recoil, Math.sin(Math.PI * u))
         origin.updateMatrixWorld()
         continue
       }
@@ -256,7 +258,7 @@ export function createStage(canvas: HTMLCanvasElement, rig: CameraRig, settings:
     field.update(elapsed, cam, match.wave)
     standard.update(match, battleTime)
     convoy.update(match, elapsed, cam)
-    siege.draw(match, elapsed, cam, rig.isFirst && !director, outro, settings.reducedFlash)
+    siege.draw(match, cam, rig.isFirst && !director, outro, settings.reducedFlash)
     sand.update(elapsed, match, cam)
     impacts.update(elapsed, cam)
     film.render(scene, cam, real, focalDepth)

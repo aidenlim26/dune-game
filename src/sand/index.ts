@@ -188,6 +188,10 @@ export function createSand(scene: Scene) {
         spray.tracks(match.raid.convoy.x, match.raid.convoy.z, now)
       }
       const riding = match.harvest?.phase === 'ride'
+      if (match.harvest && (match.harvest.phase !== 'escape' || match.status === 'victory') &&
+          Math.floor(now * 10) !== Math.floor((now - dt) * 10)) {
+        spray.harvest(now, match.status === 'victory')
+      }
       if (riding && Math.floor(now * 20) !== Math.floor((now - dt) * 20)) {
         spray.wake(match.player.x, match.player.z, now, 2.59)
         for (const side of [-1, 1]) {
@@ -196,7 +200,7 @@ export function createSand(scene: Scene) {
         }
       }
       for (const a of match.actors) {
-        if (riding) continue
+        if (riding && a.kind === 'rider') continue
         const track = trackFor(a)
         if (!track.joints) track.joints = findContacts(scene, a)
         const previous = track.gait.gait

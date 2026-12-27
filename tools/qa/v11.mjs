@@ -110,7 +110,7 @@ await browse('v11', async ({ page, click, until, press, state, shot, screen, jou
   await page.keyboard.up('Shift')
   await page.keyboard.up('z')
   const clock = (await state()).frames
-  await until(frame => window.windscar().frames > frame + 14 || window.windscar().screen === 'victory', clock)
+  await until(frame => window.windscar().frames > frame + 61 || window.windscar().screen === 'victory', clock)
   await shot('destruction')
   await screen('victory')
   assert.match(await page.textContent('#result-cause'), /Harvester destroyed/)

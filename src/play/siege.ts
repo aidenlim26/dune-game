@@ -41,7 +41,11 @@ function fireball() {
       }`,
     fragmentShader: `
       varying vec4 data;
-      float hash(vec2 p){ return fract(52.982*fract(dot(p,vec2(.0671,.00584)))); }
+      float hash(vec2 p){
+        vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
+        q+=dot(q,q.yzx+33.33);
+        return fract((q.x+q.y)*q.z);
+      }
       float field(vec2 p){
         vec2 q=floor(p),u=smoothstep(vec2(0.),vec2(1.),fract(p));
         return mix(mix(hash(q),hash(q+vec2(1,0)),u.x),mix(hash(q+vec2(0,1)),hash(q+1.),u.x),u.y);
@@ -52,10 +56,10 @@ function fireball() {
         if(d>1.||t<=0.)discard;
         vec2 p=v*7.+data.y*65.+vec2(t,t*.42);
         float noise=field(p)*.58+field(p*2.71)*.28+field(p*6.31)*.14;
-        float smoke=smoothstep(.14,.79,t+data.z*.29+noise*.36);
+        float smoke=smoothstep(.26,1.18,t+data.z*.37+noise*.31);
         float heat=smoothstep(.26,.67,noise+.28-t*.55-d*.31);
-        vec3 fire=mix(vec3(1.,.29,.045),vec3(1.,.96,.71),heat);
-        vec3 c=mix(fire,vec3(.13,.108,.096)+noise*.25,smoke);
+        vec3 fire=mix(vec3(1.5,.103,.012),vec3(2.,.96,.38),heat);
+        vec3 c=mix(fire,vec3(.047,.037,.032)+noise*.2,smoke);
         float alpha=(1.-smoothstep(.37,1.,d+.31*(noise-.46)))*(1.-smoothstep(.41,2.1,t))*.84;
         if(data.w>.5){ c=vec3(1.,.78,.29);alpha=(1.-d*d)*(1.-smoothstep(.23,.92,t)); }
         gl_FragColor=vec4(c,alpha);
@@ -118,13 +122,13 @@ function build(scene: Scene) {
       if (e.type === 'sabotage') burst(t,e.x,1.3,e.z,.63)
       if (e.type === 'shell' || e.type === 'miss') burst(t,e.x,Math.max(.19,e.y ?? .19),e.z,1.16)
     },
-    draw(m: Match, dt: number, camera: PerspectiveCamera, eyes: boolean, outro: number, reduced: boolean) {
+    draw(m: Match, camera: PerspectiveCamera, eyes: boolean, outro: number, reduced: boolean) {
       const h = m.harvest!
       root.visible = true
-      const ending = m.status === 'victory' ? outro : 0
+      const ending = m.status === 'victory' || h.remaining === 0 ? outro : 0
       const clock = m.time + ending
-      machine.draw(h,clock,ending)
-      charge.draw(h,clock,dt,m.player,camera.rotation.x,eyes)
+      machine.draw(h,clock,ending,reduced)
+      charge.draw(h,clock,m.player,camera.rotation.x,eyes)
       shot.visible = trail.visible = !!h.rocket
       if (h.rocket) {
         const {start,end,fired,duration} = h.rocket
@@ -148,9 +152,13 @@ function build(scene: Scene) {
         mark.scale.setScalar(BLAST)
         counter.scale.setScalar(BLAST*clamp((h.strike.at-m.time)/1.86))
       }
-      while (ending>0 && blasts<9 && ending>=blasts*.262) {
+      while (ending>0 && blasts<13 && ending>=blasts*.195) {
         const i = blasts++
-        burst(clock,Math.sin(i*2.72)*19,9.4+4*Math.cos(i*3.6),-13.3,3.86+i*.44)
+        if (!h.remaining) {
+          burst(clock, m.player.x + Math.sin(i*2.72)*3, 1.25, m.player.z - 2, 1.3 + i*.26)
+        } else {
+          burst(clock, Math.sin(i*2.72)*19, Math.max(2,9.4+4*Math.cos(i*3.6)-ending*3.3), -12.3, 3.54+i*.38)
+        }
       }
       const pixelDepth = camera.projectionMatrix.elements[5]*window.innerHeight*.58
       for (const a of ash) {
@@ -159,10 +167,9 @@ function build(scene: Scene) {
         a.mat.uniforms.age.value = age
         a.mat.uniforms.size.value = a.scale*pixelDepth
       }
-      glow.intensity = reduced ? 0 : 116*clamp(1-(clock-flashAt)/.38)**2
+      glow.intensity = reduced ? 0 : (ending ? 710 : 92)*clamp(1-(clock-flashAt)/.38)**2
     },
     dispose() {
-      charge.dispose()
       retireBuffers([root],[])
       root.removeFromParent()
     },
@@ -174,10 +181,10 @@ export function createSiege(scene: Scene) {
   return {
     reset() { kit?.reset() },
     event(e: CombatEvent,m: Match) { if (m.harvest) kit?.event(e,m.time) },
-    draw(m: Match,dt: number,cam: PerspectiveCamera,eyes: boolean,outro: number,reduced: boolean) {
+    draw(m: Match,cam: PerspectiveCamera,eyes: boolean,outro: number,reduced: boolean) {
       if (!m.harvest) return
       kit ??= build(scene)
-      kit.draw(m,dt,cam,eyes,outro,reduced)
+      kit.draw(m,cam,eyes,outro,reduced)
     },
     dispose() { kit?.dispose() },
   }

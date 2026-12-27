@@ -312,6 +312,14 @@ export class Spray {
     }
   }
 
+  harvest(t: number, collapse: boolean) {
+    for (const side of [-1, 1]) {
+      const x = side * (collapse ? 4 + this.random() * 19 : 11.87 + this.signed() * 1.95)
+      this.cloud(x, -14.82, t, side * (1.1 + this.random()), collapse ? 6 : 2.3,
+        collapse ? 5 : 1.7, collapse ? 4.5 : 1.45, .39, 2.12, 1.11)
+    }
+  }
+
   wake(x: number, z: number, t: number, span: number) {
     for (const side of [-1, 1]) {
       const drift = this.random()

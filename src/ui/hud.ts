@@ -318,7 +318,7 @@ export class Hud {
     switch (h.phase) {
       case 'ride':
         meter(this.progress, (46 - p.z) / (46 - RIDE_END))
-        text(this.cue, h.disabled ? 'Dismount ahead' : 'Aim at either amber ring')
+        text(this.cue, h.disabled ? 'Dismount ahead' : 'Aim at either amber ring  ·  A / D to steer')
         return h.disabled ? this.tip('A / D', 'Steer toward the gate') : this.tip('Left click', 'Fire shield breaker')
       case 'breach':
         meter(this.progress, (RIDE_END - p.z) / (RIDE_END - GATE))
@@ -328,7 +328,7 @@ export class Hud {
       case 'engine':
         if (!h.openedBy) {
           meter(this.progress, h.feeds.length / FEEDS.length)
-          text(this.cue, 'Cut power feeds  ' + h.feeds.length + ' / 2  or defeat the captain')
+          text(this.cue, 'Cut both feeds (' + h.feeds.length + '/2) or defeat the captain')
           return this.tip('Left click', 'Cut the amber tubes')
         }
         meter(this.progress, (GATE - p.z) / (GATE - HEART.z))
@@ -689,6 +689,7 @@ export class Hud {
     this.ctx.clearRect(0, 0, this.width, this.height)
     for (const actor of match.actors) {
       if (companion(actor)) {
+        if (match.harvest && (match.harvest.phase === 'ride' || match.time - match.harvest.landedAt < .59)) continue
         const runner = match.support?.ally === actor.id || match.objective?.squad.includes(actor.id)
         if (runner || (this.mode !== 'war' && !match.objective) ||
             Math.hypot(actor.x - match.player.x, actor.z - match.player.z) < 6) this.ally(actor, rig, runner)
