@@ -171,8 +171,14 @@ class Encounter implements Match {
   }
 }
 
+// Mix adjacent replay seeds across all six plans without consuming
+// any decisions from the tower, deployment or combat stream.
+export function assaultPlan(seed: number) {
+  return stream(Math.imul(seed, 0x9e3779b1))()
+}
+
 export function createMatch(mode: Mode, difficulty: Difficulty, seed = 17419, opponent: Enemy = 'guard', spawn?: Spawn): Match {
-  if (mode === 'citadel') return new CitadelMatch(difficulty, stream(seed), spawn)
+  if (mode === 'citadel') return new CitadelMatch(difficulty, stream(seed), spawn, assaultPlan(seed))
   if (mode === 'harvest') return new HarvestMatch(difficulty, stream(seed))
   if (mode === 'raid') return new RaidMatch(difficulty, stream(seed))
   if (mode === 'trial') return new Encounter([BATTLE[2]], 'legend', seed, true)

@@ -154,7 +154,8 @@ export class Fireteam {
     const c=this.c, g=c.guns[f.id], brain=this.shooters[f.id]
     if (!g || !brain) return false
     const friendly=f.id<50, inside=f.id>=80
-    if (c.brokenAt<0 && (inside || c.burner?.ids.includes(f.id))) {
+    if ((inside && c.foothold.state === 'secured') ||
+        (c.brokenAt<0 && (inside || c.burner?.ids.includes(f.id)))) {
       g.raised=false
       return false
     }
