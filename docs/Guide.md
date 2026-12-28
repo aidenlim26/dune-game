@@ -6,7 +6,7 @@ Open **[Online duel](https://windscar.vercel.app/#online)** and choose **Create 
 
 ![Two riders dueling in the Salt Pass](../media/OnlineDuel.jpg)
 
-Choose **[Imperial assault](V14.md)** to lead 50 Fremen against 50 Sardaukar. Two riders on different worms fire at the sentry automatically. A new yellow vent opens every four seconds. Aim and press **4** to call an extra shot, or left-click while riding. On foot you carry only a crysknife. Flank with **2**, break the royal guard and use **F** at the throne to capture the Emperor, or strike with your blade.
+Choose **[Imperial assault](Imperial-assault.md)** to lead 50 Fremen against 50 Sardaukar. Two riders on different worms fire at the sentry automatically. A new yellow vent opens every four seconds. Aim and press **4** to call an extra shot, or left-click while riding. On foot you carry only a crysknife. Flank with **2**. Rally with **1** in the marked aisle to silence the hall guns, or rush the throne and fight the reserves. After you break the royal guard, use **F** at the throne to capture the Emperor or strike with your blade.
 
 ![The sentry shield after a direct hit](../media/ShieldBreach.jpg)
 

@@ -1,4 +1,5 @@
-import { dune, spawns, type Spawn } from '../command.ts'
+import { lane } from './assault.ts'
+import { dune, FOOTHOLD_RADIUS, spawns, type Foothold, type Spawn } from '../command.ts'
 
 // Draw the relief once, from the same height function used by the riders.
 let relief: HTMLCanvasElement | undefined
@@ -26,9 +27,11 @@ function survey() {
   return sheet
 }
 
-export function brief(canvas: HTMLCanvasElement, selected: Spawn) {
-  if (canvas.dataset.selection === selected) return
-  canvas.dataset.selection = selected
+export function brief(canvas: HTMLCanvasElement, selected: Spawn, f: Foothold) {
+  const key = selected + '/' + f.x
+  if (canvas.dataset.selection === key) return
+  canvas.dataset.selection = key
+  canvas.setAttribute('aria-label', 'Deployment map. Hold the '+lane(f).toLowerCase()+' just inside the gate.')
   const c = canvas.getContext('2d')!
   c.drawImage(relief ??= survey(), 0, 0, canvas.width, canvas.height)
   const parchment = '#ffda96'
@@ -57,11 +60,17 @@ export function brief(canvas: HTMLCanvasElement, selected: Spawn) {
   c.fillStyle = '#171311'
   c.fillRect(-11,-45,22,27)
   c.fillStyle = '#ffc966'
-  c.beginPath(); c.arc(0,-43,4.1,0,Math.PI*2); c.fill()
+  c.beginPath(); c.arc(0,-43,2.85,0,Math.PI*2); c.fill()
   c.strokeStyle = '#f9b75d'
   c.beginPath(); c.moveTo(0,-43); c.lineTo(59,-43); c.lineTo(70,-54); c.stroke()
   c.textAlign = 'left'
   c.fillText('SENTRY', 73,-52)
+  c.strokeStyle = c.fillStyle = '#99eadb'
+  c.lineWidth = 1
+  c.beginPath(); c.arc(f.x,f.z,FOOTHOLD_RADIUS-.95,0,Math.PI*2); c.stroke()
+  c.beginPath(); c.moveTo(f.x-FOOTHOLD_RADIUS,f.z); c.lineTo(-59,f.z); c.lineTo(-69,-46); c.stroke()
+  c.textAlign = 'right'
+  c.fillText(lane(f).toUpperCase(),-72,-44)
   c.textAlign = 'center'
   for (let j=0; j<30; ++j) {
     c.fillStyle = '#eb9375'

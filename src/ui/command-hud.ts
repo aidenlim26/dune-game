@@ -1,5 +1,6 @@
 import { Vector3, type PerspectiveCamera } from 'three'
-import { BACK, BREAKER_RADIUS, canCall, guardDetail, FRONT, GATE, HALL, PAD, REAR, THRONE, TOWER, WIDTH, type Citadel } from '../command.ts'
+import { lane, pursueHold } from './assault.ts'
+import { BACK, BREAKER_RADIUS, canCall, fightingFor, FOOTHOLD_RADIUS, guardDetail, outnumbered, FRONT, GATE, HALL, PAD, REAR, THRONE, TOWER, WIDTH, type Citadel } from '../command.ts'
 import { aimed } from '../combat/sentry.ts'
 import { clamp, heading, signedAngle } from '../combat/geometry.ts'
 import type { Match } from '../shared.ts'
@@ -58,7 +59,8 @@ function map(g: Ink, m: Match, c: Citadel, cam: PerspectiveCamera, w: number, h:
   g.fillStyle = '#201b17'
   g.fillRect(X(-HALL),Z(BACK),2*HALL*zoom,(FRONT-8-BACK)*zoom)
   if (c.brokenAt>=0) g.fillRect(X(-GATE),Z(FRONT-9),GATE*2*zoom,10*zoom)
-  const target = inside ? THRONE : c.brokenAt<0 ? TOWER : {x:0,z:FRONT}
+  const f = c.foothold
+  const target = pursueHold(m,c) ? f : inside ? THRONE : c.brokenAt<0 ? TOWER : {x:0,z:FRONT}
   g.fillStyle = gold
   g.fillRect(X(target.x)-2.5,Z(target.z)-2.5,5,5)
   if (c.burner && c.brokenAt<0) {
@@ -69,7 +71,7 @@ function map(g: Ink, m: Match, c: Citadel, cam: PerspectiveCamera, w: number, h:
     if (!a.hp || !a.id || a.id===100 || (a.id>=80 && c.brokenAt<0)) continue
     const squad = c.burner?.ids.includes(a.id) && c.brokenAt<0
     g.fillStyle = squad ? gold : a.id<50 ? green : red
-    if (a.id>=50 && c.guns[a.id]) {
+    if (a.id>=50 && c.guns[a.id] && !(a.id>=80 && f.state==='secured')) {
       g.fillStyle=c.guns[a.id]?.kind==='machine' ? '#fff2cd' : '#ff733e'
       g.beginPath()
       g.moveTo(X(a.x),Z(a.z)-2.8)
@@ -80,6 +82,15 @@ function map(g: Ink, m: Match, c: Citadel, cam: PerspectiveCamera, w: number, h:
     }
     const r = squad ? 2 : 1.22
     g.fillRect(X(a.x)-r,Z(a.z)-r,2*r,2*r)
+  }
+  if (fightingFor(f)) {
+    const radius = Math.max(4,FOOTHOLD_RADIUS*zoom)
+    g.strokeStyle = f.holding && outnumbered(f) ? red : green
+    g.lineWidth = 1.6
+    g.beginPath(); g.arc(X(f.x),Z(f.z),radius,0,Math.PI*2); g.stroke()
+    g.strokeStyle = gold
+    g.lineWidth = 2.4
+    g.beginPath(); g.arc(X(f.x),Z(f.z),radius+2,-Math.PI/2,Math.PI*(2*f.progress-.5)); g.stroke()
   }
   if (c.burst) {
     const b = c.burst
@@ -107,22 +118,24 @@ export function battlefield(g: Ink, m: Match, c: Citadel, cam: PerspectiveCamera
   const p = m.player, tower = c.brokenAt<0
   const inside = c.phase==='hall' && p.z < FRONT
   const behind = p.z < FRONT && !inside && (Math.abs(p.x)>WIDTH || p.z<=REAR)
-  const guards = inside ? guardDetail(m.actors) : []
+  const hold = pursueHold(m,c) && !behind
+  const guards = inside && !hold ? guardDetail(m.actors,c) : []
   const nearest = guards.map(i=>m.actors[i]).sort((a,b)=>
     (a.x-p.x)**2+(a.z-p.z)**2 - (b.x-p.x)**2-(b.z-p.z)**2)[0]
-  const target = nearest ? {x:nearest.x,y:2.2,z:nearest.z} : tower ? c.weak ?? TOWER : inside ? {...THRONE,y:2.45} :
+  const target = hold ? {x:c.foothold.x,y:1.1,z:c.foothold.z} : nearest ? {x:nearest.x,y:2.2,z:nearest.z} : tower ? c.weak ?? TOWER : inside ? {...THRONE,y:2.45} :
     behind ? { x:Math.sign(p.x || 1)*(WIDTH+6),y:4,z:p.z<=REAR && Math.abs(p.x)<WIDTH+3 ? REAR-5 : FRONT+8 }
       : { x:0, y:6, z:FRONT-4 }
   const {x,y,z} = target
   const d = Math.hypot(p.x-x,p.z-z)
-  if (c.resolution || (!tower && (d<3.4 || m.time-c.brokenAt<1.05))) return
+  if (c.resolution || (hold && c.foothold.holding) || (!tower && (d<3.4 || m.time-c.brokenAt<1.05))) return
   const {position,rotation} = cam
   const on = c.weak && canCall(c) && aimed({x:position.x,y:position.y,z:position.z,yaw:rotation.y,pitch:rotation.x}, c.weak)
   const u = Math.min(unit,w/435)
   const label = tower ? !c.weak ? 'Vent  ·  '+Math.ceil(c.pulse)+' s' :
     on ? (c.mounts[0].landedAt<0 ? 'LMB' : '4')+'  ·  Call shot' :
     !canCall(c) ? (c.rockets.length ? 'Inbound' : 'Called') : 'Sentry  ·  '+c.pulse.toFixed(1)+' s'
-    : (nearest ? 'Royal guard' : inside ? 'Emperor' : behind ? 'South approach' : 'Gate') + '  ·  ' + Math.ceil(d) + ' m'
+    : (hold ? lane(c.foothold) : nearest ? (c.foothold.reserveIds.includes(nearest.id) ? 'Reserve' : 'Royal guard') :
+      inside ? 'Emperor' : behind ? 'South approach' : 'Gate') + '  ·  ' + Math.ceil(d) + ' m'
   focus.set(x,y,z).project(cam)
   const turn = signedAngle(heading(x-p.x,z-p.z) - rotation.y)
   const visible = focus.z >= -1 && focus.z < 1 && Math.abs(focus.x)<.92 && Math.abs(focus.y)<.91

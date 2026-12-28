@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
-import { canCall, guardDetail, FRONT, THRONE, type Citadel } from '../command.ts'
+import { guardOrders, holdOrders, pursueHold } from './assault.ts'
+import { canCall, FRONT, THRONE, type Citadel } from '../command.ts'
 import { battlefield, warning } from './command-hud.ts'
 import { destinations } from '../campaign.ts'
 import type { CameraRig } from '../play/camera.ts'
@@ -270,20 +271,26 @@ export class Hud {
       text(this.cue, 'Shield '+c.shield+' / '+plates+'  ·  '+cue)
       if (riding) this.tip('Space','Dismount   ·   Riders fire automatically')
       else this.tip('LMB','Crysknife   ·   Riders fire automatically')
+    } else if (pursueHold(match,c)) {
+      const orders = holdOrders(match,c)
+      text(this.mission,orders.mission)
+      text(this.cue,orders.cue)
+      meter(this.progress,c.foothold.progress)
+      this.tip(orders.key,orders.tip)
     } else if (c.phase==='breach' || p.z>FRONT) {
       text(this.mission,'Breach the hall')
       const d = Math.hypot(p.x,p.z-FRONT)
       meter(this.progress,1-d/135)
-      text(this.cue, 'South gate  ·  '+Math.ceil(d)+' m')
+      text(this.cue, (c.foothold.state==='lost' ? 'Foothold lost  ·  ' : '')+'South gate  ·  '+Math.ceil(d)+' m')
       if (riding) this.tip('Space','Dismount to enter the gate')
       else if(c.order==='flank') this.tip('Hold Z','Dive with the lead fighters')
       else this.tip('2','Send the lead fighters under the gate fire')
     } else {
-      const live = guardDetail(match.actors)
-      if (live.length && !c.resolution) {
+      const guards = guardOrders(match,c)
+      if (guards.remaining && !c.resolution) {
         text(this.mission,'Break the royal guard')
-        text(this.cue,live.length+' remaining  ·  Blades pierce their shields')
-        meter(this.progress,1-live.length/8)
+        text(this.cue,guards.cue)
+        meter(this.progress,guards.progress)
         this.tip('1','Rally your fighters   ·   Strike with your crysknife')
         return
       }
