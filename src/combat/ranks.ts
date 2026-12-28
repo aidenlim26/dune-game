@@ -1,4 +1,4 @@
-import { FRONT, GATE, mobilised, mounted, PAD, REAR, THRONE, WIDTH, type Citadel } from '../command.ts'
+import { fightingFor, FRONT, GATE, mobilised, mounted, PAD, REAR, THRONE, WIDTH, type Citadel } from '../command.ts'
 import { opposed } from '../shared.ts'
 import { resolve, separate } from './contact.ts'
 import type { Fighter, Notify } from './fighter.ts'
@@ -51,6 +51,13 @@ function route(f: Fighter, c: Citadel, player: Fighter, order: Order) {
     order.x = lane
     order.z = Math.abs(f.x) > GATE - 1 ? FRONT + 2 : HALL_ENTRY - 3
   } else {
+    // Send the lead pair in each file to the ring. Keep the rest free
+    // to follow the commander if they push deeper into the hall.
+    if (!flank && fightingFor(c.foothold) && f.id % 5 < 2) {
+      order.x = c.foothold.x + file * .35
+      order.z = c.foothold.z + (f.id % 5 ? 1.5 : -1.5)
+      return
+    }
     const rally = !flank && player.z < HALL_ENTRY
     order.x = flank ? wing*(11 + file*.5) : clamp((rally ? player.x : 0)+file*.92,-17,17)
     order.z = rally ? clamp(player.z - 2 + (f.id%5), THRONE.z+1, HALL_ENTRY-2) :
@@ -70,6 +77,10 @@ export class Ranks {
   private assign(post: Post, c: Citadel, now: number) {
     const { f, order } = post
     const rider = f.id < 50, inner = f.id >= 80, escort = f.id >= 96
+    const point = c.foothold
+    const reserve = inner && point.reserveIds.includes(f.id)
+    const counter = reserve && fightingFor(point)
+    const reinforce = reserve && point.state === 'lost'
     const runner = c.brokenAt < 0 && c.burner?.ids.includes(f.id)
     const old = order.target
     if (old) this.posts[old.id].claims--
@@ -80,6 +91,15 @@ export class Ranks {
     else {
       order.x = post.x
       order.z = inner && !escort && c.brokenAt >= 0 ? post.z + 11 : post.z
+      if (counter) {
+        // Form up on the announced wing, then wheel into the ring.
+        const wing = point.side === 'west' ? -1 : 1
+        order.x = now - c.brokenAt < 6 ? wing * 14 : point.x + wing * 2
+        order.z = point.z - (f.id % 3)
+      } else if (reinforce) {
+        order.x = post.x
+        order.z = THRONE.z + 9
+      }
       if (f.id>=60 && !inner && mobilised(c,f.id<70?1:2,now+24)) {
         const flank = f.id<70 ? -1 : 1
         // Cut across the approach before turning in towards the assault.
@@ -105,6 +125,10 @@ export class Ranks {
       if ((f.z < FRONT) !== (enemy.z < FRONT) &&
           (c.brokenAt < 0 || Math.max(Math.abs(f.x), Math.abs(enemy.x)) > GATE)) continue
       if (inner && enemy.z > FRONT - 1) continue
+      // A feint outside the ring must not pull the counter away. Once
+      // reinforced, the detail stays within reach of the throne.
+      if (counter && Math.hypot(enemy.x-point.x, enemy.z-point.z) > 7) continue
+      if (reinforce && Math.hypot(enemy.x, enemy.z-THRONE.z) > 19) continue
       // Keep two pairs by the dais. The outer pair intercepts a runner,
       // the inner pair stays close unless someone reaches the last steps.
       if (escort && Math.hypot(enemy.x,enemy.z-THRONE.z) > (Math.abs(post.x)>2 ? 16 : 7)) continue

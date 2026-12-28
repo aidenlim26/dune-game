@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import { canCall, dune, FRONT, guardDetail, mounted, spawns, THRONE, type Spawn } from '../src/command.ts'
 import { heading } from '../src/combat/geometry.ts'
 import { createMatch } from '../src/combat/index.ts'
@@ -46,7 +46,14 @@ function approach(level:Difficulty, spawn:Spawn, help:boolean) {
       assert.notEqual(mounts[0],mounts[1])
     }
     parallel=Math.max(parallel,c.rockets.length)
-    if(ruptures && m.time-c.brokenAt>.4) break
+    const f=c.foothold
+    if(!ruptures) assert.equal(f.state,'waiting')
+    else {
+      assert.equal(f.state,'open')
+      const window=({recruit:60,veteran:52,master:46,legend:42})[level]
+      assert.ok(Math.abs(f.remaining-(window-(m.time-c.brokenAt)))<1e-8)
+      if(m.time-c.brokenAt>.4) break
+    }
   }
   assert.equal(ruptures,1,level+' '+spawn)
   assert.equal(c.rockets.length,0)
@@ -93,10 +100,15 @@ test('fallen gunners never launch, and the last survivor can still call a breake
 
 // A complete seeded route exercises the transition from mounted support
 // to melee without changing actors, clocks, collision or shield state.
-test('a knife commander can flank, rally and win the assault on Legend',t=>{
-  const m=createMatch('citadel','legend',74,'guard','ridge'),c=m.citadel!,p=m.player
+for (const level of ['legend','recruit'] as const) {
+  test('a knife commander can flank, rally and win the assault on '+level, t=>play(level,t))
+}
+
+function play(level: Difficulty, t: TestContext) {
+  const secure=level==='recruit'
+  const m=createMatch('citadel',level,74,'guard','ridge'),c=m.citadel!,p=m.player
   const gap=(a:{x:number,z:number})=>Math.hypot(p.x-a.x,p.z-a.z)
-  let dives=0, cuts=0
+  let dives=0, cuts=0, wins=0
   for(let i=0;i<200*20 && m.status==='playing';i++){
     const now=m.time, burst=c.burst
     const u:Input={...neutral}
@@ -108,22 +120,25 @@ test('a knife commander can flank, rally and win the assault on Legend',t=>{
         u.forward=(burst.start.z+burst.end.z)*.5>54 ? 1 : -1
       }
     }else{
-      const desired=p.z<=-42 ? 'rally' : 'flank'
+      const desired=p.z<=(secure ? FRONT : -42) ? 'rally' : 'flank'
       if(c.order!==desired) u.order=desired
       const inside=c.phase==='hall'
-      const near=guardDetail(m.actors).map(i=>m.actors[i]).sort((a,b)=>gap(a)-gap(b))[0]
-      const goal=inside ? near ?? THRONE : {x:0,z:-40}
+      const near=guardDetail(m.actors,c).map(i=>m.actors[i]).sort((a,b)=>gap(a)-gap(b))[0]
+      const ring=secure && inside && c.foothold.state==='open'
+      const goal=ring ? c.foothold : inside ? near ?? THRONE : {x:0,z:-40}
       const d=gap(goal)
       u.yaw=heading(goal.x-p.x,goal.z-p.z)
       u.sprint=d>3
       u.forward=Number(d>(goal===THRONE ? 1.85 : 1.25))
       if(!inside) {
         // Let the flanks close, then dive under the fire at the gate.
-        if(now-c.brokenAt<32 && p.z<21) u.forward=0
+        if(now-c.brokenAt<(secure ? 10 : 32) && p.z<21) u.forward=0
         else if(p.z< -4){
           u.burrow=p.sandCooldown<=0 && p.action==='idle'
           u.holdBurrow=true
         }
+      }else if(ring) {
+        u.cut=c.foothold.enemies>0 && p.action==='idle'
       }else if(goal===THRONE) u.kick=d<2.2
       else {
         u.burrow=p.sandCooldown<=0 && p.action==='idle' && d<7.4
@@ -142,6 +157,7 @@ test('a knife commander can flank, rally and win the assault on Legend',t=>{
     }
     m.step(.05,u)
     for(const e of m.events){
+      if(e.type==='victory') wins++
       if(e.type==='burrow' && e.source>0) dives++
       if(e.type==='hit' && e.source===0 && e.attack!=='kick') cuts++
     }
@@ -150,6 +166,8 @@ test('a knife commander can flank, rally and win the assault on Legend',t=>{
   t.diagnostic(JSON.stringify({breach:c.brokenAt,end:m.time,status:m.status,dives,cuts}))
   assert.ok(dives>0 && cuts>0)
   assert.equal(m.status,'victory')
-  assert.deepEqual(guardDetail(m.actors),[])
-  assert.equal(c.resolution,'killed')
-})
+  assert.deepEqual(guardDetail(m.actors,c),[])
+  assert.equal(wins,1)
+  assert.equal(c.foothold.state,secure ? 'secured' : 'lost')
+  assert.equal(c.resolution,m.actors[100].hp ? 'captured' : 'killed')
+}
