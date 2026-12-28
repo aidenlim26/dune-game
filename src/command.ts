@@ -29,8 +29,35 @@ export function mobilised(c: Citadel, file: number, t: number) {
   return t>=file*51 || (stage>=file/3 && t>=file*31)
 }
 export const wardens = [80,84,88,92,96,97,98,99] as const
-export function guardDetail(actors: readonly Actor[]) {
-  return wardens.filter(i => actors[i].hp > 0)
+export const FOOTHOLD_RADIUS = 5
+export interface Foothold {
+  readonly x: -8 | 0 | 8
+  readonly z: -36
+  readonly side: 'west' | 'east'
+  readonly reserveIds: readonly number[]
+  state: 'waiting' | 'open' | 'overtime' | 'secured' | 'lost'
+  remaining: number
+  progress: number
+  allies: number
+  enemies: number
+  holding: boolean
+}
+
+export function fightingFor(f: Foothold) {
+  return f.state === 'open' || f.state === 'overtime'
+}
+
+export function outnumbered(f: Foothold) {
+  return f.enemies > f.allies + 1
+}
+
+export function guardDetail(actors: readonly Actor[], c?: Citadel): number[] {
+  const live: number[] = wardens.filter(i => actors[i].hp > 0)
+  const f = c?.foothold
+  if (f && (fightingFor(f) || f.state === 'lost')) {
+    for (const id of f.reserveIds) if (actors[id].hp > 0) live.push(id)
+  }
+  return live
 }
 
 export type Weapon = 'machine' | 'flame'
@@ -74,6 +101,7 @@ export interface Breaker {
 }
 
 export interface Citadel {
+  readonly foothold: Foothold
   phase: 'tower' | 'breach' | 'hall' | 'won' | 'lost'
   spawn: Spawn
   order: Order

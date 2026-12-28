@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { BREAKER_RADIUS, PAD, TOWER, dune, type Citadel } from '../command.ts'
+import { BREAKER_RADIUS, fightingFor, FOOTHOLD_RADIUS, outnumbered, PAD, TOWER, dune, type Citadel } from '../command.ts'
 import { clamp, smooth } from '../combat/geometry.ts'
 import type { Match } from '../shared.ts'
 import { sequence } from '../world/field.ts'
@@ -297,6 +297,42 @@ function wreck() {
   return cloud
 }
 
+// Flush segmented light wells echo the imperial floor plates. One recessed
+// track marks the playable boundary and the inner track fills with the hold.
+function floorSignal() {
+  const root = new T.Group()
+  root.name = 'Foothold'
+  const count = 64
+  function track(r: number, width: number) {
+    const pieces: number[] = []
+    const vertex = (angle: number, radius: number) =>
+      pieces.push(radius*Math.cos(angle),radius*Math.sin(angle),0)
+    for (let i=0; i<count; i++) {
+      const a = i*2*Math.PI/count, b = (i+.86)*2*Math.PI/count
+      vertex(a,r-width); vertex(a,r); vertex(b,r)
+      vertex(a,r-width); vertex(b,r); vertex(b,r-width)
+    }
+    const segments = new T.BufferGeometry()
+    segments.setAttribute('position',new T.Float32BufferAttribute(pieces,3))
+    const mesh = new T.Mesh(segments,new T.MeshBasicMaterial({ color:0xffda94 }))
+    mesh.rotation.x = -Math.PI/2
+    mesh.rotation.z = Math.PI/2
+    root.add(mesh)
+    return mesh
+  }
+  const edge = track(FOOTHOLD_RADIUS,.14)
+  const fill = track(FOOTHOLD_RADIUS-.22,.24)
+  fill.material.color.setHex(0xfff3cf)
+  return {root, draw(c: Citadel) {
+    const f = c.foothold
+    root.visible = !c.resolution && fightingFor(f)
+    if (!root.visible) return
+    root.position.set(f.x,.058,f.z)
+    edge.material.color.setHex(!f.holding ? 0xffcf78 : outnumbered(f) ? 0xff713d : 0x88f7e2)
+    fill.geometry.setDrawRange(0,6*Math.floor(count*f.progress))
+  }}
+}
+
 function build(scene:T.Scene) {
   const metal=weatheredMetal()
   metal.roughness=.42
@@ -313,12 +349,14 @@ function build(scene:T.Scene) {
   const beacon=new T.Mesh(new T.CylinderGeometry(.65,.65,.21,16),new T.MeshBasicMaterial({color:0xff9f20}))
   beacon.position.y=.57
   charge.add(beacon)
-  root.add(base.root,tower.root,shield,shots.group,core,ash,charge)
+  const signal=floorSignal()
+  root.add(signal.root,base.root,tower.root,shield,shots.group,core,ash,charge)
   scene.add(root)
   return {
     reset() { root.visible=false },
     draw(c: Citadel,t:number,cam:T.PerspectiveCamera,reduced:boolean) {
       root.visible=true
+      signal.draw(c)
       const age=c.brokenAt<0 ? -1 : t-c.brokenAt
       base.gate.position.y=smooth((age-.05)/1.53)*13.1
       base.gate.visible=age<1.58

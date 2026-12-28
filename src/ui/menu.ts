@@ -1,4 +1,5 @@
-import type { Spawn } from '../command.ts'
+import { assaultReport, lane } from './assault.ts'
+import type { Foothold, Spawn } from '../command.ts'
 import { brief } from './briefing.ts'
 import { destinations, opposition } from '../campaign.ts'
 import { Inspection } from '../play/inspection.ts'
@@ -52,6 +53,7 @@ const notes: Record<string, string> = {
 }
 
 interface Handlers {
+  briefing: () => Foothold
   run: (mode: Mode, opponent?: Duelist, spawn?: Spawn) => void
   lobby: (open: boolean) => void
   watch: () => void
@@ -172,7 +174,9 @@ export class Menu {
     }
     if (this.flow.screen === 'assault') {
       node('route-note').textContent = notes[key] ?? ''
-      brief(node<HTMLCanvasElement>('route-map'), key as Spawn)
+      const f = this.handlers.briefing()
+      node('field-plan').textContent = lane(f)+'  /  '+f.remaining+' s after breach'
+      brief(node<HTMLCanvasElement>('route-map'), key as Spawn, f)
     }
     if (this.flow.screen === 'custom') node('custom-note').textContent = notes[key] ?? ''
     if (this.flow.screen === 'duel') node('opponent-note').textContent = this.practiceMode === 'training'
@@ -346,9 +350,7 @@ export class Menu {
           'Harvester destroyed. You escaped with ' + match.harvest.remaining.toFixed(1) + ' s to spare.' :
           !match.harvest.remaining ? 'Caught in the blast. Use Z to escape through the gate.' :
           match.harvest.disabled === 'barracks' ? 'Hit the right emitter to silence the guns.' : 'Hit the left emitter to face fewer guards.')
-        const assault = match.citadel && (match.citadel.resolution === 'captured' ? 'The Emperor is in custody.' :
-          match.citadel.resolution === 'killed' ? 'The Emperor has fallen.' :
-          match.citadel.brokenAt < 0 ? 'Evade sweeps while riders fire. Aim at yellow and press 4 for an extra shot.' : 'Press 1 to call your fighters together.')
+        const assault = match.citadel && assaultReport(match.citadel)
         const cause = net?.closed || (net && (screen === 'draw' ? 'Equal health at time.' :
           match.actors.every(a => a.hp > 0) ? 'Decided by health at time.' : 'Decided by the blade.')) || assault || report || match.objective?.reason || match.lesson?.feedback ||
           (route === 'riders' ? 'You freed the riders.' : route === 'relay' ? 'You silenced the relay.' : '')

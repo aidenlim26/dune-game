@@ -1,6 +1,7 @@
 import type { Spawn } from './command.ts'
 import { Timer } from 'three'
 import { opposition } from './campaign.ts'
+import { AssaultOrders } from './play/assault-orders.ts'
 import { createMatch } from './combat/index.ts'
 import { createStage } from './play/stage.ts'
 import { CameraRig, supportTarget } from './play/camera.ts'
@@ -23,6 +24,7 @@ async function boot() {
   const canvas = node<HTMLCanvasElement>('view')
   const prefs = loadSettings()
   const flow = new Flow()
+  const orders = new AssaultOrders()
   const rig = new CameraRig(prefs)
   const clock = new BattleClock()
   const hud = new Hud(prefs)
@@ -41,6 +43,7 @@ async function boot() {
   const diagnostics = import.meta.env.DEV && new URLSearchParams(location.search).has('inspect')
   const menu = new Menu(flow, prefs, {
     run, resume, watch, menu: toTitle,
+    briefing: () => orders.preview(prefs.difficulty),
     lobby: open => open ? lobby.open() : lobby.leave(),
     changed(key) {
       if (key === 'volume') audio.setVolume(prefs.volume / 100)
@@ -119,7 +122,8 @@ async function boot() {
     if (lost || !flow.start(mode)) return
     if (rival) opponent = rival
     if (spawn) start = spawn
-    match = duel ?? createMatch(mode, prefs.difficulty, Math.floor(Math.random() * 0x100000000), opponent, start)
+    match = duel ?? createMatch(mode, prefs.difficulty,
+      mode === 'citadel' ? orders.deploy(prefs.difficulty) : Math.floor(Math.random() * 0x100000000), opponent, start)
     tape.reset(match)
     tickLog.length = 0
     clock.reset()

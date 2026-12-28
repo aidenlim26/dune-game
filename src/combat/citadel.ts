@@ -2,6 +2,7 @@ import { BACK, defences, guardDetail, HALL, PAD, THRONE, type Citadel, type Spaw
 import type { CombatEvent, Difficulty, Input, Match, Rank } from '../shared.ts'
 import { Controller } from './controller.ts'
 import { Fireteam, loadout } from './fireteam.ts'
+import { fightForFoothold, foothold } from './foothold.ts'
 import { Fighter } from './fighter.ts'
 import { arcTouches, heading } from './geometry.ts'
 import { bladeReach, bladeYaw, MOVES, ROLE, SKILL } from './moves.ts'
@@ -39,9 +40,9 @@ export class CitadelMatch implements Match {
   private readonly controller = new Controller(this.emit)
   private readonly constrain = (f: Fighter) => confine(f, this.citadel.brokenAt < 0)
 
-  constructor(difficulty: Difficulty, random: () => number, spawn: Spawn = 'west') {
+  constructor(difficulty: Difficulty, random: () => number, spawn: Spawn = 'west', plan = 0) {
     this.citadel = {
-      spawn, mounts: deploy(spawn), order: 'rally', phase: 'tower', pulse: defences[difficulty].window,
+      spawn, foothold: foothold(difficulty, plan), mounts: deploy(spawn), order: 'rally', phase: 'tower', pulse: defences[difficulty].window,
       plates: defences[difficulty].plates, shield: defences[difficulty].plates, woundedAt: -20, weak: null, called: false, nextSalvo: 1,
       guns:loadout(), tracers:[], rockets: [], impact: null, brokenAt: -1, burst: null, burner: null, resolution: null,
     }
@@ -112,7 +113,7 @@ export class CitadelMatch implements Match {
       this.waveTime = 0
       this.emit({ type: 'wave', source: 0, x: p.x, z: p.z, yaw: p.yaw })
     }
-    if (!this.entered || guardDetail(this.actors).length) return
+    if (!this.entered || guardDetail(this.actors, this.citadel).length) return
     const x = ruler.x - p.x, z = ruler.z - p.z
     if (input.kick && p.ready && x*x + z*z <= 2.25 ** 2) return this.finish('captured')
     if (!p.attack || p.attack === 'kick' || p.phase !== 'active' || p.deflected) return
@@ -184,6 +185,7 @@ export class CitadelMatch implements Match {
       this.sentry.tick(dt, this.time, input, riding || (walking && !p.submerged))
       if (c.brokenAt >= 0) this.waveTime = 0
     }
+    if (c.brokenAt >= 0) fightForFoothold(c.foothold, ground, p, tower ? 0 : dt)
     if (!p.hp) this.finish('fallen')
     else if (!tower && walking) this.throne(input, previous)
   }

@@ -400,6 +400,7 @@ body[data-screen=replay] #shade { opacity: 0 }
 }
 #assault h2 { font-size: clamp(24px, min(4vw, 7vh), 96px); margin-bottom: 2.3vh }
 .field-order { color: var(--paper); font: 500 clamp(15px,2.38vh,32px)/1.4 var(--body); margin: 0 0 5vh }
+#field-plan { color: var(--gold); font-weight: 600; letter-spacing: .07em; text-transform: uppercase }
 #assault .menu { margin-top: 1.8vh }
 #assault .mode-note { width: min(35vw, 54vh) }
 #route-map {
