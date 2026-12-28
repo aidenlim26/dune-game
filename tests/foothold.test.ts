@@ -229,3 +229,29 @@ test('rally sends the first file into the ring before the commander, flank pushe
     assert.equal(f.progress,0)
   }
 })
+
+test('a bypass draws the rear pair into the aisle while a secured ring or Recruit keeps them on the steps', () => {
+  function intercept(level: Difficulty, state: 'open' | 'secured' | 'lost', distance: number) {
+    const { m, f } = breach(level)
+    for (const a of m.actors.slice(1,96)) a.die()
+    Object.assign(m.player,{x:0,z:THRONE.z+distance})
+    f.state = state
+    for (let i=0; i<4; i++) m.step(.25,idle)
+    assert.equal(m.player.hp,m.player.maxHp)
+    for (let i=0; i<8; i++) m.step(.25,idle)
+    return m.actors.slice(96,100).map(a => Math.hypot(a.x,a.z-THRONE.z))
+  }
+  for (const level of ['master','legend'] as const) {
+    for (const state of ['open','lost'] as const) {
+      const [left,west,east,right] = intercept(level,state,14)
+      assert.ok(west>8 && east>8)
+      assert.ok(left>west && right>east)
+    }
+  }
+  for (const distances of [intercept('legend','secured',14), intercept('legend','lost',22),
+    intercept('recruit','lost',14), intercept('veteran','lost',14)]) {
+    assert.ok(distances[1]<5 && distances[2]<5)
+  }
+  const [left,,,right] = intercept('veteran','lost',18)
+  assert.ok(left>11 && right>11)
+})
