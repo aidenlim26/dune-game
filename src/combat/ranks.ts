@@ -78,6 +78,8 @@ export class Ranks {
     const { f, order } = post
     const rider = f.id < 50, inner = f.id >= 80, escort = f.id >= 96
     const point = c.foothold
+    const bypass = inner && point.state !== 'secured' && f.difficulty !== 'recruit'
+    const intercept = escort && bypass && f.difficulty !== 'veteran'
     const reserve = inner && point.reserveIds.includes(f.id)
     const counter = reserve && fightingFor(point)
     const reinforce = reserve && point.state === 'lost'
@@ -128,11 +130,20 @@ export class Ranks {
       // A feint outside the ring must not pull the counter away. Once
       // reinforced, the detail stays within reach of the throne.
       if (counter && Math.hypot(enemy.x-point.x, enemy.z-point.z) > 7) continue
-      if (reinforce && Math.hypot(enemy.x, enemy.z-THRONE.z) > 19) continue
-      // Keep two pairs by the dais. The outer pair intercepts a runner,
-      // the inner pair stays close unless someone reaches the last steps.
-      if (escort && Math.hypot(enemy.x,enemy.z-THRONE.z) > (Math.abs(post.x)>2 ? 16 : 7)) continue
-      const score = Math.sqrt(d2) + this.posts[i].claims * 2.55 - (enemy === old ? 1.7 : 0)
+      // Face an immediate pursuer during the withdrawal instead of
+      // marching back through a closing blade.
+      if (reinforce && (!bypass || d2 > 4**2) && Math.hypot(enemy.x, enemy.z-THRONE.z) > 19) continue
+      // The outer pair moves first. The rear pair joins an unsecured
+      // approach on Master and Legend, but holds the steps after success.
+      if (escort) {
+        const outer = Math.abs(post.x) > 2
+        const reach = outer ? (bypass ? 19 : 16) : (intercept ? 16 : 7)
+        if (Math.hypot(enemy.x,enemy.z-THRONE.z) > reach) continue
+      }
+      // Resist rider distractions without ignoring a nearer attacker
+      // when enough swords already have the commander covered.
+      const priority = (intercept || (reinforce && bypass)) && i === 0
+      const score = Math.sqrt(d2) + this.posts[i].claims * 2.55 - (enemy === old ? 1.7 : 0) - (priority ? 12 : 0)
       if (score < best) {
         best = score
         order.target = enemy
