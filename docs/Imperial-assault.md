@@ -8,7 +8,7 @@ Pick a deployment on the map. The blue mark shows which aisle you can take after
 2. Press **2** to split your column. Let the flanks close, then press **1** on the approach to rally at the ring. Hold **Z** to dive through the gate and surface inside the ring. A second light track fills as you take the aisle.
 3. Stay inside and cut down enough defenders to match their numbers. Living allies speed up the hold. If you leave, you keep your progress. In overtime, leaving or diving ends the attempt.
 4. Taking the aisle refills your stamina and stops the hall crews firing. You can also run straight through. Their guns stay active and any surviving reserves must fall alongside the eight royal guards.
-5. Close with the guards. Break a block with **F**, then strike. Once the last required defender falls, press **F** within 2.25 m to capture the Emperor or strike with the knife.
+5. On Master and Legend, the inner pair will leave the throne to intercept you if you skip the hold. Rally before you close with them. Break a block with **F**, then strike. Once the last required defender falls, press **F** within 2.25 m to capture the Emperor or strike with the knife.
 
 | Difficulty | Time after breach | Solo hold, clear ring | Reserve swords |
 | --- | ---: | ---: | ---: |
